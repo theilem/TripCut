@@ -193,7 +193,9 @@ def render(order,preview=False):
   files.append(name)
  (root/job).write_text(''.join("file '"+n+"'\n" for n in files))
  output=job+('.preview.mp4' if preview else '.mp4')
- run('ffmpeg','-loglevel','error','-f','concat','-i',job,'-c','copy','-movflags','+faststart',output)
+ # Each segment already has upright pixels and landscape overlays. A stream
+ # copy would otherwise apply the first input's display matrix to the whole movie.
+ run('ffmpeg','-loglevel','error','-f','concat','-display_rotation:v:0','0','-i',job,'-c','copy','-movflags','+faststart',output)
  for n in files: (root/n).unlink()
  (root/job).unlink()
  return output

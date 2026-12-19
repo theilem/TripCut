@@ -4,7 +4,7 @@ A local macOS trip video editor with photo motion, video trimming, animated rout
 
 ## First launch
 
-Install the Xcode Command Line Tools, Python 3, Node.js 24 LTS with npm, and FFmpeg (including ffprobe). Double-click **Start TripCut.command** and keep its Terminal window open while editing. Bookmark [TripCut](http://127.0.0.1:8747/) in Safari.
+Install the Xcode Command Line Tools, Python 3, Node.js 24 LTS with npm, and FFmpeg 6 or newer (including ffprobe). Double-click **Start TripCut.command** and keep its Terminal window open while editing. Bookmark [TripCut](http://127.0.0.1:8747/) in Safari.
 
 The launcher installs locked web dependencies on first use and builds the editor when its sources change. It uses a project-local Node installation in `.toolchain/bin` if present. The launcher compiles `Media.swift` on first use and after source changes. The first launch can take a little longer. The generated `Media` executable stays local.
 
@@ -29,7 +29,7 @@ Shared data contracts live in `web/types.ts`. Build output, dependencies, and th
 
 ## Regression tests
 
-Run `npm test` or `bash tests/run.sh` after installing dependencies. The shell command also works with a local Node installation in `.toolchain/bin`. The suite type-checks the editor, compiles into a temporary directory, and runs Node’s built-in test runner.
+Run `npm test` or `bash tests/run.sh` after installing dependencies. The shell command also works with a local Node installation in `.toolchain/bin`. The suite type-checks the editor, compiles into a temporary directory, runs Node’s built-in test runner, and uses Python and FFmpeg to check portrait and landscape framing in previews and exports.
 
 Enable the pre-push check once per clone with `git config --local core.hooksPath .githooks`. Git runs the suite against the commit at the tip of each branch being pushed, using the installed TypeScript compiler. A failure stops the push. Uncommitted edits stay out of these checks.
 
