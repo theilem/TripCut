@@ -22,6 +22,28 @@ const durationOf = (c: Clip) =>
 
 const motionOf = (c: Clip) => (c.motion === 'live' && !c.live ? 'still' : (c.motion ?? 'right'))
 
+// Choose once in timeline order, after chronological insertion. Save the choice
+// as normal clip motion so playback, history and export all use the same pan.
+export function assignImportPans(timeline: Clip[], imported: Clip[]) {
+  const added = new Set(imported)
+  const pan = (c?: Clip) => (c && !c.video ? motionOf(c) : undefined)
+  for (const [i, c] of timeline.entries()) {
+    if (!added.has(c) || c.video || c.motion != null) continue
+    const next = timeline[i + 1]
+    const before = pan(timeline[i - 1])
+    // A new neighbor without motion will get its own choice on the next pass.
+    const after = added.has(next) && next.motion == null ? undefined : pan(next)
+    const horizontal = ['left', 'right']
+    const vertical = ['up', 'down']
+    const { naturalWidth: w, naturalHeight: h } = c.img
+    const preferred = w > h ? horizontal : h > w ? vertical : []
+    const choices = [...horizontal, ...vertical, ...preferred].filter(
+      (dir) => dir !== before && dir !== after
+    )
+    c.motion = choices[Math.floor(Math.random() * choices.length)]
+  }
+}
+
 const settings = (c: Clip) => ({
   id: c.id,
   seconds: durationOf(c),

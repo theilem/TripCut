@@ -19,7 +19,7 @@ import { setView, configure, cancelMapDrag, screenCanvas, editingEnd } from './m
 import { showPane, stopMotion, drawSource } from './clips'
 import { stopLive, loadLive } from './live-preview'
 import { changed, flush } from './projects'
-import { durationOf } from './clip-settings'
+import { assignImportPans, durationOf } from './clip-settings'
 import { rail, drawTime } from './timeline'
 import { atlas, paintMap, progressiveScene } from './map'
 import { rememberMedia } from './history'
@@ -174,7 +174,10 @@ function finishImport(imported: Clip[], bad: string[], notice: string) {
     insertByDate(c)
     editorState.current = clips.indexOf(c)
   }
-  if (added) changed()
+  if (added) {
+    assignImportPans(clips, imported)
+    changed()
+  }
   editorState.gesture = null
   lock(false)
   if (added) showPane('clip')
