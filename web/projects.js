@@ -1,0 +1,242 @@
+import { $, editorState, post, msg, picture, movie, clips, clamp } from './core.js'
+import { recordEdit, projectState, setMovie, startHistory } from './history.js'
+import { lock, refresh } from './editor.js'
+import { stopMotion, showPane } from './clips.js'
+import { stopLive, pauseLive } from './live-preview.js'
+import { previewFiles } from './render.js'
+
+let project = null
+let savedState = ''
+let pendingSave = null
+let dirty = false
+let saveTimer
+let conflict = false
+
+function localStatus(text, failed = false) {
+  $('saveState').textContent = text
+  $('saveState').classList.toggle('failed', failed)
+  $('saveNow').textContent = conflict ? 'Save a copy' : failed ? 'Retry save' : 'Save'
+}
+
+function newInfo() {
+  return {
+    id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) =>
+      n.toString(16).padStart(2, '0')
+    ).join(''),
+    revision: 0
+  }
+}
+
+function changed() {
+  if (!editorState.ready || !project) return
+  recordEdit()
+  const state = projectState()
+  if (!pendingSave && state === savedState) {
+    if (dirty && !conflict) localStatus(project.revision ? '✓ Saved locally' : 'Autosave on')
+    dirty = false
+    return
+  }
+  dirty = true
+  if (conflict) return
+  localStatus('Saving…')
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => flush(), 240)
+}
+
+async function flush(force = false) {
+  clearTimeout(saveTimer)
+  if (!editorState.ready || !project || conflict) return false
+  if (pendingSave) {
+    if (!(await pendingSave)) return false
+    return flush(force)
+  }
+  if (!dirty && !force) return true
+  const state = projectState()
+  if (!force && state === savedState) {
+    dirty = false
+    localStatus('Saved locally')
+    return true
+  }
+  const payload = JSON.stringify({ ...JSON.parse(state), ...project, current: editorState.current })
+  localStatus('Saving…')
+  pendingSave = (async () => {
+    try {
+      const r = await post('save-project', payload)
+      if (r.conflict) {
+        conflict = true
+        dirty = true
+        localStatus('Newer edit on disk', true)
+        msg('Another tab saved newer changes. Save a copy to keep your version.')
+        return false
+      }
+      project.revision = r.revision
+      history.replaceState(null, '', '#' + project.id)
+      savedState = state
+      dirty = projectState() !== state
+      if (!dirty) localStatus('✓ Saved locally')
+      return true
+    } catch {
+      dirty = true
+      localStatus('Save failed', true)
+      msg('Unsaved changes. Keep this tab open, check disk space and the launcher, then retry.')
+      return false
+    } finally {
+      pendingSave = null
+    }
+  })()
+  const ok = await pendingSave
+  if (ok && dirty) return flush()
+  return ok
+}
+
+function editName() {
+  if (!$('projectName').value.trim()) $('projectName').value = 'Untitled trip'
+  changed()
+}
+
+async function switchTo(id) {
+  if (editorState.busy) return
+  lock(true)
+  try {
+    if (project && (dirty || pendingSave) && !(await flush())) return
+    const doc = id ? await post('open-project', JSON.stringify({ id })) : null
+    const restored = []
+    if (doc) for (const row of doc.clips) restored.push({ ...row, img: await picture(row.id + '.jpg') })
+    const archived = []
+    for (const row of doc?.archive || []) archived.push({ ...row, img: await picture(row.id + '.jpg') })
+    editorState.ready = false
+    editorState.frameRequest++
+    stopMotion()
+    stopLive()
+    movie.pause()
+    movie.removeAttribute('src')
+    movie.load()
+    previewFiles.clear()
+    clips.splice(0, clips.length, ...restored)
+    editorState.current = clamp(doc?.current || 0, 0, Math.max(0, clips.length - 1))
+    const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
+    setMovie(opts)
+    startHistory(doc, [...restored, ...archived])
+    $('projectName').value = doc?.name || 'Untitled trip'
+    project = doc ? { id: doc.id, revision: doc.revision } : newInfo()
+    history.replaceState(null, '', doc ? '#' + doc.id : location.pathname)
+    conflict = false
+    dirty = false
+    savedState = projectState()
+    showPane('clip')
+    refresh()
+    editorState.ready = true
+    localStatus(doc ? '✓ Saved locally' : 'Autosave on')
+    msg(
+      doc
+        ? 'Opened ' + doc.name + ' · Changes save automatically on this Mac.'
+        : 'Add photos and videos to start. Changes save automatically on this Mac.'
+    )
+    if (!doc) {
+      $('projectName').focus()
+    }
+  } catch {
+    localStatus('Could not open', true)
+    msg('Could not open the project. Check its media folder or choose another project.')
+  } finally {
+    lock(false)
+  }
+}
+
+async function saveCopy() {
+  if (!project || editorState.busy) return
+  lock(true)
+  const old = project,
+    oldName = $('projectName').value,
+    wasConflict = conflict
+  try {
+    if (pendingSave) await pendingSave
+    project = newInfo()
+    conflict = false
+    $('projectName').value = oldName.slice(0, 94) + ' copy'
+    if (await flush(true)) msg('Editing a separate copy. The previous project is unchanged.')
+    else {
+      project = old
+      conflict = wasConflict
+      $('projectName').value = oldName
+      localStatus('Copy failed', true)
+    }
+  } finally {
+    lock(false)
+  }
+}
+
+async function startup() {
+  lock(true)
+  try {
+    const list = await post('projects')
+    const id = location.hash.slice(1)
+    lock(false)
+    await switchTo(list.find((d) => d.id === id)?.id || list[0]?.id)
+  } catch {
+    lock(false)
+    localStatus('Autosave unavailable', true)
+    msg(
+      'Use Start TripCut.command to open the project-enabled editor. Older sessions cannot save projects.'
+    )
+  }
+}
+
+function initProjects() {
+  $('projectName').oninput = changed
+  $('projectName').onchange = editName
+  $('projectName').onkeydown = (e) => {
+    if (e.key === 'Enter') e.target.blur()
+  }
+  window.addEventListener('beforeunload', (e) => {
+    if (dirty || pendingSave) {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && dirty) flush()
+  })
+  $('saveNow').onclick = () => (conflict ? saveCopy() : flush(true))
+  $('projects').onclick = async () => {
+    if (!editorState.ready && project) return
+    pauseLive()
+    movie.pause()
+    try {
+      if (!conflict && project && (dirty || pendingSave) && !(await flush())) return
+      const docs = await post('projects')
+      $('projectList').replaceChildren()
+      $('duplicate').disabled = !project
+      $('newProject').disabled = conflict
+      for (const d of docs) {
+        const b = document.createElement('button'),
+          title = document.createElement('strong'),
+          meta = document.createElement('small')
+        title.textContent = d.name + (d.id === project?.id ? '  •  Current' : '')
+        meta.textContent = d.count + ' clips  ·  ' + new Date(d.modified).toLocaleString()
+        b.append(title, meta)
+        b.disabled = conflict
+        b.onclick = () => {
+          $('library').close()
+          switchTo(d.id)
+        }
+        $('projectList').append(b)
+      }
+      if (!docs.length) $('projectList').textContent = 'No saved trips yet.'
+      $('library').showModal()
+    } catch {
+      msg('Projects are unavailable. Check that the local TripCut launcher is running.')
+    }
+  }
+  $('newProject').onclick = () => {
+    $('library').close()
+    switchTo(null)
+  }
+  $('duplicate').onclick = () => {
+    $('library').close()
+    saveCopy()
+  }
+  $('closeLibrary').onclick = () => $('library').close()
+}
+
+export { changed, flush, startup, initProjects }

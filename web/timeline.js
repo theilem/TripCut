@@ -1,0 +1,228 @@
+import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core.js'
+import { chooseClip } from './editor.js'
+import { durationOf, sideFrames } from './clip-settings.js'
+
+const ms = (c) => (c?.date ? Date.parse(c.date + 'Z') : NaN)
+
+function timeScale() {
+  const times = clips.map(ms).filter(Number.isFinite)
+  const min = Math.min(...times),
+    max = Math.max(...times)
+  return { min, max, pos: (v) => (max === min ? 0.5 : (v - min) / (max - min)) }
+}
+
+const stampAt = (v, short = false) =>
+  new Date(v).toLocaleString('en-GB', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+    ...(short ? {} : { hour: '2-digit', minute: '2-digit' })
+  })
+
+const hhmm = (v) => new Date(v).toISOString().slice(11, 16)
+
+function drawTime(g, a, b, t) {
+  const dates = $('dates').checked,
+    axis = $('progress').checked
+  if (!axis && !dates) return
+  const { min, max, pos } = timeScale()
+  if (!Number.isFinite(min)) return
+  const va = ms(a.c),
+    vb = ms(b.c),
+    now = Number.isFinite(va + vb) ? mix(va, vb, t) : t < 0.5 ? va : vb
+  const valid = Number.isFinite(now),
+    ink = '#0b2627',
+    gold = '#ffc16d'
+  g.save()
+  g.textBaseline = 'middle'
+  if (axis) {
+    const x = (v) => 100 + 1720 * pos(v)
+    g.fillStyle = 'rgba(7,28,30,.82)'
+    g.beginPath()
+    g.roundRect(60, 924, 1800, 112, 22)
+    g.fill()
+    g.lineWidth = 4
+    g.strokeStyle = '#77918e'
+    g.beginPath()
+    g.moveTo(100, 960)
+    g.lineTo(1820, 960)
+    g.stroke()
+    if (valid) {
+      g.strokeStyle = gold
+      g.beginPath()
+      g.moveTo(100, 960)
+      g.lineTo(x(now), 960)
+      g.stroke()
+    }
+    for (const c of clips)
+      if (c.date) {
+        g.beginPath()
+        g.arc(x(ms(c)), 960, 8, 0, Math.PI * 2)
+        g.fillStyle = ms(c) <= now ? gold : 'white'
+        g.fill()
+        g.lineWidth = 2
+        g.strokeStyle = ink
+        g.stroke()
+      }
+    if (valid) {
+      g.beginPath()
+      g.arc(x(now), 960, 14, 0, Math.PI * 2)
+      g.fillStyle = gold
+      g.fill()
+      g.lineWidth = 4
+      g.strokeStyle = 'white'
+      g.stroke()
+    }
+    g.fillStyle = '#d5e5e2'
+    g.font = '500 25px -apple-system,sans-serif'
+    if (min !== max) {
+      g.fillText(stampAt(min), 100, 1002)
+      g.textAlign = 'right'
+      g.fillText(stampAt(max), 1820, 1002)
+    }
+  }
+  if (dates && valid) {
+    g.font = '600 34px -apple-system,sans-serif'
+    if (!axis) {
+      g.fillStyle = 'rgba(7,28,30,.82)'
+      g.beginPath()
+      g.roundRect(60, 941, 394, 86, 18)
+      g.fill()
+    }
+    g.textAlign = axis ? 'center' : 'left'
+    g.fillStyle = axis ? gold : 'white'
+    g.fillText(stampAt(now), axis ? 960 : 88, axis ? 1001 : 984)
+  }
+  g.restore()
+}
+
+function rail() {
+  const track = $('track')
+  track.replaceChildren()
+  const { min, max, pos } = timeScale()
+  const ordered = clips
+    .map((c, i) => ({ c, i, v: ms(c) }))
+    .sort((a, b) => (a.v || Infinity) - (b.v || Infinity))
+  const dated = ordered.filter((a) => Number.isFinite(a.v)),
+    unknown = ordered.filter((a) => !Number.isFinite(a.v))
+  $('span').textContent = dated.length ? stampAt(min) + (max > min ? '  –  ' + stampAt(max) : '') : ''
+  if (!ordered.length) {
+    $('live').hidden = true
+    return
+  }
+  const width = Math.max(track.clientWidth - 2, dated.length * 108 + 22, 360)
+  const strip = document.createElement('div')
+  strip.className = 'strip'
+  strip.style.width = width + 'px'
+  const axisWidth = width - 112
+  const X = (v) => 56 + axisWidth * pos(v)
+  const elem = (tag, cls, x, label = '') => {
+    let e = document.createElement(tag)
+    e.className = cls
+    e.style.left = x + 'px'
+    e.textContent = label
+    strip.append(e)
+    return e
+  }
+  if (dated.length) {
+    track.append(strip)
+    const base = elem('div', 'spine', 56)
+    base.style.width = axisWidth + 'px'
+    const step =
+      [
+        60000, 300000, 900000, 3600000, 10800000, 21600000, 43200000, 86400000, 604800000, 2592000000
+      ].find((x) => x >= ((max - min) * 95) / axisWidth) || Math.max(1, (max - min) / 5)
+    for (let t = Math.ceil(min / step) * step; t < max; t += step) {
+      let d = elem(
+        'span',
+        'tick',
+        X(t),
+        step >= 86400000 || t % 86400000 === 0 ? stampAt(t, true) : hhmm(t)
+      )
+      if (t % 86400000 === 0) d.classList.add('day')
+    }
+    const pointer = elem('div', 'pointer', 0)
+    pointer.id = 'cursor'
+    pointer.dataset.scale = axisWidth
+    let prev = -52
+    dated.forEach((item, k) => {
+      const x = X(item.v)
+      const left = clamp(x, prev + 108, width - 56 - 108 * (dated.length - 1 - k))
+      prev = left
+      const line = elem('div', 'wire', left)
+      line.style.width = Math.hypot(x - left, 33) + 'px'
+      line.style.transform = 'rotate(' + Math.atan2(33, x - left) + 'rad)'
+      const dot = elem('button', 'point', x)
+      dot.title = stamp(item.c)
+      dot.setAttribute('aria-label', 'Select clip ' + (item.i + 1))
+      dot.onclick = () => chooseClip(item.i)
+      const tile = tileFor(item)
+      tile.style.left = left + 'px'
+      strip.append(tile)
+    })
+  }
+  if (unknown.length) {
+    const u = document.createElement('div')
+    u.className = 'unknown'
+    u.textContent = 'Undated'
+    track.append(u)
+    for (let item of unknown) u.append(tileFor(item))
+  }
+  cursorAt(ms(clips[editorState.current]))
+}
+
+function tileFor({ c, i, v }) {
+  const tile = document.createElement('button')
+  tile.className = 'tile' + (i === editorState.current ? ' active' : '')
+  tile.dataset.index = i
+  tile.title = c.name + ' · ' + stamp(c)
+  tile.setAttribute('aria-label', 'Clip ' + (i + 1) + ' · ' + c.name + ' · ' + stamp(c))
+  const badge = document.createElement('b')
+  badge.textContent = i + 1 + (c.video ? ' ▶' : '')
+  const time = document.createElement('span')
+  time.textContent = c.date ? hhmm(v) : 'No date'
+  tile.append(c.img, badge, time)
+  tile.onclick = () => chooseClip(i)
+  return tile
+}
+
+function cursorAt(v) {
+  let pointer = $('cursor')
+  if (pointer) {
+    pointer.hidden = !Number.isFinite(v)
+    if (!pointer.hidden) {
+      const f = timeScale().pos(v)
+      pointer.style.left = 56 + f * pointer.dataset.scale + 'px'
+      $('track')
+        .querySelector('.spine')
+        .style.setProperty('--pos', f * 100 + '%')
+    }
+  }
+  $('live').textContent = Number.isFinite(v) ? stampAt(v) : 'Undated'
+}
+
+function follow(time) {
+  // Include the second half of the incoming transition at the start of a partial preview.
+  let end = editorState.previewStart ? -durationOf(clips[editorState.previewStart - 1]) : 0
+  for (let i = Math.max(0, editorState.previewStart - 1); i < clips.length; i++) {
+    end += durationOf(clips[i])
+    const half = sideFrames(i) / 30
+    if (half && Math.abs(time - end) <= half && clips[i].date && clips[i + 1].date) {
+      cursorAt(mix(ms(clips[i]), ms(clips[i + 1]), ease((time - end + half) / (2 * half))))
+      return
+    }
+    if (time < end) {
+      cursorAt(ms(clips[i]))
+      return
+    }
+  }
+  cursorAt(ms(clips.at(-1)))
+}
+
+function initTimeline() {
+  new ResizeObserver(() => {
+    if (!editorState.busy && movie.hidden) rail()
+  }).observe($('track'))
+}
+
+export { drawTime, follow, rail, initTimeline }

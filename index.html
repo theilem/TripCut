@@ -1,1734 +1,300 @@
-<!doctype html><meta charset="utf-8"><meta name="trip-api" content="./"><title>TripCut</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#183831;font:15px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:1220px;margin:auto;padding:32px}header,.row{display:flex;align-items:center;gap:12px}header{margin-bottom:26px}b{font-size:26px;letter-spacing:-1px}small,#status{color:#597068;font-size:13px;line-height:1.55}.push{margin-left:auto}button,a{cursor:pointer;background:#174e42;color:white;padding:12px 18px;font:600 14px inherit;font-family:inherit;border:0;border-radius:10px;text-decoration:none}button:hover,a:hover{filter:brightness(.91)}button:disabled{opacity:.42;cursor:default}.light{background:#e2ebe4;color:#164537}.grid{display:grid;grid-template-columns:1fr 285px;gap:22px}aside,section{background:white;border:1px solid #dedfd6;border-radius:18px;padding:22px}section{margin-top:22px}.stage{position:relative;background:#112f2b;border-radius:18px;overflow:hidden;aspect-ratio:16/9}canvas{width:100%;display:block}#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#fff;background:repeating-radial-gradient(ellipse at 2% 110%,transparent 0 34px,#ffffff0a 35px 36px)}h1{font:normal clamp(24px,3vw,44px) Georgia;margin:15px 0}#empty small{color:#c6dcd1}h2{font-size:17px;margin:0 0 16px}label{display:block;margin:14px 0}input,select{accent-color:#17674f;font:inherit}select,input[type=number]{background:#f6f6f1;border:1px solid #ddd;border-radius:8px;padding:8px;width:100%;margin-top:7px}hr{border:0;border-top:1px solid #eee;margin:20px 0}#track{display:flex;gap:10px;overflow-x:auto;padding:8px 3px}.tile{background:#f3f4ee;padding:7px;width:148px;flex-shrink:0;color:inherit;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.tile img{width:100%;height:78px;object-fit:cover;display:block;border-radius:6px;margin-bottom:6px}.active{outline:3px solid #238769}#status{margin-top:15px}#detail{overflow-wrap:anywhere}body.busy main{pointer-events:none;opacity:.73}[hidden]{display:none!important}@media(max-width:850px){.grid{grid-template-columns:1fr}header,.row{flex-wrap:wrap}}
-#movie{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-#transport{padding:9px 0;gap:8px;display:flex;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
-#transport button{padding:7px 10px}#seek{min-width:40px;flex:1}
-#stage:fullscreen{background:black;display:flex;flex-direction:column;justify-content:center;color:white}
-#stage:fullscreen .stage{max-height:calc(100vh - 110px);width:100%;border-radius:0;background:black;display:flex;justify-content:center}
-#stage:fullscreen canvas{object-fit:contain;height:100%}
-#stage:fullscreen .transport,#stage:fullscreen #transport{margin:0 16px}
-#stage:fullscreen small{color:white}
-.transport{margin-top:12px;flex-wrap:wrap}.transport button{min-width:132px}#notice{font-variant-numeric:tabular-nums}
-.tile.playing{outline:3px solid #e29739}
-body{background:#f3f5f2;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
-main{padding:22px 30px}header{margin-bottom:18px}
-button,a{font:600 13px -apple-system,sans-serif}
-aside,section{padding:18px;box-shadow:0 3px 14px #18383105}
-aside{font-size:14px}label{margin:10px 0}h2{margin-bottom:12px}
-#detail{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:8px;font-size:12px}
-#curveRow{margin:8px 0}#clipConfig{padding:14px;background:#eff5f1;border-radius:12px;margin:12px 0 6px}
-#clipConfig input[type=range]{width:100%;margin:8px 0 0}
-#clipConfig label{font-size:13px;margin:10px 0 0}
-#clipConfig output{float:right;font-weight:600;color:#12654e}
-#cutSettings{border-top:1px solid #d5e4da;margin-top:12px;padding-top:10px;font-size:13px}
-#cutSettings button{padding:5px 9px;font-size:12px}
-#cutSettings small{font-size:12px;display:block;margin-top:4px}
-#auto{padding:4px 8px;font-size:11px;background:white;color:#185143}
-#scope{font-size:13px}.row .light{padding:9px 12px}
-#track{display:flex;overflow-x:auto;gap:14px;padding:0;align-items:center}
-.strip{height:184px;position:relative;flex-shrink:0;margin-top:7px}
-.strip>*{position:absolute}
-#track .tile{width:96px;height:85px;top:7px;transform:translateX(-50%);background:transparent;padding:0;overflow:visible;text-align:center;border-radius:10px;color:#51665e;outline:0;font:500 12px -apple-system,sans-serif;font-variant-numeric:tabular-nums}
-.tile img{height:61px;width:96px;object-fit:cover;border-radius:9px;margin:0 0 5px}
-.tile b{position:absolute;left:5px;top:6px;color:white;background:#0b2529bd;border-radius:6px;padding:3px 6px;font-size:11px;letter-spacing:0}
-.tile.active img,.tile:focus-visible img{outline:3px solid #148064;outline-offset:2px}
-.tile.playing img{outline:3px solid #df9339;outline-offset:2px}
-.spine{height:4px;border-radius:5px;top:127px;background:linear-gradient(to right,#239877 var(--pos),#cbd9d1 var(--pos))}
-.wire{height:1.5px;transform-origin:0 50%;top:96px;background:#adbbb5}
-.point{top:129px;padding:0;height:14px;width:14px;background:#165748;border:2px solid white;transform:translate(-50%,-50%);z-index:2}
-.pointer{top:129px;transform:translate(-50%,-50%);width:18px;height:18px;border:3px solid white;box-shadow:0 0 0 1px #b36a23;background:#f7ae4b;border-radius:100%;z-index:4;pointer-events:none}
-.tick{top:148px;transform:translateX(-50%);font-size:11px;color:#65796f;font-variant-numeric:tabular-nums}
-.tick:before{content:'';position:absolute;top:-15px;left:50%;height:8px;width:1px;background:#b9c9bf}
-.day{color:#204438;font-weight:bold}
-.unknown{display:flex;align-items:center;gap:14px;font-size:12px;padding:7px 12px;background:#f4f4f1;border-radius:10px}
-#track .unknown .tile{position:relative;transform:none;top:0}
-#live{color:#0d654d;font-variant-numeric:tabular-nums;background:#e6f4eb;padding:6px 10px;border-radius:7px;font-size:13px;font-weight:600}
-#span{font-size:12px}#status{margin-top:5px}section p:has([hidden]){display:none}
-@media(max-width:980px){#span{display:none}.grid{grid-template-columns:1fr 250px;gap:12px}main{padding:16px}section .row{flex-wrap:wrap}}
-@media(max-width:760px){.grid{grid-template-columns:1fr}}
-@media(min-width:761px) and (max-width:1080px){
- aside{padding:14px}aside h2{margin-bottom:8px}aside label{margin:7px 0}
- aside>label:first-of-type,aside>label:has(select){display:flex;align-items:center;justify-content:space-between;gap:6px}
- aside>label input[type=number]{width:64px;margin:0;padding:5px}
- aside select{width:128px;padding:5px;margin:0;font-size:13px}
- #clipConfig{padding:10px;margin:8px 0}#clipConfig label{margin:6px 0 0}
- #clipConfig input[type=range]{margin:4px 0 0}#hint{font-size:11px}
- #detail{white-space:normal;font-size:11px;margin-top:3px}
-}
-#tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:#eff3ef;margin-bottom:15px}
-#tabs button{flex:1;background:transparent;color:#4d685e;padding:8px 0}
-#tabs button[aria-pressed=true]{background:white;color:#174e42;box-shadow:0 1px 5px #142b221a}
-#clipPane button{font-size:12px;padding:7px 10px}
-#clipPane .line{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#clipPane label{font-size:13px;margin:9px 0}
-#clipPane .line label{margin:4px 0}
-#clipPane input[type=number]{min-width:0;padding:7px 8px;margin-top:4px;font-variant-numeric:tabular-nums}
-#clipPane input[type=range]{width:100%;margin:8px 0}
-#clipPane .row select{width:53%;padding:6px;margin-top:0}
-.source{font-size:12px;color:#325247;background:#f3f6f3;padding:10px;border-radius:10px;margin:9px 0}
-.source output{font-variant-numeric:tabular-nums}
-#cropPanel{font-size:13px;margin:12px 0}
-summary{cursor:pointer;font-weight:600}
-#clipDuration{color:#17624e;font-weight:600}
-#detail{white-space:normal}
-header{flex-wrap:wrap;gap:10px}
-#projectBox{display:flex;flex-direction:column;flex:1;min-width:130px}
-#projectName{background:transparent;color:#163e35;border:1px solid transparent;font-size:16px;font-weight:600;min-width:0;width:100%;padding:3px 6px;border-radius:6px}
-#projectName:hover,#projectName:focus{border-color:#b9ccc1;background:white}
-#saveState{padding-left:7px;color:#226b51;font-size:12px}
-#saveState.failed{color:#ad3525;font-weight:bold}
-#library{border:0;border-radius:18px;padding:24px;width:min(470px,93vw);color:#183831;box-shadow:0 12px 60px #1235}
-#library::backdrop{background:#091f2080}
-#library h2{margin:0;font-size:20px}
-#library .row{margin-bottom:15px}
-#projectList{max-height:47vh;overflow:auto;margin:15px 0}
-#projectList button{width:100%;display:grid;text-align:left;background:#f1f5f1;color:#183831;gap:4px;padding:14px;margin:6px 0;overflow-wrap:anywhere}
-#library small{line-height:1.4;font-weight:400}
-@media(max-width:710px){#projectBox{min-width:64%}header button{padding:9px 10px}}
-.prompt{border:none;border-radius:18px;padding:24px;width:min(440px,93vw);color:#183831;box-shadow:0 12px 60px #1235}
-.prompt::backdrop{background:#091f2080}
-.prompt h2{line-height:1.35}.prompt p{font-size:14px;line-height:1.5;color:#49635b;margin:18px 0}
-#removeThumb{width:100px;height:68px;object-fit:cover;border-radius:9px}
-#removeName{font-size:13px;overflow-wrap:anywhere}
-#commitRemoval{background:#a63129}#keysTitle{margin:0}
-#keyHelp dl{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:14px;gap:14px 5px}
-#keyHelp dd{margin:0;text-align:right}kbd{display:inline-block;font:600 13px -apple-system,sans-serif;background:#eff4f1;border:1px solid #d5e0dc;border-radius:6px;padding:4px 7px}
-#mapFrames{display:flex;gap:4px;margin:9px 0}
-#mapFrames button{flex:1;padding:7px 4px;font-size:12px}
-#mapFrames button[aria-pressed=false]{background:white;color:#174e42}
-#followLocation{font-size:12px;padding:7px 10px}#centerMode{font-size:13px}
-#shortcuts{padding:7px 10px;font-size:12px}
-#editHistory{display:flex;gap:4px}#editHistory button{padding:9px 10px}
-#editHistory button:disabled{opacity:.5}
-</style>
+<!doctype html>
+<meta charset="utf-8">
+<meta name="trip-api" content="./">
+<title>TripCut</title>
+<link rel="stylesheet" href="./web/styles.css" />
 <main>
-<header><b>◒ TripCut</b><div id="projectBox"><input id="projectName" maxlength="100" aria-label="Project name" value="Untitled trip" spellcheck="false"><small id="saveState" role="status">Opening…</small></div><button class="light" id="shortcuts" title="Keyboard shortcuts (?)" aria-keyshortcuts="?">⌨ Shortcuts</button><div id="editHistory"><button class="light" id="undo" aria-keyshortcuts="Meta+Z" disabled>↶ Undo</button><button class="light" id="redo" aria-keyshortcuts="Meta+Shift+Z" disabled>↷ Redo</button></div><button class="light" id="projects">Projects</button><button class="light" id="saveNow">Save</button><button class="push light" id="add">＋ Add media</button><button id="save" disabled>Export MP4 ↓</button><input type=file multiple accept="image/*,video/*,.heic,.mov" hidden id="files"></header>
-<div class="grid"><div id="stage" style="min-width:0"><div class="stage"><video id="movie" preload="auto" playsinline hidden></video><canvas width="1920" height="1080" id="screen"></canvas><div id="empty"><div><span style="font-size:34px;color:#edbc75">✦</span><h1>Drop your trip here</h1><small>Drag photos and videos from Photos or Finder<br>or use Add media to choose files.</small></div></div></div>
-<div id="transport" hidden><span id="timer">0:00 / 0:00</span><input id="seek" aria-label="Seek movie" type="range" min="0" max="1" value="0" step=".01"><button class="light" id="sound">Mute</button><button class="light" id="full" aria-keyshortcuts="F" title="Toggle full screen (F)">Full screen</button></div>
-<div class="row transport"><button id="play" disabled>▶ Play movie</button><button id="fromHere" class="light" disabled>▶ Play from here</button><button id="back" class="light" hidden>Back to edit</button><label style="margin:0;font-size:12px" title="Encode the entire movie before playing"><input id="rendered" type="checkbox"> Rendered preview</label><small id="notice" role="status">Preview with sound and overlays</small></div></div>
-<aside>
-<nav id="tabs"><button data-pane="clip">Clip</button><button data-pane="map">Map</button><button data-pane="global">Movie</button></nav>
-<div id="clipPane">
-<div class="row"><strong id="clipName">Select a clip</strong><button class="push light" id="resetClip">Reset</button></div>
-<div id="clipTools">
-<div id="videoTools">
-<label class="row">Speed<select class="push" id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></label>
-<div class="line"><label>Start (s)<input type="number" id="trimStart" min="0" step=".01"></label><label>End (s)<input type="number" id="trimEnd" step=".01"></label></div>
-<div class="source"><div class="row">Source frame <output class="push" id="readout"></output></div>
-<input aria-label="Source frame" id="scrub" type="range" min="0" step=".01">
-<div class="line"><button class="light" id="markStart">Set start</button><button class="light" id="markEnd">Set end</button></div></div>
-<details id="cropPanel"><summary>Crop edges (%)</summary>
-<div class="line"><label>Left<input id="cropLeft" type="number" min="0" max="45" step="1"></label><label>Right<input id="cropRight" type="number" min="0" max="45" step="1"></label></div>
-<div class="line"><label>Top<input id="cropTop" type="number" min="0" max="45" step="1"></label><label>Bottom<input id="cropBottom" type="number" min="0" max="45" step="1"></label></div></details>
-</div>
-<div id="photoTools">
-<label>Photo duration (s)<input type="number" min=".5" max="120" step=".1" id="length"></label>
-<label>Photo motion<select id="motion"><option value="still">Still</option><option value="right">Pan right</option><option value="left">Pan left</option><option value="up">Pan up</option><option value="down">Pan down</option><option value="in">Zoom in</option><option value="out">Zoom out</option></select></label>
-<label id="amountRow">Movement <output style="float:right" id="amt"></output><input type="range" aria-label="Movement" min="1" max="35" step="1" id="amount"></label>
-<button id="tryPhoto" class="light">Preview motion</button>
-</div>
-<label><input type="checkbox" id="fill"> Fill 16:9 frame</label>
-<small id="clipDuration"></small>
-</div></div>
-<div id="globalPane" hidden><h2>Movie settings</h2><label>Default photo length (s)<input type=number min=".5" max="120" step=".1" value=3 id="seconds"></label>
-<label><input type=checkbox checked id="dates"> Capture date & time</label>
-<label><input type=checkbox checked id="progress"> Capture timeline</label>
-<small>Individual clip settings override the photo default.</small></div>
-<div id="mapPane" hidden>
-<label>Map style<select id="locationMode"><option>Off</option><option>Offline route</option><option>Apple Maps</option></select></label>
-<label id="curveRow" hidden><input type="checkbox" id="curve" checked> Smooth route</label>
-<div id="clipConfig" hidden><div class="row"><strong id="scope"></strong><button class="push" id="auto">Auto zoom</button></div>
-<small id="missing" hidden>No GPS for this clip</small><div id="controls">
-<label><input type="checkbox" id="visibleMap" checked> Show map on this clip</label>
-<label><input type="checkbox" id="animateMap"> Animate map during clip</label>
-<div id="mapFrames" hidden><button id="mapStart">Start</button><button id="mapEnd">End</button><button id="tryMap" class="light">Preview</button></div>
-<div class="row"><strong id="centerMode"></strong><button class="light push" id="followLocation">Follow location</button></div>
-<small>Drag to pan. Scroll or pinch to zoom. Below 1× shows a wider area.</small>
-<label>Zoom <output id="level"></output><input type="range" min="0" max="7" step=".01" id="zoom" aria-label="Clip map zoom"></label>
-<label>Opacity <output id="strength"></output><input type="range" min="0" max="100" step="1" id="opacity" aria-label="Clip map opacity"></label>
-</div>
-<div id="cutSettings" hidden>
-<div class="row"><strong id="cutTarget"></strong><button class="light push" id="cutAuto">Auto</button></div>
-<label>Duration <output id="cutLength"></output><input type="range" min="0" step="0.2" id="cutDuration" aria-label="Map transition duration"></label>
-<small id="cutHint"></small>
-</div></div><small id="hint">Apple Maps uses online map images.</small></div><small id="detail"></small></aside></div>
-<section><div class="row"><strong>Trip timeline</strong><span id="live"></span><small id="span"></small><small id="count"></small><button class="light push" id="sort">Sort by date</button><button class="light" id="left">← Earlier</button><button class="light" id="right">Later →</button><button class="light" id="remove" aria-keyshortcuts="Delete Backspace" title="Remove selected clip (Delete)">Remove</button></div><div id="track"></div>
-<div id="status">For original dates and GPS, use File → Export → Export Unmodified Original in Photos, then add those files.</div><p><a id="link" hidden>Download MP4 ↓</a></p></section>
+  <header>
+    <b>◒ TripCut</b>
+    <div id="projectBox">
+      <input
+        id="projectName"
+        maxlength="100"
+        aria-label="Project name"
+        value="Untitled trip"
+        spellcheck="false"
+      /><small id="saveState" role="status">Opening…</small>
+    </div>
+    <button class="light" id="shortcuts" title="Keyboard shortcuts (?)" aria-keyshortcuts="?">
+      ⌨ Shortcuts
+    </button>
+    <div id="editHistory">
+      <button class="light" id="undo" aria-keyshortcuts="Meta+Z" disabled>↶ Undo</button
+      ><button class="light" id="redo" aria-keyshortcuts="Meta+Shift+Z" disabled>↷ Redo</button>
+    </div>
+    <button class="light" id="projects">Projects</button><button class="light" id="saveNow">Save</button
+    ><button class="push light" id="add">＋ Add media</button
+    ><button id="save" disabled>Export MP4 ↓</button
+    ><input type="file" multiple accept="image/*,video/*,.heic,.mov" hidden id="files" />
+  </header>
+  <div class="grid">
+    <div id="stage" style="min-width: 0">
+      <div class="stage">
+        <video id="movie" preload="auto" playsinline hidden></video
+        ><canvas width="1920" height="1080" id="screen"></canvas>
+        <div id="empty">
+          <div>
+            <span style="font-size: 34px; color: #edbc75">✦</span>
+            <h1>Drop your trip here</h1>
+            <small
+              >Drag photos and videos from Photos or Finder<br />or use Add media to choose files.</small
+            >
+          </div>
+        </div>
+      </div>
+      <div id="transport" hidden>
+        <span id="timer">0:00 / 0:00</span
+        ><input
+          id="seek"
+          aria-label="Seek movie"
+          type="range"
+          min="0"
+          max="1"
+          value="0"
+          step=".01"
+        /><button class="light" id="sound">Mute</button
+        ><button class="light" id="full" aria-keyshortcuts="F" title="Toggle full screen (F)">
+          Full screen
+        </button>
+      </div>
+      <div class="row transport">
+        <button id="play" disabled>▶ Play movie</button
+        ><button id="fromHere" class="light" disabled>▶ Play from here</button
+        ><button id="back" class="light" hidden>Back to edit</button
+        ><label style="margin: 0; font-size: 12px" title="Encode the entire movie before playing"
+          ><input id="rendered" type="checkbox" /> Rendered preview</label
+        ><small id="notice" role="status">Preview with sound and overlays</small>
+      </div>
+    </div>
+    <aside>
+      <nav id="tabs">
+        <button data-pane="clip">Clip</button><button data-pane="map">Map</button
+        ><button data-pane="global">Movie</button>
+      </nav>
+      <div id="clipPane">
+        <div class="row">
+          <strong id="clipName">Select a clip</strong
+          ><button class="push light" id="resetClip">Reset</button>
+        </div>
+        <div id="clipTools">
+          <div id="videoTools">
+            <label class="row"
+              >Speed<select class="push" id="speed">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="0.75">0.75×</option>
+                <option value="1">1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+                <option value="3">3×</option>
+                <option value="4">4×</option>
+              </select></label
+            >
+            <div class="line">
+              <label>Start (s)<input type="number" id="trimStart" min="0" step=".01" /></label
+              ><label>End (s)<input type="number" id="trimEnd" step=".01" /></label>
+            </div>
+            <div class="source">
+              <div class="row">Source frame <output class="push" id="readout"></output></div>
+              <input aria-label="Source frame" id="scrub" type="range" min="0" step=".01" />
+              <div class="line">
+                <button class="light" id="markStart">Set start</button
+                ><button class="light" id="markEnd">Set end</button>
+              </div>
+            </div>
+            <details id="cropPanel">
+              <summary>Crop edges (%)</summary>
+              <div class="line">
+                <label>Left<input id="cropLeft" type="number" min="0" max="45" step="1" /></label
+                ><label>Right<input id="cropRight" type="number" min="0" max="45" step="1" /></label>
+              </div>
+              <div class="line">
+                <label>Top<input id="cropTop" type="number" min="0" max="45" step="1" /></label
+                ><label>Bottom<input id="cropBottom" type="number" min="0" max="45" step="1" /></label>
+              </div>
+            </details>
+          </div>
+          <div id="photoTools">
+            <label
+              >Photo duration (s)<input type="number" min=".5" max="120" step=".1" id="length"
+            /></label>
+            <label
+              >Photo motion<select id="motion">
+                <option value="still">Still</option>
+                <option value="right">Pan right</option>
+                <option value="left">Pan left</option>
+                <option value="up">Pan up</option>
+                <option value="down">Pan down</option>
+                <option value="in">Zoom in</option>
+                <option value="out">Zoom out</option>
+              </select></label
+            >
+            <label id="amountRow"
+              >Movement <output style="float: right" id="amt"></output
+              ><input type="range" aria-label="Movement" min="1" max="35" step="1" id="amount"
+            /></label>
+            <button id="tryPhoto" class="light">Preview motion</button>
+          </div>
+          <label><input type="checkbox" id="fill" /> Fill 16:9 frame</label>
+          <small id="clipDuration"></small>
+        </div>
+      </div>
+      <div id="globalPane" hidden>
+        <h2>Movie settings</h2>
+        <label
+          >Default photo length (s)<input
+            type="number"
+            min=".5"
+            max="120"
+            step=".1"
+            value="3"
+            id="seconds"
+        /></label>
+        <label><input type="checkbox" checked id="dates" /> Capture date & time</label>
+        <label><input type="checkbox" checked id="progress" /> Capture timeline</label>
+        <small>Individual clip settings override the photo default.</small>
+      </div>
+      <div id="mapPane" hidden>
+        <label
+          >Map style<select id="locationMode">
+            <option>Off</option>
+            <option>Offline route</option>
+            <option>Apple Maps</option>
+          </select></label
+        >
+        <label id="curveRow" hidden><input type="checkbox" id="curve" checked /> Smooth route</label>
+        <div id="clipConfig" hidden>
+          <div class="row">
+            <strong id="scope"></strong><button class="push" id="auto">Auto zoom</button>
+          </div>
+          <small id="missing" hidden>No GPS for this clip</small>
+          <div id="controls">
+            <label><input type="checkbox" id="visibleMap" checked /> Show map on this clip</label>
+            <label><input type="checkbox" id="animateMap" /> Animate map during clip</label>
+            <div id="mapFrames" hidden>
+              <button id="mapStart">Start</button><button id="mapEnd">End</button
+              ><button id="tryMap" class="light">Preview</button>
+            </div>
+            <div class="row">
+              <strong id="centerMode"></strong
+              ><button class="light push" id="followLocation">Follow location</button>
+            </div>
+            <small>Drag to pan. Scroll or pinch to zoom. Below 1× shows a wider area.</small>
+            <label
+              >Zoom <output id="level"></output
+              ><input type="range" min="0" max="7" step=".01" id="zoom" aria-label="Clip map zoom"
+            /></label>
+            <label
+              >Opacity <output id="strength"></output
+              ><input type="range" min="0" max="100" step="1" id="opacity" aria-label="Clip map opacity"
+            /></label>
+          </div>
+          <div id="cutSettings" hidden>
+            <div class="row">
+              <strong id="cutTarget"></strong><button class="light push" id="cutAuto">Auto</button>
+            </div>
+            <label
+              >Duration <output id="cutLength"></output
+              ><input
+                type="range"
+                min="0"
+                step="0.2"
+                id="cutDuration"
+                aria-label="Map transition duration"
+            /></label>
+            <small id="cutHint"></small>
+          </div>
+        </div>
+        <small id="hint">Apple Maps uses online map images.</small>
+      </div>
+      <small id="detail"></small>
+    </aside>
+  </div>
+  <section>
+    <div class="row">
+      <strong>Trip timeline</strong><span id="live"></span><small id="span"></small
+      ><small id="count"></small><button class="light push" id="sort">Sort by date</button
+      ><button class="light" id="left">← Earlier</button><button class="light" id="right">Later →</button
+      ><button
+        class="light"
+        id="remove"
+        aria-keyshortcuts="Delete Backspace"
+        title="Remove selected clip (Delete)"
+      >
+        Remove
+      </button>
+    </div>
+    <div id="track"></div>
+    <div id="status">
+      For original dates and GPS, use File → Export → Export Unmodified Original in Photos, then add
+      those files.
+    </div>
+    <p><a id="link" hidden>Download MP4 ↓</a></p>
+  </section>
 </main>
-<dialog id="confirmRemoval" class="prompt" aria-labelledby="removeTitle" aria-describedby="removeInfo removeName">
-<h2 id="removeTitle">Remove clip?</h2>
-<div class="row"><img alt="" id="removeThumb"><strong id="removeName"></strong></div>
-<p id="removeInfo">This removes the clip from the timeline. The file stays in your project and your Photos library is untouched.</p>
-<div class="row"><button id="cancelRemoval" class="light push" autofocus>Cancel</button><button id="commitRemoval">Remove clip</button></div>
+<dialog
+  id="confirmRemoval"
+  class="prompt"
+  aria-labelledby="removeTitle"
+  aria-describedby="removeInfo removeName"
+>
+  <h2 id="removeTitle">Remove clip?</h2>
+  <div class="row"><img alt="" id="removeThumb" /><strong id="removeName"></strong></div>
+  <p id="removeInfo">
+    This removes the clip from the timeline. The file stays in your project and your Photos library is
+    untouched.
+  </p>
+  <div class="row">
+    <button id="cancelRemoval" class="light push" autofocus>Cancel</button
+    ><button id="commitRemoval">Remove clip</button>
+  </div>
 </dialog>
 <dialog id="keyHelp" class="prompt" aria-labelledby="keysTitle">
-<div class="row"><h2 id="keysTitle">Keyboard shortcuts</h2><button class="push light" autofocus id="dismissKeys">Close</button></div>
-<dl>
-<dt>Undo edit</dt><dd><kbd>⌘ Z</kbd></dd>
-<dt>Redo edit</dt><dd><kbd>⌘ ⇧ Z</kbd></dd>
-<dt>Previous / next clip</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
-<dt>First / last clip</dt><dd><kbd>⌘ ←</kbd> <kbd>⌘ →</kbd></dd>
-<dt>Play movie · pause / resume</dt><dd><kbd>Space</kbd></dd>
-<dt>Play from here</dt><dd><kbd>Shift</kbd> <kbd>Space</kbd></dd>
-<dt>Remove selected clip</dt><dd><kbd>Delete ⌫</kbd></dd>
-<dt>Return to editing / cancel</dt><dd><kbd>Esc</kbd></dd>
-<dt>Toggle full screen</dt><dd><kbd>F</kbd></dd>
-<dt>Show shortcuts</dt><dd><kbd>?</kbd></dd>
-</dl>
-<small>Home and End also jump to the first and last clips. During playback, navigation stays within the preview. To remove a clip, return to editing first.</small>
+  <div class="row">
+    <h2 id="keysTitle">Keyboard shortcuts</h2>
+    <button class="push light" autofocus id="dismissKeys">Close</button>
+  </div>
+  <dl>
+    <dt>Undo edit</dt>
+    <dd><kbd>⌘ Z</kbd></dd>
+    <dt>Redo edit</dt>
+    <dd><kbd>⌘ ⇧ Z</kbd></dd>
+    <dt>Previous / next clip</dt>
+    <dd><kbd>←</kbd> <kbd>→</kbd></dd>
+    <dt>First / last clip</dt>
+    <dd><kbd>⌘ ←</kbd> <kbd>⌘ →</kbd></dd>
+    <dt>Play movie · pause / resume</dt>
+    <dd><kbd>Space</kbd></dd>
+    <dt>Play from here</dt>
+    <dd><kbd>Shift</kbd> <kbd>Space</kbd></dd>
+    <dt>Remove selected clip</dt>
+    <dd><kbd>Delete ⌫</kbd></dd>
+    <dt>Return to editing / cancel</dt>
+    <dd><kbd>Esc</kbd></dd>
+    <dt>Toggle full screen</dt>
+    <dd><kbd>F</kbd></dd>
+    <dt>Show shortcuts</dt>
+    <dd><kbd>?</kbd></dd>
+  </dl>
+  <small
+    >Home and End also jump to the first and last clips. During playback, navigation stays within the
+    preview. To remove a clip, return to editing first.</small
+  >
 </dialog>
 <dialog id="library" aria-labelledby="libraryTitle">
-<div class="row"><h2 id="libraryTitle">Local projects</h2><button class="light push" id="closeLibrary">Close</button></div>
-<div class="row"><button id="newProject">＋ New project</button><button class="light" id="duplicate">Save a copy</button></div>
-<div id="projectList"></div>
-<small>Click a project to open it. Each folder in TripCut/Projects stores the edit and its media. Removed clips stay in the folder.</small>
+  <div class="row">
+    <h2 id="libraryTitle">Local projects</h2>
+    <button class="light push" id="closeLibrary">Close</button>
+  </div>
+  <div class="row">
+    <button id="newProject">＋ New project</button
+    ><button class="light" id="duplicate">Save a copy</button>
+  </div>
+  <div id="projectList"></div>
+  <small
+    >Click a project to open it. Each folder in TripCut/Projects stores the edit and its media. Removed
+    clips stay in the folder.</small
+  >
 </dialog>
-<script>
-const $=id=>document.getElementById(id), ctx=$('screen').getContext('2d'),clips=[]
-let current=0,busy=false,version=0
-const msg=t=>$('status').textContent=t, mode=()=>$('locationMode').selectedIndex, secs=()=>Math.min(120,Math.max(.5,+$('seconds').value||3))
-const apiRoot=document.querySelector('meta[name="trip-api"]').content
-async function post(op,body=''){let r=await fetch(apiRoot+op,{method:'POST',headers:{'X-Trip':'1'},body});if(!r.ok)throw Error(op);return r.json()}
-async function picture(src){let img=new Image();img.src=apiRoot+src;await img.decode();return img}
-function stamp(c){return c.date?new Date(c.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'No capture date'}
-function coords(c){return c.gps?c.gps.map(n=>n.toFixed(4)+'°').join('  '):'No GPS'}
-
-const clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t)
-const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
-const cache=new Map()
-let zoomTimer,adjustingZoom=false
-function bounds(pts){
- let xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
- let l=Math.min(...xs),r=Math.max(...xs),a=Math.min(...ys),b=Math.max(...ys)
- return {x:(l+r)/2,y:(a+b)/2,w:r-l,h:b-a}
-}
-let endClip=null
-const editingEnd=c=>!!c?.mapEnd&&endClip===c.id
-const viewFor=c=>editingEnd(c)?c.mapEnd:c
-function setView(c,values){
- if(editingEnd(c))c.mapEnd={...c.mapEnd,...values}
- else Object.assign(c,values)
-}
-function atlas(end=false){
- const stops=clips.filter(c=>c.gps)
- if(!mode()||!stops.length)return null
- const rad=Math.PI/180
- const xs=stops.map(c=>(c.gps[1]+180)/360).sort((a,b)=>a-b)
- let start=xs[0],gap=start+1-xs.at(-1)
- for(let i=1;i<xs.length;i++)if(xs[i]-xs[i-1]>gap){gap=xs[i]-xs[i-1];start=xs[i]}
- const raw=stops.map(({gps:[lat,lon]})=>{let x=(lon+180)/360;return [x<start?x+1:x,(1-Math.asinh(Math.tan(clamp(lat,-85,85)*rad))/Math.PI)/2]})
- const box=bounds(raw),floor=1/(40075017*Math.max(.08,Math.cos(stops[0].gps[0]*rad)))
- const unit=Math.min(1/480,Math.max(box.w/358,box.h/226,10*floor))
- const points=raw.map(([x,y])=>[(x-box.x)/unit,(y-box.y)/unit])
- // At the widest setting, span up to a third of the projected world.
- const min=Math.min(1,unit*1440)
- const max=Math.min(2048,unit/floor*2),full={x:0,y:0,z:1}
- const cameras=points.map((p,i)=>{
-  let left=i,right=i
-  while(left>0&&distance(points[left],points[left-1])<56)left--
-  while(right+1<points.length&&distance(points[right],points[right+1])<56)right++
-  const area=bounds(points.slice(left,right+1))
-  const auto=left===right||area.w+area.h<.01?1:clamp(Math.min(330/area.w,206/area.h),1,max)
-  const c=stops[i],view=end&&c.mapEnd||c,z=clamp(view.zoom??auto,min,max)
-  // Store the pin position in overlay pixels so zoom keeps the chosen framing.
-  const [dx,dy]=view.mapOffset||[0,0]
-  return {x:p[0]-dx/z,y:p[1]-dy/z,dx,dy,z,auto,opacity:c.visible===false?0:(c.opacity??1)}
- })
- return {stops,box,unit,points,cameras,min,max,full,wide:{x:0,y:0,z:min/2.75},lines:geometry(points,$('curve').checked),online:mode()===2}
-}
-// Keep only file references in this tab. The image files belong to the
-// local server's temporary directory and disappear when it stops.
-const mapFiles=new Map(),requests=[],failedViews=new Map()
-const sessionKey='TripCut.maps.'+Array.from(apiRoot).reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),0)
-try{for(const [k,v] of JSON.parse(sessionStorage.getItem(sessionKey)||'[]'))mapFiles.set(k,v)}catch{}
-let fetchingMap=false,nextMapTime=0,mapFailures=0
-async function pumpMaps(){
- if(fetchingMap)return
- fetchingMap=true
- while(requests.length){
-  const wait=nextMapTime-performance.now()
-  if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait))
-  requests.sort((a,b)=>a.priority-b.priority)
-  const job=requests.shift()
-  if(!job.wanted()){job.resolve(null);continue}
-  try{
-   const result=await job.load()
-   mapFailures=0;nextMapTime=performance.now()+150
-   job.resolve(result)
-  }catch{
-   mapFailures++
-   nextMapTime=performance.now()+Math.min(5000,500*2**(mapFailures-1))
-   failedViews.set(job.key,performance.now()+8000)
-   job.resolve(null)
-  }
- }
- fetchingMap=false
-}
-async function sheet(model,cam,priority=0){
- if(!model.online)return null
- const {unit,box,stops}=model
- const scale=Math.max(unit*480,cam===model.wide?cam.z:cam===model.full?1/2.75:cam.z/1.35)
- const margin=170*unit/scale
- const centerY=clamp(box.y+unit*cam.y,margin,1-margin)
- const view=[((box.x+unit*cam.x)%1+1)%1,centerY,Math.min(1/480,unit/scale)]
- const key=JSON.stringify(view)
- const wanted=()=>!model.active||model.active()
- let entry=cache.get(key)
- if(!entry){
-  entry={users:[wanted],priority}
-  cache.set(key,entry)
-  entry.promise=(async()=>{
-   let img
-   const file=mapFiles.get(key)
-   if(file&&/^[a-f0-9]{16}\.map\.png$/.test(file)){
-    try{img=await picture(file)}catch{mapFiles.delete(key)}
-   }
-   if(!img&&!(failedViews.get(key)>performance.now())){
-    img=await new Promise(resolve=>{
-     requests.push({key,resolve,get priority(){return entry.priority},wanted:()=>entry.users.some(f=>f()),load:async()=>{
-      const data=await post('route',JSON.stringify({ids:[stops[0].id],view}))
-      const image=await picture(data.file)
-      mapFiles.set(key,data.file)
-      if(mapFiles.size>256)mapFiles.delete(mapFiles.keys().next().value)
-      try{sessionStorage.setItem(sessionKey,JSON.stringify([...mapFiles]))}catch{}
-      return image
-     }})
-     pumpMaps()
-    })
-   }
-   entry.users=null
-   if(!img){cache.delete(key);return null}
-   failedViews.delete(key)
-   if(cache.size>64)for(const [id,value] of cache)if(!value.users){cache.delete(id);break}
-   return {img,loaded:performance.now()}
-  })()
- }else if(entry.users){
-  entry.users.push(wanted);entry.priority=Math.min(entry.priority,priority)
- }
- const result=await entry.promise
- if(!result&&model.report)model.report.missing.add(key)
- if(!result)return null
- // A single snapshot can serve different project coordinate systems.
- const id=[unit,box.x,box.y].join(',')
- if(entry.id!==id){
-  entry.id=id;entry.layer={...result,x:cam.x,y:(centerY-box.y)/unit,z:scale}
- }
- return entry.layer
-}
-function geometry(points,smooth){
- function control(i,j){
-  const a=points[i],b=points[j],p=points[2*i-j]
-  if(!p)return a
-  const d=distance(a,b),e=distance(a,p)
-  if(Math.min(d,e)<.01)return a
-  return a.map((v,k)=>v+Math.min(d,e)*.17*((b[k]-v)/d+(v-p[k])/e))
- }
- return points.slice(1).map((end,i)=>segment(points[i],control(i,i+1),control(i+1,i),end,smooth))
-}
-// Sample the same cubic used for the map, then move by distance along it.
-function segment(a,b,c,d,smooth){
- const samples=[{p:a,s:0}]
- for(let k=1;k<=128;k++){
-  const t=k/128,u=1-t
-  const p=a.map((v,j)=>smooth?u*u*u*v+3*u*u*t*b[j]+3*u*t*t*c[j]+t*t*t*d[j]:v*u+d[j]*t)
-  const prev=samples.at(-1)
-  samples.push({p,s:prev.s+Math.hypot(p[0]-prev.p[0],p[1]-prev.p[1])})
- }
- return samples
-}
-function atDistance(path,t){
- const s=t*path.at(-1).s
- let j=1
- while(j<path.length-1&&path[j].s<s)j++
- const a=path[j-1],b=path[j],u=(s-a.s)/Math.max(1e-12,b.s-a.s)
- return a.p.map((v,k)=>mix(v,b.p[k],u))
-}
-function sceneLayout(i,m){
- const c=clips[i],stop=m?.stops.indexOf(c)??-1
- return {i,c,m,stop,cam:stop>=0?m.cameras[stop]:null,sheets:[]}
-}
-async function scene(i,m,progress){
- const layout=sceneLayout(i,m),{cam,sheets}=layout
- if(cam?.opacity&&m.online){
-  const layers=adjustingZoom&&!busy?[]:[cam]
-  layers.push(m.full)
-  if(m.min<1&&cam.z<1)layers.push(m.wide)
-  await Promise.all(layers.map(async layer=>{
-   const image=await sheet(m,layer,layer===cam?0:1)
-   if(image){sheets.push(image);progress?.(layout)}
-  }))
- }
- return layout
-}
-function progressiveScene(i,m,onPaint){
- const a=sceneLayout(i,m)
- const load=()=>scene(i,m,layout=>{a.sheets=layout.sheets;onPaint?.(a)})
- load().then(()=>{
-  onPaint?.(a,true)
-  if(m?.online&&a.cam?.opacity&&!a.sheets.length){
-   // One delayed recovery for a temporary outage, only while still in use.
-   setTimeout(()=>{
-    if(m.active?.()&&(!live||Math.abs(live.i-i)<=1))load().then(()=>onPaint?.(a,true))
-   },8500)
-  }
- })
- return a
-}
-function cameraAt(a,b,t){
- const m=a.m
- const one=a.cam||b.cam,two=b.cam||a.cam
- const i=a.cam?a.stop:b.stop,j=b.cam?b.stop:a.stop
- const z=one.z*(two.z/one.z)**t
- // Interpolate offsets with scale so off-center zooms hold their focus.
- const u=Math.abs(two.z-one.z)<1e-9?t:(z-one.z)/(two.z-one.z)
- // Pan in proportion to the visible map width. At high magnification
- // a much shorter geographic distance covers the same screen distance.
- const travel=clamp(u*two.z/z,0,1)
- const pin=i===j?m.points[i]:atDistance(m.lines[i],travel)
- const anchor=[240+mix(one.dx,two.dx,u),170+mix(one.dy,two.dy,u)]
- return {i,j,z,travel,pin,anchor,x:pin[0]-(anchor[0]-240)/z,y:pin[1]-(anchor[1]-170)/z}
-}
-const edgeFade=20
-function coverage(view,s){
- const r=view.z/s.z
- return Math.min(240*(r-1)-Math.abs(view.x-s.x)*view.z,170*(r-1)-Math.abs(view.y-s.y)*view.z)
-}
-// Find uncovered spans of the actual camera path. Place a snapshot in
-// the middle of the longest gap, then recheck the overlapping footprints.
-async function fillPath(a,b,count,extra){
- if(!a.m?.online||!a.cam||!b.cam||(!a.cam.opacity&&!b.cam.opacity)||!count)return
- const views=Array.from({length:count},(_,n)=>cameraAt(a,b,ease((n+.5)/count)))
- const layers=[...a.sheets,...b.sheets],plan=[]
- for(let k=0;k<16;k++){
-  let run=0,longest=0,mid=0
-  for(let n=0;n<count;n++){
-   const v=views[n]
-   if(layers.some(s=>v.z/s.z<=2.6&&coverage(v,s)>=edgeFade))run=0
-   else if(++run>longest){longest=run;mid=n-Math.floor(run/2)}
-  }
-  if(!longest)break
-  const v=views[mid]
-  plan.push(v);layers.push({x:v.x,y:v.y,z:v.z/1.35})
- }
- let next=0
- async function load(){
-  while(next<plan.length){
-   const v=plan[next++]
-   const image=await sheet(a.m,v,3)
-   if(image)extra.push(image)
-  }
- }
- await Promise.all([load(),load()])
-}
-function prepareCut(a,b,half){
- if(!a.cutReady){
-  a.cutSheets=[]
-  a.cutReady=fillPath(a,b,2*half,a.cutSheets)
- }
- return a.cutReady
-}
-function paintMap(g,a,b,t,playback=null){
- const m=a.m
- if(!m)return
- const alpha=mix(a.cam?.opacity||0,b.cam?.opacity||0,t)
- if(!alpha)return
- const view=cameraAt(a,b,t)
- const {i,j,z,travel,pin,anchor}=view
- const project=v=>[anchor[0]+(v[0]-pin[0])*z,anchor[1]+(v[1]-pin[1])*z]
- const el=document.createElement('canvas');el.width=480;el.height=340
- const h=el.getContext('2d')
- h.fillStyle='#153e40';h.fillRect(0,0,480,340)
- const detail=i!==j&&a.cutSheets||[]
- const sheets=[...new Set([...a.sheets,...b.sheets,...detail])].sort((a,b)=>a.z-b.z)
- if(!sheets.length){
-  h.fillStyle='#508582'
-  const step=45*z/2**Math.floor(Math.log2(z))
-  const origin=project([0,0])
-  for(let x=origin[0]%step;x<480;x+=step)for(let y=origin[1]%step;y<340;y+=step)h.fillRect(x,y,2,2)
-  h.fillStyle='white';h.font='bold 20px -apple-system,sans-serif';h.fillText('N ↑',14,30)
- }
- // At equal zoom, the two detail images can cover a pan together.
- // Draw their overlapping areas directly instead of dropping both
- // when neither individual image spans the entire viewport.
- const joined=playback&&i!==j&&!detail.length&&a.cam&&b.cam&&
-  Math.abs(a.cam.z-b.cam.z)<1e-8&&a.sheets.find(left=>
-   coverage(view,left)<edgeFade&&b.sheets.some(right=>
-    left!==right&&Math.abs(left.z-right.z)<1e-8&&
-    Math.abs(left.x-right.x)*left.z<476&&Math.abs(left.y-right.y)*left.z<336&&
-    coverage(view,right)<edgeFade))
- const now=playback?performance.now():0
- for(const s of sheets){
-  const [x,y]=project([s.x,s.y]),r=z/s.z
-  const pad=coverage(view,s)
-  let weight=s===sheets[0]?1:ease(clamp(pad/edgeFade,0,1))
-  if(joined&&Math.abs(s.z-joined.z)<1e-8)weight=1
-  else if(detail.includes(s))weight*=ease(clamp(Math.min(t,1-t)*12,0,1))
-  else if(i!==j&&s!==sheets[0]){
-   if(!a.sheets.includes(s))weight*=ease(clamp(t*4,0,1))
-   if(!b.sheets.includes(s))weight*=ease(clamp((1-t)*4,0,1))
-  }
-  if(playback&&s!==sheets[0]&&s.loaded>playback.started)
-   weight*=ease(clamp((now-s.loaded)/180,0,1))
-  if(!weight)continue
-  h.globalAlpha=weight
-  h.drawImage(s.img,x-240*r,y-170*r,480*r,340*r)
- }
- h.globalAlpha=1
- const pts=m.points.map(project),ink='#102f34',gold='#ffb44c'
- const full=new Path2D(),past=new Path2D()
- full.moveTo(...pts[0]);past.moveTo(...pts[0])
- m.lines.forEach((line,k)=>{
-  for(let v of line){
-   let u=project(v.p);full.lineTo(...u)
-   if(k<i||k===i&&j!==i&&v.s<=line.at(-1).s*travel)past.lineTo(...u)
-  }
- })
- past.lineTo(...anchor)
- h.lineJoin='round';h.lineCap='round'
- for(let [path,color,w] of [[full,'white',11],[full,ink,8],[full,'#50dfcf',4],[past,gold,5]]){
-  h.strokeStyle=color;h.lineWidth=w;h.stroke(path)
- }
- function dot(p,r,color){h.beginPath();h.arc(...p,r,0,Math.PI*2);h.fillStyle=color;h.fill()}
- let active=i!==j&&t>0&&t<1?-1:i
- for(const k of [...pts.keys()].sort((a,b)=>(a===active)-(b===active))){
-  const v=pts[k]
-  if(v[0]<-24||v[0]>504||v[1]<-24||v[1]>364)continue
-  const nearest=pts.reduce((d,w,l)=>l===k?d:Math.min(d,distance(v,w)),Infinity)
-  const r=clamp(nearest*.45-2,4,k===active?20:16)
-  dot(v,r+2,ink);dot(v,r+1,'white');dot(v,r-1,k===active?gold:'#087568')
-  if(r>=10){
-   h.fillStyle=k===active?ink:'white';h.font='bold '+Math.min(r+3,18)+'px -apple-system,sans-serif';h.textAlign='center';h.textBaseline='middle'
-   h.fillText(k+1,v[0],v[1]+1)
-  }
- }
- if(i!==j&&t>0&&t<1){
-  const r=Math.min(1,t*14,(1-t)*14)
-  dot(anchor,r*14,ink);dot(anchor,r*11,'white');dot(anchor,r*8,'#ff991f')
- }
- g.save();g.globalAlpha=alpha
- g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=15
- g.beginPath();g.roundRect(1368,58,484,344,18);g.clip()
- g.drawImage(el,1370,60);g.shadowBlur=0;g.strokeStyle='white';g.lineWidth=7;g.stroke();g.restore()
-}
-const ms=c=>c?.date?Date.parse(c.date+'Z'):NaN
-function timeScale(){
- const times=clips.map(ms).filter(Number.isFinite)
- const min=Math.min(...times),max=Math.max(...times)
- return {min,max,pos:v=>max===min?.5:(v-min)/(max-min)}
-}
-const stampAt=(v,short=false)=>new Date(v).toLocaleString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',...(short?{}:{hour:'2-digit',minute:'2-digit'})})
-const hhmm=v=>new Date(v).toISOString().slice(11,16)
-function drawTime(g,a,b,t){
- const dates=$('dates').checked,axis=$('progress').checked
- if(!axis&&!dates)return
- const {min,max,pos}=timeScale()
- if(!Number.isFinite(min))return
- const va=ms(a.c),vb=ms(b.c),now=Number.isFinite(va+vb)?mix(va,vb,t):(t<.5?va:vb)
- const valid=Number.isFinite(now),ink='#0b2627',gold='#ffc16d'
- g.save();g.textBaseline='middle'
- if(axis){
-  const x=v=>100+1720*pos(v)
-  g.fillStyle='rgba(7,28,30,.82)';g.beginPath();g.roundRect(60,924,1800,112,22);g.fill()
-  g.lineWidth=4;g.strokeStyle='#77918e';g.beginPath();g.moveTo(100,960);g.lineTo(1820,960);g.stroke()
-  if(valid){g.strokeStyle=gold;g.beginPath();g.moveTo(100,960);g.lineTo(x(now),960);g.stroke()}
-  for(const c of clips)if(c.date){
-   g.beginPath();g.arc(x(ms(c)),960,8,0,Math.PI*2);g.fillStyle=ms(c)<=now?gold:'white';g.fill();g.lineWidth=2;g.strokeStyle=ink;g.stroke()
-  }
-  if(valid){
-   g.beginPath();g.arc(x(now),960,14,0,Math.PI*2);g.fillStyle=gold;g.fill();g.lineWidth=4;g.strokeStyle='white';g.stroke()
-  }
-  g.fillStyle='#d5e5e2';g.font='500 25px -apple-system,sans-serif'
-  if(min!==max){g.fillText(stampAt(min),100,1002);g.textAlign='right';g.fillText(stampAt(max),1820,1002)}
- }
- if(dates&&valid){
-  g.font='600 34px -apple-system,sans-serif'
-  if(!axis){g.fillStyle='rgba(7,28,30,.82)';g.beginPath();g.roundRect(60,941,394,86,18);g.fill()}
-  g.textAlign=axis?'center':'left';g.fillStyle=axis?gold:'white';g.fillText(stampAt(now),axis?960:88,axis?1001:984)
- }
- g.restore()
-}
-function drawFrame(el,a,b=a,t=0){
- const g=el.getContext('2d')
- g.clearRect(0,0,1920,1080);paintMap(g,a,b,t);drawTime(g,a,b,t)
-}
-function canvasFrame(){const el=document.createElement('canvas');el.width=1920;el.height=1080;return el}
-const png=el=>new Promise(resolve=>el.toBlob(resolve))
-async function transitionFrames(a,b,half){
- await prepareCut(a,b,half)
- const layer=canvasFrame(),frames=[]
- for(let n=0;n<half*2;n++){
-  drawFrame(layer,a,b,ease((n+.5)/(2*half)))
-  frames.push(await png(layer))
- }
- return [new Blob(frames.slice(0,half)),new Blob(frames.slice(half))]
-}
-// Include intermediate map scales so long zooms resolve streets progressively.
-async function mapMove(a,endModel,progress){
- if(!a.c.mapEnd||!a.cam?.opacity)return a
- const b=await scene(a.i,endModel)
- if(progress)progress.push(...b.sheets)
- if(a.m.online){
-  const steps=Math.min(progress?4:12,Math.ceil(Math.abs(Math.log2(b.cam.z/a.cam.z))))
-  let next=1
-  async function loadScales(){
-   while(next<steps){
-    const k=next++
-   const t=k/steps,z=a.cam.z*(b.cam.z/a.cam.z)**t
-   const u=(z-a.cam.z)/(b.cam.z-a.cam.z)
-   const [x,y]=a.m.points[a.stop]
-   const tile=await sheet(a.m,{x:x-mix(a.cam.dx,b.cam.dx,u)/z,y:y-mix(a.cam.dy,b.cam.dy,u)/z,z},2)
-   if(tile){b.sheets.push(tile);if(progress)progress.push(tile)}
-   }
-  }
-  await Promise.all([loadScales(),loadScales()])
- }
- return b
-}
-const movie=$('movie')
-const seek=$('seek'),transport=$('transport'),stage=$('stage')
-let painting=0,lastPaint=-1
-function paint(){
- if(live)return
- if(movie.hidden||movie.readyState<2||movie.seeking||!movie.videoWidth)return
- if(lastPaint!==movie.currentTime){
-  ctx.drawImage(movie,0,0,1920,1080)
-  lastPaint=movie.currentTime;follow(movie.currentTime)
- }
- seek.max=movie.duration||1
- seek.value=movie.currentTime
- const clock=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0')
- $('timer').textContent=clock(movie.currentTime)+' / '+clock(movie.duration||0)
-}
-function tick(){
- paint()
- if(!movie.paused&&!movie.hidden)painting=requestAnimationFrame(tick)
-}
-movie.onplaying=()=>{if(live)return;cancelAnimationFrame(painting);tick()}
-movie.onloadeddata=movie.onseeked=()=>{if(live)return;lastPaint=-1;paint();previewTime()}
-seek.oninput=()=>{if(live)seekLive(+seek.value);else movie.currentTime=+seek.value}
-$('sound').onclick=()=>{movie.muted=!movie.muted;$('sound').textContent=movie.muted?'Unmute':'Mute'}
-$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen()
-$('screen').onclick=()=>{if(!movie.hidden)$('play').click()}
-$('screen').ondblclick=()=>{if(!movie.hidden)$('full').click()}
-
-const edges=['left','right','top','bottom']
-const edgeId=k=>'crop'+k[0].toUpperCase()+k.slice(1)
-const durationOf=c=>Math.max(1,Math.round((c.video?((c.end??c.duration)-(c.start||0))/(c.speed||1):(c.length??secs()))*30))/30
-const motionOf=c=>c.motion??'right'
-const settings=c=>({id:c.id,seconds:durationOf(c),fill:!!c.fill,...(c.video?{start:c.start||0,end:c.end??c.duration,speed:c.speed||1,...Object.fromEntries(edges.map(k=>[k,c[k]||0]))}:{motion:motionOf(c),amount:c.amount??8})})
-const two=n=>+n.toFixed(2)
-let dragTimer,photoRAF,photoRunning=false,frameRequest=0
-function showPane(name){
- for(let button of document.querySelectorAll('#tabs button')){
-  let visible=button.dataset.pane===name
-  button.setAttribute('aria-pressed',String(visible))
-  $(button.dataset.pane+'Pane').hidden=!visible
- }
-}
-for(let button of document.querySelectorAll('#tabs button'))button.onclick=()=>{
- if(!movie.hidden&&button.dataset.pane!=='global')refresh()
- showPane(button.dataset.pane)
-}
-function configureClip(c){
- $('clipTools').hidden=$('resetClip').hidden=!c
- $('clipName').textContent=c?'Clip '+(current+1)+' · '+(c.video?'Video':'Photo'):'Select a clip'
- if(!c)return
- $('clipDuration').textContent='In movie · '+two(durationOf(c))+' s'+(c.video?' of '+two(c.duration)+' s source':'')
- $('videoTools').hidden=!c.video;$('photoTools').hidden=c.video
- $('fill').checked=!!c.fill
- if(c.video){
-  $('trimStart').value=two(c.start||0);$('trimStart').max=two(Math.max(0,(c.end??c.duration)-.1))
-  $('trimEnd').value=two(c.end??c.duration);$('trimEnd').max=two(c.duration);$('trimEnd').min=two((c.start||0)+.1)
-  $('speed').value=String(c.speed||1)
-  $('scrub').max=c.duration;$('scrub').value=c.head??c.start??0
-  $('readout').textContent=two(+$('scrub').value)+' s'
-  for(const k of edges)$(edgeId(k)).value=c[k]||0
- }else{
-  $('length').value=c.length??secs()
-  $('motion').value=motionOf(c)
-  $('amount').value=c.amount??8
-  $('amt').textContent=$('amount').value+'%'
-  $('amountRow').hidden=$('tryPhoto').hidden=motionOf(c)==='still'
- }
-}
-function drawSource(c,t=0){
- const img=c.frame||c.img,w=img.naturalWidth,h=img.naturalHeight
- let x=0,y=0,sw=w,sh=h
- if(c.video){
-  x=(c.left||0)*w/100;y=(c.top||0)*h/100
-  sw=w-x-(c.right||0)*w/100;sh=h-y-(c.bottom||0)*h/100
- }
- const scale=(c.fill?Math.max:Math.min)(1920/sw,1080/sh),dw=sw*scale,dh=sh*scale
- if(!c.video&&motionOf(c)!=='still'){
-  const dir=motionOf(c),u=.5-.5*Math.cos(t*Math.PI)
-  let amount=(c.amount??8)/100
-  if(dir==='in'||dir==='out')amount*=dir==='in'?u:1-u
-  x=w*amount*(dir==='right'?u:dir==='left'?1-u:.5)
-  y=h*amount*(dir==='down'?u:dir==='up'?1-u:.5)
-  sw=w*(1-amount);sh=h*(1-amount)
- }
- ctx.fillStyle='black';ctx.fillRect(0,0,1920,1080)
- ctx.drawImage(img,x,y,sw,sh,(1920-dw)/2,(1080-dh)/2,dw,dh)
-}
-function stopMotion(){
- cancelAnimationFrame(photoRAF);photoRunning=false;$('tryPhoto').textContent='Preview motion';$('tryMap').textContent='Preview'
-}
-$('tryMap').onclick=$('tryPhoto').onclick=async()=>{
- if(photoRunning){refresh();return}
- const c=clips[current],v=++version
- photoRunning=true;$('tryPhoto').textContent='Stop motion'
- $('tryMap').textContent='Stop'
- const i=current,a=await scene(i,atlas()),b=await mapMove(a,atlas(true))
- if(v!==version||!photoRunning)return
- const o=canvasFrame(),start=performance.now()
- const frames=Math.round(durationOf(c)*30),first=sideFrames(i-1),last=frames-sideFrames(i)-1
- function animate(now){
-  if(v!==version||!photoRunning)return
-  let t=clamp((now-start)/1000/durationOf(c),0,1)
-  drawFrame(o,a,b,ease(clamp((t*frames-first)/Math.max(1,last-first),0,1)))
-  drawSource(c,t);ctx.drawImage(o,0,0)
-  if(t<1)photoRAF=requestAnimationFrame(animate)
-  else if(c.mapEnd){endClip=c.id;refresh()}
-  else stopMotion()
- }
- photoRAF=requestAnimationFrame(animate)
-}
-function seekSource(c,time){
- clearTimeout(dragTimer);const request=++frameRequest
- c.head=clamp(time,0,c.duration)
- $('readout').textContent=two(c.head)+' s'
- $('scrub').value=c.head
- dragTimer=setTimeout(async()=>{
-  try{
-   const img=c.head?await picture(await post('frame/'+c.id,String(c.head))):c.img
-   if(request!==frameRequest||clips[current]!==c||busy||!movie.hidden)return
-   c.frame=img;refresh()
-  }catch{if(request===frameRequest)msg('Could not read that source frame. Try a nearby time.')}
- },110)
-}
-$('scrub').oninput=e=>seekSource(clips[current],+e.target.value)
-function trim(which,time){
- const c=clips[current]
- if(which==='start')c.start=clamp(time,0,Math.max(0,(c.end??c.duration)-.1))
- else c.end=clamp(time,Math.min(c.duration,(c.start||0)+.1),c.duration)
- refresh();seekSource(c,which==='start'?c.start:Math.max(c.start||0,c.end-.04))
-}
-for(const name of ['Start','End']){
- $('trim'+name).onchange=e=>trim(name.toLowerCase(),+e.target.value)
- $('mark'+name).onclick=()=>trim(name.toLowerCase(),+$('scrub').value)
-}
-$('speed').onchange=e=>changeClip('speed',+e.target.value)
-for(const k of edges)$(edgeId(k)).onchange=e=>changeClip(k,clamp(+e.target.value,0,45))
-$('fill').onchange=e=>changeClip('fill',e.target.checked)
-$('motion').onchange=e=>changeClip('motion',e.target.value)
-$('amount').oninput=e=>changeClip('amount',+e.target.value)
-$('length').onchange=e=>changeClip('length',e.target.value?clamp(+e.target.value,.5,120):null)
-$('resetClip').onclick=()=>{
- const c=clips[current];frameRequest++
- for(const key of [...edges,'length','motion','amount','fill','start','end','speed','frame','head'])delete c[key]
- refresh()
-}
-showPane('clip')
-
-function zoomLabel(z){
- return (z>=1?z.toFixed(1):Number(z.toPrecision(2)))+'×'
-}
-function configure(c){
- configureClip(c)
- const view=viewFor(c),m=atlas(editingEnd(c)),cam=m?.cameras[m.stops.indexOf(c)]
- $('clipConfig').hidden=!c||!mode()
- $('scope').textContent='Clip '+(current+1)+' · '+(c?.video?'Video':'Photo')
- $('controls').hidden=!cam
- $('missing').hidden=!!cam
- configureTransition(c)
- if(!cam)return
- $('animateMap').checked=!!c.mapEnd
- $('mapFrames').hidden=!c.mapEnd
- $('mapStart').setAttribute('aria-pressed',String(!editingEnd(c)))
- $('mapEnd').setAttribute('aria-pressed',String(editingEnd(c)))
- $('centerMode').textContent=view.mapOffset?'Custom center':'Following location'
- $('followLocation').hidden=!view.mapOffset
- $('visibleMap').checked=c.visible!==false
- $('opacity').value=Math.round((c.opacity??1)*100)
- $('strength').textContent=$('opacity').value+'%'
- $('zoom').min=Math.log2(m.min);$('zoom').max=Math.log2(m.max);$('zoom').value=Math.log2(cam.z)
- $('level').textContent=(view.zoom==null?'Auto · ':'')+zoomLabel(cam.z)
- $('auto').disabled=view.zoom==null
-}
-$('mapStart').onclick=()=>{endClip=null;refresh()}
-$('mapEnd').onclick=()=>{endClip=clips[current].id;refresh()}
-$('animateMap').onchange=e=>{
- const c=clips[current],m=atlas(),cam=m.cameras[m.stops.indexOf(c)]
- endClip=null
- c.mapEnd=e.target.checked?{zoom:Math.min(m.max,Math.max(cam.auto,cam.z*4)),mapOffset:null}:null
- refresh()
-}
-function changeClip(field,value){
- if(!clips[current])return
- if(field==='zoom'||field==='mapOffset')setView(clips[current],{[field]:value})
- else clips[current][field]=value
- refresh(['mapOffset','zoom','opacity'].includes(field)?editScene:null)
-}
-$('zoom').oninput=e=>{
- clearTimeout(zoomTimer)
- adjustingZoom=true
- changeClip('zoom',2**+e.target.value)
- zoomTimer=setTimeout(()=>{adjustingZoom=false;if(movie.hidden&&!busy)refresh(editScene)},260)
-}
-$('opacity').oninput=e=>changeClip('opacity',+e.target.value/100)
-$('visibleMap').onchange=e=>changeClip('visible',e.target.checked)
-$('followLocation').onclick=()=>changeClip('mapOffset',null)
-$('auto').onclick=()=>changeClip('zoom',null)
-function chooseClip(i){
- current=i
- if(!$('mapPane').hidden)showPane('map');else showPane('clip')
- refresh()
-}
-function rail(){
- const track=$('track');track.replaceChildren()
- const {min,max,pos}=timeScale()
- const ordered=clips.map((c,i)=>({c,i,v:ms(c)})).sort((a,b)=>(a.v||Infinity)-(b.v||Infinity))
- const dated=ordered.filter(a=>Number.isFinite(a.v)),unknown=ordered.filter(a=>!Number.isFinite(a.v))
- $('span').textContent=dated.length?stampAt(min)+(max>min?'  –  '+stampAt(max):''):''
- if(!ordered.length){$('live').hidden=true;return}
- const width=Math.max(track.clientWidth-2,dated.length*108+22,360)
- const strip=document.createElement('div');strip.className='strip';strip.style.width=width+'px'
- const axisWidth=width-112
- const X=v=>56+axisWidth*pos(v)
- const elem=(tag,cls,x,label='')=>{let e=document.createElement(tag);e.className=cls;e.style.left=x+'px';e.textContent=label;strip.append(e);return e}
- if(dated.length){
-  track.append(strip)
-  const base=elem('div','spine',56);base.style.width=axisWidth+'px'
-  const step=[60000,300000,900000,3600000,10800000,21600000,43200000,86400000,604800000,2592000000].find(x=>x>=(max-min)*95/axisWidth)||Math.max(1,(max-min)/5)
-  for(let t=Math.ceil(min/step)*step;t<max;t+=step){
-   let d=elem('span','tick',X(t),step>=86400000||t%86400000===0?stampAt(t,true):hhmm(t))
-   if(t%86400000===0)d.classList.add('day')
-  }
-  const pointer=elem('div','pointer',0);pointer.id='cursor'
-  pointer.dataset.scale=axisWidth
-  let prev=-52
-  dated.forEach((item,k)=>{
-   const x=X(item.v)
-   const left=clamp(x,prev+108,width-56-108*(dated.length-1-k))
-   prev=left
-   const line=elem('div','wire',left);line.style.width=Math.hypot(x-left,33)+'px';line.style.transform='rotate('+Math.atan2(33,x-left)+'rad)'
-   const dot=elem('button','point',x);dot.title=stamp(item.c);dot.setAttribute('aria-label','Select clip '+(item.i+1));dot.onclick=()=>chooseClip(item.i)
-   const tile=tileFor(item);tile.style.left=left+'px';strip.append(tile)
-  })
- }
- if(unknown.length){
-  const u=document.createElement('div');u.className='unknown';u.textContent='Undated';track.append(u)
-  for(let item of unknown)u.append(tileFor(item))
- }
- cursorAt(ms(clips[current]))
-}
-function tileFor({c,i,v}){
- const tile=document.createElement('button');tile.className='tile'+(i===current?' active':'')
- tile.dataset.index=i;tile.title=c.name+' · '+stamp(c)
- tile.setAttribute('aria-label','Clip '+(i+1)+' · '+c.name+' · '+stamp(c))
- const badge=document.createElement('b');badge.textContent=(i+1)+(c.video?' ▶':'')
- const time=document.createElement('span');time.textContent=c.date?hhmm(v):'No date'
- tile.append(c.img,badge,time);tile.onclick=()=>chooseClip(i)
- return tile
-}
-function cursorAt(v){
- let pointer=$('cursor')
- if(pointer){
-  pointer.hidden=!Number.isFinite(v)
-  if(!pointer.hidden){
-   const f=timeScale().pos(v)
-   pointer.style.left=(56+f*pointer.dataset.scale)+'px'
-   $('track').querySelector('.spine').style.setProperty('--pos',f*100+'%')
-  }
- }
- $('live').textContent=Number.isFinite(v)?stampAt(v):'Undated'
-}
-// Store the whole transition in seconds on the outgoing clip. Both sides
-// get equal frame counts, leaving room for the neighboring cuts and motion.
-function sideFrames(i){
- const a=clips[i],b=clips[i+1]
- if(!a||!b)return 0
- const shorter=Math.min(durationOf(a),durationOf(b))
- if(a.transitionSeconds==null||!mode()||(!a.gps&&!b.gps))
-  return Math.min(15,Math.floor(shorter*6))
- return Math.min(transitionLimit(i),Math.max(0,Math.round(a.transitionSeconds*15)))
-}
-function transitionLimit(i){
- const shorter=Math.min(durationOf(clips[i]),durationOf(clips[i+1]))
- // A 0.2 s step is three frames before and three after the cut.
- return Math.max(0,Math.min(150,3*Math.floor((Math.round(shorter*30)-2)/6)))
-}
-function configureTransition(c){
- const next=clips[current+1],box=$('cutSettings')
- box.hidden=!mode()||!c||!next||(!c.gps&&!next.gps)
- if(box.hidden)return
- const slider=$('cutDuration'),half=sideFrames(current),limit=transitionLimit(current)
- const auto=c.transitionSeconds==null
- const label=half?(half/15).toFixed(1)+' s':'Instant'
- $('cutTarget').textContent='Transition to clip '+(current+2)
- $('cutAuto').disabled=auto
- slider.max=limit/15;slider.disabled=!limit
- slider.value=half/15
- slider.setAttribute('aria-valuetext',label)
- $('cutLength').textContent=(auto?'Auto · ':'')+label
- $('cutHint').textContent=!limit?'Clips too short for a longer transition.':
-  !auto&&c.transitionSeconds>limit/15?'Limited by clip length. Longer clips restore your setting.':
-  half?'Half before the cut, half after. The timeline moves with the map.':'The map and timeline switch at the cut.'
-}
-function setTransition(seconds){
- const c=clips[current]
- if(!c||!clips[current+1])return
- if(photoRunning)refresh()
- c.transitionSeconds=seconds
- configureTransition(c);changed();$('link').hidden=true
-}
-$('cutDuration').oninput=e=>setTransition(+e.target.value)
-$('cutAuto').onclick=()=>setTransition(null)
-function follow(time){
- // Include the second half of the incoming transition at the start of a partial preview.
- let end=previewStart?-durationOf(clips[previewStart-1]):0
- for(let i=Math.max(0,previewStart-1);i<clips.length;i++){
-  end+=durationOf(clips[i])
-  const half=sideFrames(i)/30
-  if(half&&Math.abs(time-end)<=half&&clips[i].date&&clips[i+1].date){
-   cursorAt(mix(ms(clips[i]),ms(clips[i+1]),ease((time-end+half)/(2*half))));return
-  }
-  if(time<end){cursorAt(ms(clips[i]));return}
- }
- cursorAt(ms(clips.at(-1)))
-}
-new ResizeObserver(()=>{if(!busy&&movie.hidden)rail()}).observe($('track'))
-
-let previewStart=0
-const previewFiles=new Map()
-function edit(){
- stopLive()
- movie.pause()
- movie.hidden=true
- cancelAnimationFrame(painting);transport.hidden=true;lastPaint=-1
- if(document.fullscreenElement===stage&&!$('back').hidden)document.exitFullscreen()
- $('back').hidden=true
- $('fromHere').hidden=false
- $('fromHere').disabled=!clips.length
- $('fromHere').title=clips.length?'Preview from clip '+(current+1)+' to the end':''
- configure(clips[current]);$('play').disabled=!clips.length
- $('play').textContent='▶ Play movie'
- $('notice').textContent='Preview with sound and overlays'
- for(const t of $('track').querySelectorAll('.tile'))t.classList.remove('playing')
-}
-// Drag only the map inside the letterboxed edit canvas. Reuse loaded tiles
-// during the gesture and request a sharp new map only on release.
-const screenCanvas=$('screen')
-let editScene=null,mapDrag=null
-function mapScale(e){
- if(busy||!movie.hidden||!editScene?.cam?.opacity||editScene.c!==clips[current])return 0
- const r=screenCanvas.getBoundingClientRect(),scale=Math.min(r.width/1920,r.height/1080)
- const x=(e.clientX-r.left-r.width/2)/scale+960,y=(e.clientY-r.top-r.height/2)/scale+540
- return x>=1370&&x<=1850&&y>=60&&y<=400?{scale,x:x-1610,y:y-230}:null
-}
-let wheelEdit=null,pinch=null,settleTimer
-function finishMapZoom(){
- clearTimeout(settleTimer)
- const edit=wheelEdit
- wheelEdit=pinch=null
- if(edit?.dirty&&editScene?.c===edit.clip&&movie.hidden&&!busy&&!mapDrag)refresh(editScene)
-}
-function zoomPreview(z,edit,focus){
- const a=editScene
- if(!a||a.c!==edit.clip||!movie.hidden||busy||mapDrag||!Number.isFinite(z))return
- z=clamp(z,a.m.min,a.m.max)
- if(z===a.cam.z)return
- stopMotion();++version
- // The vector from pointer to pin scales by the same ratio as the map.
- const ratio=z/a.cam.z
- const dx=focus.x+(a.cam.dx-focus.x)*ratio
- const dy=focus.y+(a.cam.dy-focus.y)*ratio
- const mapOffset=Math.hypot(dx,dy)<1e-7?null:[dx,dy]
- setView(a.c,{zoom:z,mapOffset})
- const cam={...a.cam,z,dx,dy}
- const [x,y]=a.m.points[a.stop]
- cam.x=x-cam.dx/z;cam.y=y-cam.dy/z
- editScene={...a,cam}
- drawSource(a.c);paintMap(ctx,editScene,editScene,0);drawTime(ctx,editScene,editScene,0)
- showPane('map')
- $('zoom').value=Math.log2(z)
- $('centerMode').textContent=mapOffset?'Custom center':'Following location'
- $('followLocation').hidden=!mapOffset
- $('level').textContent=zoomLabel(z)
- $('auto').disabled=false
- edit.dirty=true
- const previous=gesture
- gesture=edit
- try{changed()}finally{gesture=previous}
-}
-screenCanvas.addEventListener('wheel',e=>{
- const focus=mapScale(e)
- if(!focus||mapDrag)return
- e.preventDefault()
- if(pinch||!e.deltaY)return
- const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?240:1)
- wheelEdit??={clip:editScene.c}
- zoomPreview(editScene.cam.z*2**clamp(-pixels/(e.ctrlKey?70:320),-1,1),wheelEdit,focus)
- clearTimeout(settleTimer)
- settleTimer=setTimeout(finishMapZoom,300)
-},{passive:false})
-// Safari reports trackpad magnification as a cumulative scale from gesturestart.
-screenCanvas.addEventListener('gesturestart',e=>{
- const focus=mapScale(e)
- if(!focus||mapDrag)return
- e.preventDefault()
- clearTimeout(settleTimer)
- pinch=wheelEdit={clip:editScene.c,start:editScene.cam.z,focus,dirty:!!wheelEdit?.dirty}
-},{passive:false})
-document.addEventListener('gesturechange',e=>{
- if(!pinch)return
- e.preventDefault()
- zoomPreview(pinch.start*e.scale,pinch,pinch.focus)
-},{passive:false})
-document.addEventListener('gestureend',e=>{
- if(!pinch)return
- e.preventDefault();finishMapZoom()
-},{passive:false})
-window.addEventListener('blur',finishMapZoom)
-screenCanvas.onpointerdown=e=>{
- const scale=mapScale(e)?.scale
- if(!scale||mapDrag||e.button!==0)return
- clearTimeout(settleTimer);wheelEdit=pinch=null
- e.preventDefault();stopMotion()
- screenCanvas.setPointerCapture(e.pointerId)
- mapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,scale,a:editScene}
- screenCanvas.style.cursor='grabbing'
-}
-function panMap(e){
- const d=mapDrag
- if(!d||d.id!==e.pointerId)return
- const {a,scale}=d,cam=a.cam
- const dx=cam.dx+(e.clientX-d.x)/scale
- const dy=cam.dy+(e.clientY-d.y)/scale
- const live={...a,cam:{...cam,dx,dy}}
- drawSource(a.c);paintMap(ctx,live,live,0);drawTime(ctx,live,live,0)
- return [dx,dy]
-}
-screenCanvas.onpointermove=e=>{
- if(mapDrag)panMap(e)
- else screenCanvas.style.cursor=mapScale(e)?'grab':''
-}
-function cancelMapDrag(){
- if(!mapDrag)return
- const {a,id}=mapDrag
- mapDrag=null;screenCanvas.style.cursor=''
- if(screenCanvas.hasPointerCapture(id))screenCanvas.releasePointerCapture(id)
- drawSource(a.c);paintMap(ctx,a,a,0);drawTime(ctx,a,a,0)
-}
-screenCanvas.onlostpointercapture=screenCanvas.onpointercancel=cancelMapDrag
-window.addEventListener('blur',cancelMapDrag)
-screenCanvas.onpointerup=e=>{
- const d=mapDrag
- if(!d||d.id!==e.pointerId)return
- if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<2)return cancelMapDrag()
- const offset=panMap(e)
- mapDrag=null;screenCanvas.style.cursor='grab'
- showPane('map')
- changeClip('mapOffset',Math.hypot(...offset)<2?null:offset)
-}
-async function refresh(previousMap=null){
- clearTimeout(settleTimer);wheelEdit=pinch=null
- cancelMapDrag();editScene=null;screenCanvas.style.cursor=''
- changed();stopMotion();edit()
- $('curveRow').hidden=!mode()
-
- let v=++version,c=clips[current];$('link').hidden=true;$('empty').hidden=!!c;$('save').disabled=!c
- $('left').disabled=!current;$('right').disabled=current>=clips.length-1;$('remove').disabled=!c
- $('count').textContent=clips.length+' clips  ·  '+Math.round(clips.reduce((a,x)=>a+(durationOf(x)),0))+' s'
- configure(c);rail()
- $('live').hidden=!c
- $('detail').textContent=c?[stamp(c),coords(c)].join(' · '):'No clip selected'
- $('detail').title=c?.name||''
- ctx.fillStyle='#112f2b';ctx.fillRect(0,0,1920,1080);if(!c)return
- let tile=document.querySelector('.tile.active'),strip=$('track')
- const delta=tile.getBoundingClientRect().left-strip.getBoundingClientRect().left
- if(delta<0||delta+tile.offsetWidth>strip.clientWidth)strip.scrollLeft+=delta-strip.clientWidth/2+tile.offsetWidth/2
- const m=atlas(editingEnd(c))
- if(m)m.active=()=>version===v
- const repaint=(a,finished=false)=>{
-  if(v!==version||mapDrag||!movie.hidden||photoRunning)return
-  if(!a.sheets.length&&previousMap?.c===c&&previousMap.m?.online&&m?.online)a.sheets=previousMap.sheets
-  drawSource(c);paintMap(ctx,a,a,0);drawTime(ctx,a,a,0)
-  if(mode()===2&&a.cam?.opacity){
-   $('detail').textContent=[stamp(c),coords(c)].join(' · ')+(a.sheets.length?'':finished?' · Map unavailable, showing route':' · Loading map…')
-  }
- }
- editScene=progressiveScene(current,m,repaint)
- repaint(editScene)
-}
-function lock(x){busy=x;document.body.classList.toggle('busy',x);document.querySelector('main').inert=x}
-function sort(){clips.sort((a,b)=>(a.date||'z').localeCompare(b.date||'z'));current=0;refresh()}
-function insertByDate(clip){
- // Keep existing clips in their chosen order, including ties.
- const at=clip.date?clips.findIndex(item=>!item.date||item.date>clip.date):-1
- clips.splice(at<0?clips.length:at,0,clip)
-}
-async function add(files){
- if(busy||!files.length||!ready||document.querySelector('dialog[open]'))return
- edit();lock(true);gesture={importing:true};let bad=[],added=false
- for(let f of files){msg('Reading '+f.name+'…');try{
- let c=await post(f.type.startsWith('video/')||/\.(mov|mp4|m4v)$/i.test(f.name)?'video':'photo',f)
- c.name=f.name;c.img=await picture(c.id+'.jpg');rememberMedia(c);insertByDate(c);current=clips.indexOf(c);added=true;changed()
- }catch{bad.push(f.name)}}
- gesture=null;lock(false)
- if(added)showPane('clip')
- refresh()
- if(added){
-  const tile=$('track').querySelector('.tile.active')
-  tile?.scrollIntoView({block:'nearest',inline:'center',behavior:'instant'})
- }
- flush();msg((bad.length?'Skipped '+bad.join(', ')+'. ':'')+clips.filter(x=>!x.date).length+' missing dates · '+clips.filter(x=>!x.gps).length+' missing GPS. '+'New clips placed by capture date. Undated clips go last.')
-}
-$('add').onclick=()=>$('files').click();$('files').onchange=e=>{add([...e.target.files]);e.target.value=''}
-window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();add([...e.dataTransfer.files])}
-$('sort').onclick=sort
-function move(d){let c=clips.splice(current,1)[0];current+=d;clips.splice(current,0,c);refresh()}
-$('left').onclick=()=>move(-1);$('right').onclick=()=>move(1)
-for(let id of ['dates','progress','seconds','locationMode','curve'])$(id).onchange=refresh
-
-function previewTime(){
- if(movie.hidden)return
- const index=previewIndex()
- for(let tile of $('track').querySelectorAll('.tile')){
-  const i=+tile.dataset.index
-  tile.classList.toggle('playing',index===i)
-  tile.classList.remove('active')
- }
- $('clipConfig').hidden=true
- $('notice').textContent='Clip '+(index+1)+' of '+clips.length+(live?' · Live preview':' · 720p preview')
- let c=clips[index]
- if(c)$('detail').textContent=[stamp(c),coords(c)].join(' · ')
-}
-movie.ontimeupdate=()=>{if(!live)previewTime()}
-movie.onplay=()=>{if(live)return;$('play').textContent='Ⅱ Pause';previewTime()}
-movie.onpause=()=>{if(live)return;paint();if(!movie.hidden)$('play').textContent='▶ Resume'}
-movie.onended=()=>{if(live)return;$('play').textContent='↻ Replay'}
-$('back').onclick=()=>{showPane('clip');refresh()}
-// Live playback uses a wall clock for photos and the decoded media clock
-// for videos. Only video edits require a fresh 720p encode.
-let live=null,videoWork=Promise.resolve()
-const videoCache=new Map()
-function prepareVideo(c){
- const row=settings(c),key=JSON.stringify(row)
- if(videoCache.has(key))return videoCache.get(key)
- const job=videoWork.then(async()=>{
-  const blank=document.createElement('canvas')
-  blank.width=blank.height=2
-  await post('overlay/'+c.id,await png(blank))
-  return post('preview',JSON.stringify([row]))
- })
- videoWork=job.catch(()=>videoCache.delete(key))
- if(videoCache.size>=32)videoCache.delete(videoCache.keys().next().value)
- videoCache.set(key,job)
- return job
-}
-function warmVideo(p,i){
- // Keep the following video ready even when two videos are adjacent.
- let remaining=2
- for(let k=i;k<clips.length&&remaining;k++){
-  if(!clips[k].video)continue
-  if(!p.warmed.has(k)){
-   p.warmed.add(k)
-   prepareVideo(clips[k])
-  }
-  remaining--
- }
-}
-function liveScene(p,i){
- if(!p.scenes.has(i)){
-  const a=progressiveScene(i,p.m)
-  const pair=[a,a]
-  if(a.c.mapEnd&&a.cam?.opacity){
-   pair[1]={...a,m:p.end,cam:p.end.cameras[a.stop],sheets:[]}
-   mapMove(a,p.end,pair[1].sheets).catch(()=>{})
-  }
-  const loading=Promise.resolve(pair)
-  p.scenes.set(i,loading)
- }
- return p.scenes.get(i)
-}
-function pauseLive(){
- if(!live)return
- live.playing=false
- cancelAnimationFrame(painting)
- movie.pause()
- $('play').textContent=live.finished?'↻ Replay':'▶ Resume'
-}
-function stopLive(){
- pauseLive();live=null
-}
-function liveError(p,message){
- if(live!==p)return
- pauseLive();$('notice').textContent=message
-}
-function displayLive(p,time){
- const {i,offsets}=p,c=clips[i],total=durationOf(c)
- p.pos=clamp(time,0,total)
- const elapsed=offsets[i]+p.pos
- seek.value=elapsed
- const clock=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0')
- $('timer').textContent=clock(elapsed)+' / '+clock(p.total)
- follow(elapsed)
- const n=Math.min(Math.round(total*30)-1,Math.floor(p.pos*30))
- if(p.frame===n)return
- p.frame=n
- if(c.video)ctx.drawImage(movie,0,0,1920,1080)
- else drawSource(c,n/Math.max(1,Math.round(total*30)-1))
- const first=sideFrames(i-1),out=sideFrames(i),limit=Math.round(total*30)-out
- let [a,b]=p.pair,t=(n-first)/Math.max(1,limit-first-1)
- if(n<first&&p.prev){b=a;a=p.prev;t=(first+n+.5)/(2*first)}
- else if(n>=limit&&p.next){a=b;b=p.next;t=(n-limit+.5)/(2*out)}
- t=ease(clamp(t,0,1))
- paintMap(ctx,a,b,t,p);drawTime(ctx,a,b,t)
-}
-function liveTick(){
- const p=live
- if(!p?.playing||!p.ready)return
- const video=clips[p.i].video
- const time=video?movie.currentTime:(performance.now()-p.epoch)/1000
- if(video&&movie.seeking){painting=requestAnimationFrame(liveTick);return}
- displayLive(p,time)
- if(time>=durationOf(clips[p.i])||video&&movie.ended){
-  if(p.i+1<clips.length)loadLive(p,p.i+1,0)
-  else{p.finished=true;pauseLive()}
-  return
- }
- painting=requestAnimationFrame(liveTick)
-}
-function runLive(p){
- if(!p.ready||!p.playing)return
- cancelAnimationFrame(painting)
- p.epoch=performance.now()-1000*p.pos
- if(clips[p.i].video){
-  const token=p.token
-  movie.play().catch(e=>{
-   if(token===p.token&&e.name!=='AbortError')liveError(p,'Press Resume to play this video with sound.')
-  })
- }
- painting=requestAnimationFrame(liveTick)
-}
-async function loadLive(p,i,pos){
- const token=++p.token
- const valid=()=>live===p&&token===p.token
- const previous=p.ready&&p.i+1===i?p.pair[1]:null
- cancelAnimationFrame(painting);movie.pause()
- p.ready=false;p.i=i;p.pos=pos;p.frame=-1;p.finished=false
- // Both halves of a cut need the same timestamps from the very first
- // frame. Only the map imagery may arrive asynchronously.
- p.prev=previous||(i>0?sceneLayout(i-1,p.end):null)
- p.next=i+1<clips.length?sceneLayout(i+1,p.m):null
- previewTime()
- seek.value=p.offsets[i]+pos
- const c=clips[i]
- // Keep the last complete frame visible until the next overlay is ready.
- $('notice').textContent='Loading clip '+(i+1)+'…'
- try{
-  warmVideo(p,i)
-  const video=c.video?prepareVideo(c):null
-  const pair=liveScene(p,i)
-  if(i+1<clips.length){
-   const following=liveScene(p,i+1)
-   following.then(([next])=>{if(valid())p.next=next})
-  }
-  if(i>0&&!previous){
-   if(p.scenes.has(i-1))p.scenes.get(i-1).then(([,view])=>{if(valid())p.prev=view})
-   else p.prev=progressiveScene(i-1,p.end)
-  }
-  if(video){
-   const file=await video
-   if(!valid())return
-   if(movie.getAttribute('src')!==apiRoot+file){
-    movie.src=apiRoot+file
-   }
-   if(movie.readyState<2)await mediaReady('loadeddata')
-   if(!valid())return
-   if(Math.abs(movie.currentTime-pos)>.001||movie.ended){
-    movie.currentTime=pos
-    if(movie.seeking)await mediaReady('seeked')
-   }
-  }
-  const views=await pair
-  if(!valid())return
-  p.pair=views;p.ready=true
-  p.started??=performance.now()
-  previewTime();displayLive(p,pos);runLive(p)
- }catch(e){if(valid())liveError(p,'Clip unavailable. Retry or use Rendered preview.')}
-}
-function mediaReady(event){
- return new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>finish({type:"timeout"}),15000)
-  const finish=e=>{
-   clearTimeout(timeout)
-   for(const name of [event,'error'])movie.removeEventListener(name,finish)
-   if(e.type===event)resolve();else reject(Error(e.type))
-  }
-  for(const name of [event,'error'])movie.addEventListener(name,finish)
- })
-}
-function seekLive(time){
- const p=live
- let i=previewStart
- while(i+1<clips.length&&p.offsets[i+1]<=time)i++
- loadLive(p,i,clamp(time-p.offsets[i],0,durationOf(clips[i])-1/30))
-}
-function toggleLive(start){
- if(!live){
-  stopMotion();frameRequest++;++version;editScene=null;screenCanvas.style.cursor=''
-  clearTimeout(zoomTimer);adjustingZoom=false
-  previewStart=start
-  let total=0
-  const offsets=clips.map((c,i)=>{const offset=total;if(i>=start)total+=durationOf(c);return offset})
-  live={m:atlas(),end:atlas(true),scenes:new Map(),warmed:new Set(),offsets,total,i:start,token:0,pos:0}
-  const player=live
-  if(player.m)player.m.active=player.end.active=()=>live===player&&!busy
-  $('remove').disabled=true;$('fromHere').hidden=true
-  transport.hidden=false;showPane('global');movie.hidden=false;$('back').hidden=false
-  seek.max=total
- }
- const p=live
- if(p.playing){pauseLive();return}
- p.playing=true;$('play').textContent='Ⅱ Pause'
- if(p.finished)loadLive(p,previewStart,0)
- else if(!p.ready)loadLive(p,p.i,p.pos)
- else runLive(p)
-}
-
-$('rendered').onchange=()=>{if(!movie.hidden){current=previewIndex();refresh()}}
-async function renderMovie(preview,start=0,report=null){
- stopMotion();frameRequest++
- let order=clips.map(settings)
- let key=JSON.stringify([start,order,clips.map(c=>[c.zoom,c.opacity,c.visible,c.mapOffset,c.mapEnd,c.transitionSeconds]),mode(),$('curve').checked,$('dates').checked,$('progress').checked])
- if(preview&&previewFiles.has(key))return previewFiles.get(key)
- lock(true)
- try{
-  await videoWork
-  const m=atlas(),endModel=atlas(true),layer=canvasFrame()
-  if(m)m.report=endModel.report=report
-  let a=await scene(start,m),lead=null
-  if(start>0&&(m||$('dates').checked||$('progress').checked)){
-   const half=sideFrames(start-1)
-   if(half){
-    $('notice').textContent='Preparing the transition into clip '+(start+1)+'…'
-    const prev=await scene(start-1,endModel)
-    const [,incoming]=await transitionFrames(prev,a,half)
-    lead=incoming
-    order[start].incoming=half
-   }
-  }
-  for(let i=start;i<clips.length;i++){
-   $('notice').textContent='Preparing clip '+(i+1)+' of '+clips.length+'…'
-   drawFrame(layer,a)
-   await post('overlay/'+clips[i].id,await png(layer))
-   const end=await mapMove(a,endModel)
-   // The existing FFmpeg overlay stream can cover both the incoming
-   // transition and the moving portion, leaving the outgoing cut intact.
-   if(end!==a){
-    const first=order[i].incoming||0
-    const limit=Math.round(durationOf(a.c)*30)-sideFrames(i)
-    const parts=lead?[lead]:[]
-    for(let n=first;n<limit;n++){
-     if(n%30===0)$('notice').textContent='Animating map · Clip '+(i+1)+' · '+Math.round(n/limit*100)+'%'
-     drawFrame(layer,a,end,ease((n-first)/Math.max(1,limit-first-1)))
-     parts.push(await png(layer))
-    }
-    lead=new Blob(parts)
-    order[i].incoming=limit
-   }
-   if(lead)await post('incoming/'+a.c.id,lead)
-   lead=null
-   if(i+1===clips.length)break
-   const b=await scene(i+1,m),half=sideFrames(i)
-   if(half>0&&(m||$('dates').checked||$('progress').checked)){
-    const [outgoing,incoming]=await transitionFrames(end,b,half)
-    order[i].outgoing=half;order[i+1].incoming=half
-    await post('outgoing/'+clips[i].id,outgoing)
-    lead=incoming
-   }
-   a=b
-  }
-  $('notice').textContent=preview?'Preparing 720p preview…':'Rendering 1080p movie…'
-  let file=await post(preview?'preview':'render',JSON.stringify(order.slice(start)))
-  if(preview){
-   if(previewFiles.size>=12)previewFiles.delete(previewFiles.keys().next().value)
-   previewFiles.set(key,file)
-  }
-  return file
- }finally{lock(false)}
-}
-$('fromHere').onclick=()=>togglePreview(current)
-$('play').onclick=()=>togglePreview(0)
-async function togglePreview(start){
- if(busy||!clips.length)return
- if(live||movie.hidden&&!$('rendered').checked)return toggleLive(start)
- if(!movie.paused){movie.pause();return}
- if(movie.hidden){
-  let file
-  try{file=await renderMovie(true,start)}
-  catch{ $('notice').textContent='Preview failed. Check free space and try again.';return }
-  ++version;editScene=null;screenCanvas.style.cursor=''
-  $('remove').disabled=true
-  previewStart=start
-  $('fromHere').hidden=true
-  movie.src=apiRoot+file;movie.load();lastPaint=-1;transport.hidden=false
-  showPane('global');movie.hidden=false;$('back').hidden=false
-  previewTime()
- }
- if(movie.ended)movie.currentTime=0
- try{await movie.play()}catch(e){
-  if(e.name==='NotAllowedError')$('notice').textContent='Press play in the video to start.'
-  else if(e.name!=='AbortError')$('notice').textContent='Playback failed. Try opening TripCut in Safari.'
- }
-}
-function previewIndex(){
- if(live)return live.i
- let end=0
- for(let i=previewStart;i<clips.length;i++){
-  end+=durationOf(clips[i])
-  if(movie.currentTime<end-.0001)return i
- }
- return clips.length-1
-}
-function revealSelection(){
- const tile=$('track').querySelector('.tile.active')
- if(tile)tile.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
-}
-function navigateClip(index){
- if(movie.hidden){
-  const next=clamp(index,0,clips.length-1)
-  if(next!==current)chooseClip(next)
-  revealSelection()
- }else if(live){
-  loadLive(live,clamp(index,previewStart,clips.length-1),0)
- }else if(Number.isFinite(movie.duration)){
-  const next=clamp(index,previewStart,clips.length-1)
-  const start=clips.slice(previewStart,next).reduce((sum,c)=>sum+durationOf(c),0)
-  movie.currentTime=Math.min(movie.duration,start+(next===previewStart?0:.025))
-  previewTime()
- }
-}
-let removal=null
-function askRemove(){
- if(!movie.hidden||busy||!clips.length||document.querySelector('dialog[open]'))return
- stopMotion()
- removal=clips[current]
- $('removeTitle').textContent='Remove '+(removal.video?'video':'photo')+' '+(current+1)+' from this trip?'
- $('removeName').textContent=removal.name
- $('removeThumb').src=removal.img.src
- $('confirmRemoval').showModal()
- $('cancelRemoval').focus()
-}
-$('remove').onclick=askRemove
-$('cancelRemoval').onclick=()=>$('confirmRemoval').close()
-$('confirmRemoval').onclose=()=>{removal=null}
-$('commitRemoval').onclick=()=>{
- if(!removal||removal!==clips[current]||busy)return
- const name=removal.name
- $('confirmRemoval').close()
- clips.splice(current,1)
- current=Math.max(0,Math.min(current,clips.length-1))
- refresh();revealSelection();flush()
- msg('Removed '+name+' from the timeline. The media file is unchanged.')
-}
-$('shortcuts').onclick=()=>$('keyHelp').showModal()
-$('dismissKeys').onclick=()=>$('keyHelp').close()
-document.addEventListener('keydown',e=>{
- if(e.defaultPrevented||e.isComposing||busy||!ready||document.querySelector('dialog[open]'))return
- if(mapDrag){
-  if(e.key==='Escape'){e.preventDefault();cancelMapDrag()}
-  return
- }
- if(clips.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='f'&&
-    !e.target.isContentEditable&&!e.target.closest('textarea,select,[role="textbox"],input:not([type=range]):not([type=checkbox])')){
-  e.preventDefault();if(!e.repeat)$('full').click()
-  return
- }
- if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='z'){
-  if(e.target.isContentEditable||e.target.closest('textarea,[role="textbox"],input[type=text],input:not([type])'))return
-  if(e.target.matches('input[type=number]'))e.target.blur()
-  e.preventDefault()
-  if(!e.repeat)stepHistory(e.shiftKey)
-  return
- }
- if(e.target.isContentEditable||e.target.closest('input,textarea,select,[role="textbox"],[role="slider"]'))return
- if(e.altKey||e.ctrlKey)return
- const key=e.key,arrow=key==='ArrowLeft'||key==='ArrowRight'
- if(e.metaKey&&!arrow)return
- if(key==='?'&&!document.fullscreenElement){
-  e.preventDefault();if(!e.repeat)$('shortcuts').click()
-  return
- }
- if(!clips.length)return
- if(key==='Escape'&&!movie.hidden&&!document.fullscreenElement){
-  e.preventDefault();current=previewIndex();$('back').click();return
- }
- if(e.code==='Space'){
-  if(!e.shiftKey&&e.target.closest('button:focus-visible,summary,a'))return
-  e.preventDefault()
-  if(!e.repeat)togglePreview(e.shiftKey?current:0)
-  return
- }
- if(e.shiftKey)return
- if(arrow||key==='Home'||key==='End'){
-  e.preventDefault()
-  const at=movie.hidden?current:previewIndex()
-  const towardsStart=key==='Home'||key==='ArrowLeft'
-  navigateClip(!arrow||e.metaKey?(towardsStart?0:clips.length-1):at+(towardsStart?-1:1))
- }else if(key==='Delete'||key==='Backspace'){
-  e.preventDefault()
-  if(!e.repeat&&movie.hidden)askRemove()
- }
-})
-$('save').onclick=async()=>{
- pauseLive();movie.pause();$('link').hidden=true
- try{
-  const report={missing:new Set()}
-  let file=await renderMovie(false,0,report)
-  $('link').href=apiRoot+file;$('link').hidden=false
-  msg(report.missing.size?'Movie ready. Some Apple Maps images failed to load after retrying. Map detail may be missing.':'Movie ready. Download before ending the session.')
-  $('link').click()
- }catch{msg('Export failed. Check free disk space and the launcher window for details.')}
- finally{if(movie.hidden)edit();else previewTime()}
-}
-let project=null,savedState='',pendingSave=null,dirty=false,ready=false,saveTimer,conflict=false
-const projectFields=['id','name','length','motion','amount','fill','start','end','speed','left','right','top','bottom','visible','opacity','zoom','mapOffset','mapEnd','transitionSeconds']
-const editLimit=50,assets=new Map()
-let past=[],future=[],baseline='',priorSelection=0,gesture=null,lastGesture=null
-function rememberMedia(c){
- const {id,img,video,date,gps,audio,duration,convertedOnly}=c
- assets.set(id,{id,img,video,date,gps,audio,duration,convertedOnly})
-}
-function editData(){
- return {
-  movie:{seconds:secs(),dates:$('dates').checked,progress:$('progress').checked,mode:mode(),curve:$('curve').checked},
-  clips:clips.map(c=>Object.fromEntries(projectFields.filter(k=>c[k]!=null).map(k=>[k,c[k]])))
- }
-}
-function projectState(){
- return JSON.stringify({name:$('projectName').value.trim()||'Untitled trip',...editData(),edits:{past,future}})
-}
-function historyButtons(){
- for(const [id,stack] of [['undo',past],['redo',future]]){
-  const button=$(id),key=id==='undo'?'⌘Z':'⌘⇧Z'
-  button.disabled=!stack.length
-  button.title=(id==='undo'?'Undo':'Redo')+(stack.length?' '+stack.at(-1).label:'')+' ('+key+')'
- }
-}
-function startHistory(doc,media){
- assets.clear();media.forEach(rememberMedia)
- past=doc?.edits?.past?.slice(-editLimit)||[]
- future=doc?.edits?.future?.slice(-editLimit)||[]
- baseline=JSON.stringify(editData());priorSelection=current
- gesture=lastGesture=null
- historyButtons()
-}
-function recordEdit(){
- const data=editData(),text=JSON.stringify(data)
- if(text!==baseline){
-  const before=JSON.parse(baseline)
-  let label='clip settings',pane=$('mapPane').hidden?'clip':'map'
-  if(data.clips.length>before.clips.length){label='import';pane='clip'}
-  else if(data.clips.length<before.clips.length)label='clip removal'
-  else if(before.clips.some((c,i)=>c.id!==data.clips[i].id))label='clip order'
-  else if(JSON.stringify(data.movie)!==JSON.stringify(before.movie)){
-   pane=before.movie.mode!==data.movie.mode||before.movie.curve!==data.movie.curve?'map':'global'
-   label=pane==='map'?'map settings':'movie settings'
-  }else if(pane==='map')label='clip map settings'
-  if(!gesture||gesture!==lastGesture){
-   past.push({...before,current:priorSelection,pane,label})
-   if(past.length>editLimit)past.shift()
-  }
-  lastGesture=gesture
-  future=[];baseline=text
-  historyButtons()
- }
- priorSelection=current
-}
-function setMovie(opts){
- $('seconds').value=opts.seconds;$('locationMode').selectedIndex=opts.mode
- for(const key of ['dates','progress','curve'])$(key).checked=!!opts[key]
-}
-function stepHistory(redo){
- if(busy||!ready||document.querySelector('dialog[open]'))return
- const source=redo?future:past,target=redo?past:future
- const next=source.at(-1)
- if(!next)return
- if(next.clips.some(c=>!assets.has(c.id))){msg('Missing media for this edit. Your timeline has not changed.');return}
- clearTimeout(dragTimer);clearTimeout(zoomTimer);frameRequest++;adjustingZoom=false
- gesture=lastGesture=null
- target.push({...editData(),current,pane:next.pane,label:next.label})
- source.pop()
- const restored=next.clips.map(row=>({...assets.get(row.id),...row}))
- clips.splice(0,clips.length,...restored)
- current=clamp(next.current,0,Math.max(0,clips.length-1))
- setMovie(next.movie)
- priorSelection=current;baseline=JSON.stringify(editData())
- showPane(next.pane);refresh();historyButtons();revealSelection()
- const c=clips[current]
- if(c?.video&&c.start)seekSource(c,c.start)
- msg((redo?'Redid ':'Undid ')+next.label+'.')
-}
-$('undo').onclick=()=>stepHistory(false)
-$('redo').onclick=()=>stepHistory(true)
-document.addEventListener('pointerdown',e=>{
- if(e.target.matches('input[type=range]'))gesture={pointer:e.pointerId}
-},true)
-function finishDrag(e){if(gesture?.pointer===e.pointerId)gesture=null}
-document.addEventListener('pointerup',finishDrag,true)
-document.addEventListener('pointercancel',finishDrag,true)
-window.addEventListener('blur',()=>{if(gesture?.pointer!=null)gesture=null})
-function localStatus(text,failed=false){
- $('saveState').textContent=text
- $('saveState').classList.toggle('failed',failed)
- $('saveNow').textContent=conflict?'Save a copy':failed?'Retry save':'Save'
-}
-function newInfo(){
- return {id:Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join(''),revision:0}
-}
-function changed(){
- if(!ready||!project)return
- recordEdit()
- const state=projectState()
- if(!pendingSave&&state===savedState){
-  if(dirty&&!conflict)localStatus(project.revision?'✓ Saved locally':'Autosave on')
-  dirty=false;return
- }
- dirty=true
- if(conflict)return
- localStatus('Saving…')
- clearTimeout(saveTimer)
- saveTimer=setTimeout(()=>flush(),240)
-}
-async function flush(force=false){
- clearTimeout(saveTimer)
- if(!ready||!project||conflict)return false
- if(pendingSave){
-  if(!await pendingSave)return false
-  return flush(force)
- }
- if(!dirty&&!force)return true
- const state=projectState()
- if(!force&&state===savedState){dirty=false;localStatus('Saved locally');return true}
- const payload=JSON.stringify({...JSON.parse(state),...project,current})
- localStatus('Saving…')
- pendingSave=(async()=>{
-  try{
-   const r=await post('save-project',payload)
-   if(r.conflict){
-    conflict=true;dirty=true
-    localStatus('Newer edit on disk',true)
-    msg('Another tab saved newer changes. Save a copy to keep your version.')
-    return false
-   }
-   project.revision=r.revision
-   history.replaceState(null,'','#'+project.id)
-   savedState=state
-   dirty=projectState()!==state
-   if(!dirty)localStatus('✓ Saved locally')
-   return true
-  }catch{
-   dirty=true;localStatus('Save failed',true)
-   msg('Unsaved changes. Keep this tab open, check disk space and the launcher, then retry.')
-   return false
-  }finally{pendingSave=null}
- })()
- const ok=await pendingSave
- if(ok&&dirty)return flush()
- return ok
-}
-function editName(){
- if(!$('projectName').value.trim())$('projectName').value='Untitled trip'
- changed()
-}
-$('projectName').oninput=changed
-$('projectName').onchange=editName
-$('projectName').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
-window.addEventListener('beforeunload',e=>{
- if(dirty||pendingSave){e.preventDefault();e.returnValue=''}
-})
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty)flush()})
-async function switchTo(id){
- if(busy)return
- lock(true)
- try{
-  if(project&&(dirty||pendingSave)&&!await flush())return
-  const doc=id?await post('open-project',JSON.stringify({id})):null
-  const restored=[]
-  if(doc)for(const row of doc.clips)restored.push({...row,img:await picture(row.id+'.jpg')})
-  const archived=[]
-  for(const row of doc?.archive||[])archived.push({...row,img:await picture(row.id+'.jpg')})
-  ready=false;frameRequest++;stopMotion();stopLive();movie.pause()
-  movie.removeAttribute('src');movie.load();previewFiles.clear()
-  clips.splice(0,clips.length,...restored);current=clamp(doc?.current||0,0,Math.max(0,clips.length-1))
-  const opts=doc?.movie??{seconds:3,dates:true,progress:true,mode:0,curve:true}
-  setMovie(opts)
-  startHistory(doc,[...restored,...archived])
-  $('projectName').value=doc?.name||'Untitled trip'
-  project=doc?{id:doc.id,revision:doc.revision}:newInfo()
-  history.replaceState(null,'',doc?'#'+doc.id:location.pathname)
-  conflict=false;dirty=false;savedState=projectState()
-  showPane('clip');refresh();ready=true
-  localStatus(doc?'✓ Saved locally':'Autosave on')
-  msg(doc?'Opened '+doc.name+' · Changes save automatically on this Mac.':'Add photos and videos to start. Changes save automatically on this Mac.')
-  if(!doc){$('projectName').focus()}
- }catch{
-  localStatus('Could not open',true)
-  msg('Could not open the project. Check its media folder or choose another project.')
- }finally{lock(false)}
-}
-async function saveCopy(){
- if(!project||busy)return
- lock(true)
- const old=project,oldName=$('projectName').value,wasConflict=conflict
- try{
-  if(pendingSave)await pendingSave
-  project=newInfo();conflict=false
-  $('projectName').value=oldName.slice(0,94)+' copy'
-  if(await flush(true))msg('Editing a separate copy. The previous project is unchanged.')
-  else{project=old;conflict=wasConflict;$('projectName').value=oldName;localStatus('Copy failed',true)}
- }finally{lock(false)}
-}
-$('saveNow').onclick=()=>conflict?saveCopy():flush(true)
-$('projects').onclick=async()=>{
- if(!ready&&project)return
- pauseLive();movie.pause()
- try{
-  if(!conflict&&project&&(dirty||pendingSave)&&!await flush())return
-  const docs=await post('projects')
-  $('projectList').replaceChildren()
-  $('duplicate').disabled=!project
-  $('newProject').disabled=conflict
-  for(const d of docs){
-   const b=document.createElement('button'),title=document.createElement('strong'),meta=document.createElement('small')
-   title.textContent=d.name+(d.id===project?.id?'  •  Current':'')
-   meta.textContent=d.count+' clips  ·  '+new Date(d.modified).toLocaleString()
-   b.append(title,meta);b.disabled=conflict
-   b.onclick=()=>{$('library').close();switchTo(d.id)}
-   $('projectList').append(b)
-  }
-  if(!docs.length)$('projectList').textContent='No saved trips yet.'
-  $('library').showModal()
- }catch{msg('Projects are unavailable. Check that the local TripCut launcher is running.')}
-}
-$('newProject').onclick=()=>{$('library').close();switchTo(null)}
-$('duplicate').onclick=()=>{$('library').close();saveCopy()}
-$('closeLibrary').onclick=()=>$('library').close()
-async function startup(){
- lock(true)
- try{
-  const list=await post('projects')
-  const id=location.hash.slice(1)
-  lock(false)
-  await switchTo(list.find(d=>d.id===id)?.id||list[0]?.id)
- }catch{
-  lock(false);localStatus('Autosave unavailable',true)
-  msg('Use Start TripCut.command to open the project-enabled editor. Older sessions cannot save projects.')
- }
-}
-startup()
-</script>
+<script type="module" src="./web/app.js"></script>

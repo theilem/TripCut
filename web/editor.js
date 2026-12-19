@@ -1,0 +1,268 @@
+import {
+  clips,
+  editorState,
+  $,
+  movie,
+  transport,
+  stage,
+  mode,
+  stamp,
+  coords,
+  ctx,
+  msg,
+  post,
+  picture,
+  clamp
+} from './core.js'
+import { setView, configure, cancelMapDrag, screenCanvas, editingEnd } from './map-controls.js'
+import { showPane, stopMotion, drawSource } from './clips.js'
+import { stopLive, loadLive } from './live-preview.js'
+import { changed, flush } from './projects.js'
+import { durationOf } from './clip-settings.js'
+import { rail, drawTime } from './timeline.js'
+import { atlas, paintMap, progressiveScene } from './map.js'
+import { rememberMedia } from './history.js'
+import { previewTime } from './preview.js'
+
+function changeClip(field, value) {
+  if (!clips[editorState.current]) return
+  if (field === 'zoom' || field === 'mapOffset') setView(clips[editorState.current], { [field]: value })
+  else clips[editorState.current][field] = value
+  refresh(['mapOffset', 'zoom', 'opacity'].includes(field) ? editorState.editScene : null)
+}
+
+function chooseClip(i) {
+  editorState.current = i
+  if (!$('mapPane').hidden) showPane('map')
+  else showPane('clip')
+  refresh()
+}
+
+function edit() {
+  stopLive()
+  movie.pause()
+  movie.hidden = true
+  cancelAnimationFrame(editorState.painting)
+  transport.hidden = true
+  editorState.lastPaint = -1
+  if (document.fullscreenElement === stage && !$('back').hidden) document.exitFullscreen()
+  $('back').hidden = true
+  $('fromHere').hidden = false
+  $('fromHere').disabled = !clips.length
+  $('fromHere').title = clips.length
+    ? 'Preview from clip ' + (editorState.current + 1) + ' to the end'
+    : ''
+  configure(clips[editorState.current])
+  $('play').disabled = !clips.length
+  $('play').textContent = '▶ Play movie'
+  $('notice').textContent = 'Preview with sound and overlays'
+  for (const t of $('track').querySelectorAll('.tile')) t.classList.remove('playing')
+}
+
+async function refresh(previousMap = null) {
+  clearTimeout(editorState.settleTimer)
+  editorState.wheelEdit = editorState.pinch = null
+  cancelMapDrag()
+  editorState.editScene = null
+  screenCanvas.style.cursor = ''
+  changed()
+  stopMotion()
+  edit()
+  $('curveRow').hidden = !mode()
+
+  let v = ++editorState.version,
+    c = clips[editorState.current]
+  $('link').hidden = true
+  $('empty').hidden = !!c
+  $('save').disabled = !c
+  $('left').disabled = !editorState.current
+  $('right').disabled = editorState.current >= clips.length - 1
+  $('remove').disabled = !c
+  $('count').textContent =
+    clips.length + ' clips  ·  ' + Math.round(clips.reduce((a, x) => a + durationOf(x), 0)) + ' s'
+  configure(c)
+  rail()
+  $('live').hidden = !c
+  $('detail').textContent = c ? [stamp(c), coords(c)].join(' · ') : 'No clip selected'
+  $('detail').title = c?.name || ''
+  ctx.fillStyle = '#112f2b'
+  ctx.fillRect(0, 0, 1920, 1080)
+  if (!c) return
+  let tile = document.querySelector('.tile.active'),
+    strip = $('track')
+  const delta = tile.getBoundingClientRect().left - strip.getBoundingClientRect().left
+  if (delta < 0 || delta + tile.offsetWidth > strip.clientWidth)
+    strip.scrollLeft += delta - strip.clientWidth / 2 + tile.offsetWidth / 2
+  const m = atlas(editingEnd(c))
+  if (m) m.active = () => editorState.version === v
+  const repaint = (a, finished = false) => {
+    if (v !== editorState.version || editorState.mapDrag || !movie.hidden || editorState.photoRunning)
+      return
+    if (!a.sheets.length && previousMap?.c === c && previousMap.m?.online && m?.online)
+      a.sheets = previousMap.sheets
+    drawSource(c)
+    paintMap(ctx, a, a, 0)
+    drawTime(ctx, a, a, 0)
+    if (mode() === 2 && a.cam?.opacity) {
+      $('detail').textContent =
+        [stamp(c), coords(c)].join(' · ') +
+        (a.sheets.length ? '' : finished ? ' · Map unavailable, showing route' : ' · Loading map…')
+    }
+  }
+  editorState.editScene = progressiveScene(editorState.current, m, repaint)
+  repaint(editorState.editScene)
+}
+
+function lock(x) {
+  editorState.busy = x
+  document.body.classList.toggle('busy', x)
+  document.querySelector('main').inert = x
+}
+
+function sort() {
+  clips.sort((a, b) => (a.date || 'z').localeCompare(b.date || 'z'))
+  editorState.current = 0
+  refresh()
+}
+
+function insertByDate(clip) {
+  // Keep existing clips in their chosen order, including ties.
+  const at = clip.date ? clips.findIndex((item) => !item.date || item.date > clip.date) : -1
+  clips.splice(at < 0 ? clips.length : at, 0, clip)
+}
+
+async function add(files) {
+  if (editorState.busy || !files.length || !editorState.ready || document.querySelector('dialog[open]'))
+    return
+  edit()
+  lock(true)
+  editorState.gesture = { importing: true }
+  let bad = [],
+    added = false
+  for (let f of files) {
+    msg('Reading ' + f.name + '…')
+    try {
+      let c = await post(
+        f.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(f.name) ? 'video' : 'photo',
+        f
+      )
+      c.name = f.name
+      c.img = await picture(c.id + '.jpg')
+      rememberMedia(c)
+      insertByDate(c)
+      editorState.current = clips.indexOf(c)
+      added = true
+      changed()
+    } catch {
+      bad.push(f.name)
+    }
+  }
+  editorState.gesture = null
+  lock(false)
+  if (added) showPane('clip')
+  refresh()
+  if (added) {
+    const tile = $('track').querySelector('.tile.active')
+    tile?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
+  }
+  flush()
+  msg(
+    (bad.length ? 'Skipped ' + bad.join(', ') + '. ' : '') +
+      clips.filter((x) => !x.date).length +
+      ' missing dates · ' +
+      clips.filter((x) => !x.gps).length +
+      ' missing GPS. ' +
+      'New clips placed by capture date. Undated clips go last.'
+  )
+}
+
+function move(d) {
+  let c = clips.splice(editorState.current, 1)[0]
+  editorState.current += d
+  clips.splice(editorState.current, 0, c)
+  refresh()
+}
+
+function revealSelection() {
+  const tile = $('track').querySelector('.tile.active')
+  if (tile) tile.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+}
+
+function navigateClip(index) {
+  if (movie.hidden) {
+    const next = clamp(index, 0, clips.length - 1)
+    if (next !== editorState.current) chooseClip(next)
+    revealSelection()
+  } else if (editorState.live) {
+    loadLive(editorState.live, clamp(index, editorState.previewStart, clips.length - 1), 0)
+  } else if (Number.isFinite(movie.duration)) {
+    const next = clamp(index, editorState.previewStart, clips.length - 1)
+    const start = clips.slice(editorState.previewStart, next).reduce((sum, c) => sum + durationOf(c), 0)
+    movie.currentTime = Math.min(movie.duration, start + (next === editorState.previewStart ? 0 : 0.025))
+    previewTime()
+  }
+}
+
+let removal = null
+
+function askRemove() {
+  if (!movie.hidden || editorState.busy || !clips.length || document.querySelector('dialog[open]'))
+    return
+  stopMotion()
+  removal = clips[editorState.current]
+  $('removeTitle').textContent =
+    'Remove ' +
+    (removal.video ? 'video' : 'photo') +
+    ' ' +
+    (editorState.current + 1) +
+    ' from this trip?'
+  $('removeName').textContent = removal.name
+  $('removeThumb').src = removal.img.src
+  $('confirmRemoval').showModal()
+  $('cancelRemoval').focus()
+}
+
+function initEditor() {
+  $('add').onclick = () => $('files').click()
+  $('files').onchange = (e) => {
+    add([...e.target.files])
+    e.target.value = ''
+  }
+  window.ondragover = (e) => e.preventDefault()
+  window.ondrop = (e) => {
+    e.preventDefault()
+    add([...e.dataTransfer.files])
+  }
+  $('sort').onclick = sort
+  $('left').onclick = () => move(-1)
+  $('right').onclick = () => move(1)
+  for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve']) $(id).onchange = refresh
+  $('remove').onclick = askRemove
+  $('cancelRemoval').onclick = () => $('confirmRemoval').close()
+  $('confirmRemoval').onclose = () => {
+    removal = null
+  }
+  $('commitRemoval').onclick = () => {
+    if (!removal || removal !== clips[editorState.current] || editorState.busy) return
+    const name = removal.name
+    $('confirmRemoval').close()
+    clips.splice(editorState.current, 1)
+    editorState.current = Math.max(0, Math.min(editorState.current, clips.length - 1))
+    refresh()
+    revealSelection()
+    flush()
+    msg('Removed ' + name + ' from the timeline. The media file is unchanged.')
+  }
+}
+
+export {
+  refresh,
+  changeClip,
+  chooseClip,
+  lock,
+  navigateClip,
+  askRemove,
+  edit,
+  revealSelection,
+  initEditor
+}

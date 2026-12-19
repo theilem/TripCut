@@ -1,0 +1,415 @@
+import { clips, mode, clamp, $, mix, editorState, ease } from './core.js'
+import { sheet } from './snapshots.js'
+
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+function bounds(pts) {
+  let xs = pts.map((p) => p[0]),
+    ys = pts.map((p) => p[1])
+  let l = Math.min(...xs),
+    r = Math.max(...xs),
+    a = Math.min(...ys),
+    b = Math.max(...ys)
+  return { x: (l + r) / 2, y: (a + b) / 2, w: r - l, h: b - a }
+}
+
+function atlas(end = false) {
+  const stops = clips.filter((c) => c.gps)
+  if (!mode() || !stops.length) return null
+  const rad = Math.PI / 180
+  const xs = stops.map((c) => (c.gps[1] + 180) / 360).sort((a, b) => a - b)
+  let start = xs[0],
+    gap = start + 1 - xs.at(-1)
+  for (let i = 1; i < xs.length; i++)
+    if (xs[i] - xs[i - 1] > gap) {
+      gap = xs[i] - xs[i - 1]
+      start = xs[i]
+    }
+  const raw = stops.map(({ gps: [lat, lon] }) => {
+    let x = (lon + 180) / 360
+    return [x < start ? x + 1 : x, (1 - Math.asinh(Math.tan(clamp(lat, -85, 85) * rad)) / Math.PI) / 2]
+  })
+  const box = bounds(raw),
+    floor = 1 / (40075017 * Math.max(0.08, Math.cos(stops[0].gps[0] * rad)))
+  const unit = Math.min(1 / 480, Math.max(box.w / 358, box.h / 226, 10 * floor))
+  const points = raw.map(([x, y]) => [(x - box.x) / unit, (y - box.y) / unit])
+  // At the widest setting, span up to a third of the projected world.
+  const min = Math.min(1, unit * 1440)
+  const max = Math.min(2048, (unit / floor) * 2),
+    full = { x: 0, y: 0, z: 1 }
+  const cameras = points.map((p, i) => {
+    let left = i,
+      right = i
+    while (left > 0 && distance(points[left], points[left - 1]) < 56) left--
+    while (right + 1 < points.length && distance(points[right], points[right + 1]) < 56) right++
+    const area = bounds(points.slice(left, right + 1))
+    const auto =
+      left === right || area.w + area.h < 0.01 ? 1 : clamp(Math.min(330 / area.w, 206 / area.h), 1, max)
+    const c = stops[i],
+      view = (end && c.mapEnd) || c,
+      z = clamp(view.zoom ?? auto, min, max)
+    // Store the pin position in overlay pixels so zoom keeps the chosen framing.
+    const [dx, dy] = view.mapOffset || [0, 0]
+    return {
+      x: p[0] - dx / z,
+      y: p[1] - dy / z,
+      dx,
+      dy,
+      z,
+      auto,
+      opacity: c.visible === false ? 0 : (c.opacity ?? 1)
+    }
+  })
+  return {
+    stops,
+    box,
+    unit,
+    points,
+    cameras,
+    min,
+    max,
+    full,
+    wide: { x: 0, y: 0, z: min / 2.75 },
+    lines: geometry(points, $('curve').checked),
+    online: mode() === 2
+  }
+}
+
+function geometry(points, smooth) {
+  function control(i, j) {
+    const a = points[i],
+      b = points[j],
+      p = points[2 * i - j]
+    if (!p) return a
+    const d = distance(a, b),
+      e = distance(a, p)
+    if (Math.min(d, e) < 0.01) return a
+    return a.map((v, k) => v + Math.min(d, e) * 0.17 * ((b[k] - v) / d + (v - p[k]) / e))
+  }
+  return points
+    .slice(1)
+    .map((end, i) => segment(points[i], control(i, i + 1), control(i + 1, i), end, smooth))
+}
+
+// Sample the same cubic used for the map, then move by distance along it.
+function segment(a, b, c, d, smooth) {
+  const samples = [{ p: a, s: 0 }]
+  for (let k = 1; k <= 128; k++) {
+    const t = k / 128,
+      u = 1 - t
+    const p = a.map((v, j) =>
+      smooth
+        ? u * u * u * v + 3 * u * u * t * b[j] + 3 * u * t * t * c[j] + t * t * t * d[j]
+        : v * u + d[j] * t
+    )
+    const prev = samples.at(-1)
+    samples.push({ p, s: prev.s + Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]) })
+  }
+  return samples
+}
+
+function atDistance(path, t) {
+  const s = t * path.at(-1).s
+  let j = 1
+  while (j < path.length - 1 && path[j].s < s) j++
+  const a = path[j - 1],
+    b = path[j],
+    u = (s - a.s) / Math.max(1e-12, b.s - a.s)
+  return a.p.map((v, k) => mix(v, b.p[k], u))
+}
+
+function sceneLayout(i, m) {
+  const c = clips[i],
+    stop = m?.stops.indexOf(c) ?? -1
+  return { i, c, m, stop, cam: stop >= 0 ? m.cameras[stop] : null, sheets: [] }
+}
+
+async function scene(i, m, progress) {
+  const layout = sceneLayout(i, m),
+    { cam, sheets } = layout
+  if (cam?.opacity && m.online) {
+    const layers = editorState.adjustingZoom && !editorState.busy ? [] : [cam]
+    layers.push(m.full)
+    if (m.min < 1 && cam.z < 1) layers.push(m.wide)
+    await Promise.all(
+      layers.map(async (layer) => {
+        const image = await sheet(m, layer, layer === cam ? 0 : 1)
+        if (image) {
+          sheets.push(image)
+          progress?.(layout)
+        }
+      })
+    )
+  }
+  return layout
+}
+
+function progressiveScene(i, m, onPaint) {
+  const a = sceneLayout(i, m)
+  const load = () =>
+    scene(i, m, (layout) => {
+      a.sheets = layout.sheets
+      onPaint?.(a)
+    })
+  load().then(() => {
+    onPaint?.(a, true)
+    if (m?.online && a.cam?.opacity && !a.sheets.length) {
+      // One delayed recovery for a temporary outage, only while still in use.
+      setTimeout(() => {
+        if (m.active?.() && (!editorState.live || Math.abs(editorState.live.i - i) <= 1))
+          load().then(() => onPaint?.(a, true))
+      }, 8500)
+    }
+  })
+  return a
+}
+
+function cameraAt(a, b, t) {
+  const m = a.m
+  const one = a.cam || b.cam,
+    two = b.cam || a.cam
+  const i = a.cam ? a.stop : b.stop,
+    j = b.cam ? b.stop : a.stop
+  const z = one.z * (two.z / one.z) ** t
+  // Interpolate offsets with scale so off-center zooms hold their focus.
+  const u = Math.abs(two.z - one.z) < 1e-9 ? t : (z - one.z) / (two.z - one.z)
+  // Pan in proportion to the visible map width. At high magnification
+  // a much shorter geographic distance covers the same screen distance.
+  const travel = clamp((u * two.z) / z, 0, 1)
+  const pin = i === j ? m.points[i] : atDistance(m.lines[i], travel)
+  const anchor = [240 + mix(one.dx, two.dx, u), 170 + mix(one.dy, two.dy, u)]
+  return {
+    i,
+    j,
+    z,
+    travel,
+    pin,
+    anchor,
+    x: pin[0] - (anchor[0] - 240) / z,
+    y: pin[1] - (anchor[1] - 170) / z
+  }
+}
+
+const edgeFade = 20
+
+function coverage(view, s) {
+  const r = view.z / s.z
+  return Math.min(
+    240 * (r - 1) - Math.abs(view.x - s.x) * view.z,
+    170 * (r - 1) - Math.abs(view.y - s.y) * view.z
+  )
+}
+
+// Find uncovered spans of the actual camera path. Place a snapshot in
+// the middle of the longest gap, then recheck the overlapping footprints.
+async function fillPath(a, b, count, extra) {
+  if (!a.m?.online || !a.cam || !b.cam || (!a.cam.opacity && !b.cam.opacity) || !count) return
+  const views = Array.from({ length: count }, (_, n) => cameraAt(a, b, ease((n + 0.5) / count)))
+  const layers = [...a.sheets, ...b.sheets],
+    plan = []
+  for (let k = 0; k < 16; k++) {
+    let run = 0,
+      longest = 0,
+      mid = 0
+    for (let n = 0; n < count; n++) {
+      const v = views[n]
+      if (layers.some((s) => v.z / s.z <= 2.6 && coverage(v, s) >= edgeFade)) run = 0
+      else if (++run > longest) {
+        longest = run
+        mid = n - Math.floor(run / 2)
+      }
+    }
+    if (!longest) break
+    const v = views[mid]
+    plan.push(v)
+    layers.push({ x: v.x, y: v.y, z: v.z / 1.35 })
+  }
+  let next = 0
+  async function load() {
+    while (next < plan.length) {
+      const v = plan[next++]
+      const image = await sheet(a.m, v, 3)
+      if (image) extra.push(image)
+    }
+  }
+  await Promise.all([load(), load()])
+}
+
+function prepareCut(a, b, half) {
+  if (!a.cutReady) {
+    a.cutSheets = []
+    a.cutReady = fillPath(a, b, 2 * half, a.cutSheets)
+  }
+  return a.cutReady
+}
+
+function paintMap(g, a, b, t, playback = null) {
+  const m = a.m
+  if (!m) return
+  const alpha = mix(a.cam?.opacity || 0, b.cam?.opacity || 0, t)
+  if (!alpha) return
+  const view = cameraAt(a, b, t)
+  const { i, j, z, travel, pin, anchor } = view
+  const project = (v) => [anchor[0] + (v[0] - pin[0]) * z, anchor[1] + (v[1] - pin[1]) * z]
+  const el = document.createElement('canvas')
+  el.width = 480
+  el.height = 340
+  const h = el.getContext('2d')
+  h.fillStyle = '#153e40'
+  h.fillRect(0, 0, 480, 340)
+  const detail = (i !== j && a.cutSheets) || []
+  const sheets = [...new Set([...a.sheets, ...b.sheets, ...detail])].sort((a, b) => a.z - b.z)
+  if (!sheets.length) {
+    h.fillStyle = '#508582'
+    const step = (45 * z) / 2 ** Math.floor(Math.log2(z))
+    const origin = project([0, 0])
+    for (let x = origin[0] % step; x < 480; x += step)
+      for (let y = origin[1] % step; y < 340; y += step) h.fillRect(x, y, 2, 2)
+    h.fillStyle = 'white'
+    h.font = 'bold 20px -apple-system,sans-serif'
+    h.fillText('N ↑', 14, 30)
+  }
+  // At equal zoom, the two detail images can cover a pan together.
+  // Draw their overlapping areas directly instead of dropping both
+  // when neither individual image spans the entire viewport.
+  const joined =
+    playback &&
+    i !== j &&
+    !detail.length &&
+    a.cam &&
+    b.cam &&
+    Math.abs(a.cam.z - b.cam.z) < 1e-8 &&
+    a.sheets.find(
+      (left) =>
+        coverage(view, left) < edgeFade &&
+        b.sheets.some(
+          (right) =>
+            left !== right &&
+            Math.abs(left.z - right.z) < 1e-8 &&
+            Math.abs(left.x - right.x) * left.z < 476 &&
+            Math.abs(left.y - right.y) * left.z < 336 &&
+            coverage(view, right) < edgeFade
+        )
+    )
+  const now = playback ? performance.now() : 0
+  for (const s of sheets) {
+    const [x, y] = project([s.x, s.y]),
+      r = z / s.z
+    const pad = coverage(view, s)
+    let weight = s === sheets[0] ? 1 : ease(clamp(pad / edgeFade, 0, 1))
+    if (joined && Math.abs(s.z - joined.z) < 1e-8) weight = 1
+    else if (detail.includes(s)) weight *= ease(clamp(Math.min(t, 1 - t) * 12, 0, 1))
+    else if (i !== j && s !== sheets[0]) {
+      if (!a.sheets.includes(s)) weight *= ease(clamp(t * 4, 0, 1))
+      if (!b.sheets.includes(s)) weight *= ease(clamp((1 - t) * 4, 0, 1))
+    }
+    if (playback && s !== sheets[0] && s.loaded > playback.started)
+      weight *= ease(clamp((now - s.loaded) / 180, 0, 1))
+    if (!weight) continue
+    h.globalAlpha = weight
+    h.drawImage(s.img, x - 240 * r, y - 170 * r, 480 * r, 340 * r)
+  }
+  h.globalAlpha = 1
+  const pts = m.points.map(project),
+    ink = '#102f34',
+    gold = '#ffb44c'
+  const full = new Path2D(),
+    past = new Path2D()
+  full.moveTo(...pts[0])
+  past.moveTo(...pts[0])
+  m.lines.forEach((line, k) => {
+    for (let v of line) {
+      let u = project(v.p)
+      full.lineTo(...u)
+      if (k < i || (k === i && j !== i && v.s <= line.at(-1).s * travel)) past.lineTo(...u)
+    }
+  })
+  past.lineTo(...anchor)
+  h.lineJoin = 'round'
+  h.lineCap = 'round'
+  for (let [path, color, w] of [
+    [full, 'white', 11],
+    [full, ink, 8],
+    [full, '#50dfcf', 4],
+    [past, gold, 5]
+  ]) {
+    h.strokeStyle = color
+    h.lineWidth = w
+    h.stroke(path)
+  }
+  function dot(p, r, color) {
+    h.beginPath()
+    h.arc(...p, r, 0, Math.PI * 2)
+    h.fillStyle = color
+    h.fill()
+  }
+  let active = i !== j && t > 0 && t < 1 ? -1 : i
+  for (const k of [...pts.keys()].sort((a, b) => (a === active) - (b === active))) {
+    const v = pts[k]
+    if (v[0] < -24 || v[0] > 504 || v[1] < -24 || v[1] > 364) continue
+    const nearest = pts.reduce((d, w, l) => (l === k ? d : Math.min(d, distance(v, w))), Infinity)
+    const r = clamp(nearest * 0.45 - 2, 4, k === active ? 20 : 16)
+    dot(v, r + 2, ink)
+    dot(v, r + 1, 'white')
+    dot(v, r - 1, k === active ? gold : '#087568')
+    if (r >= 10) {
+      h.fillStyle = k === active ? ink : 'white'
+      h.font = 'bold ' + Math.min(r + 3, 18) + 'px -apple-system,sans-serif'
+      h.textAlign = 'center'
+      h.textBaseline = 'middle'
+      h.fillText(k + 1, v[0], v[1] + 1)
+    }
+  }
+  if (i !== j && t > 0 && t < 1) {
+    const r = Math.min(1, t * 14, (1 - t) * 14)
+    dot(anchor, r * 14, ink)
+    dot(anchor, r * 11, 'white')
+    dot(anchor, r * 8, '#ff991f')
+  }
+  g.save()
+  g.globalAlpha = alpha
+  g.shadowColor = 'rgba(0,0,0,.35)'
+  g.shadowBlur = 15
+  g.beginPath()
+  g.roundRect(1368, 58, 484, 344, 18)
+  g.clip()
+  g.drawImage(el, 1370, 60)
+  g.shadowBlur = 0
+  g.strokeStyle = 'white'
+  g.lineWidth = 7
+  g.stroke()
+  g.restore()
+}
+
+// Include intermediate map scales so long zooms resolve streets progressively.
+async function mapMove(a, endModel, progress) {
+  if (!a.c.mapEnd || !a.cam?.opacity) return a
+  const b = await scene(a.i, endModel)
+  if (progress) progress.push(...b.sheets)
+  if (a.m.online) {
+    const steps = Math.min(progress ? 4 : 12, Math.ceil(Math.abs(Math.log2(b.cam.z / a.cam.z))))
+    let next = 1
+    async function loadScales() {
+      while (next < steps) {
+        const k = next++
+        const t = k / steps,
+          z = a.cam.z * (b.cam.z / a.cam.z) ** t
+        const u = (z - a.cam.z) / (b.cam.z - a.cam.z)
+        const [x, y] = a.m.points[a.stop]
+        const tile = await sheet(
+          a.m,
+          { x: x - mix(a.cam.dx, b.cam.dx, u) / z, y: y - mix(a.cam.dy, b.cam.dy, u) / z, z },
+          2
+        )
+        if (tile) {
+          b.sheets.push(tile)
+          if (progress) progress.push(tile)
+        }
+      }
+    }
+    await Promise.all([loadScales(), loadScales()])
+  }
+  return b
+}
+
+export { paintMap, prepareCut, scene, atlas, mapMove, progressiveScene, sceneLayout }

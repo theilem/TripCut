@@ -109,6 +109,18 @@ class Handler(BaseHTTPRequestHandler):
   return self.headers.get('Host')==host and self.headers.get('Origin') in (None,'http://'+host)
  def do_GET(self):
   if not self.allowed():return self.send_error(403)
+  if re.fullmatch(r'/web/[a-z][a-z0-9-]*\.(js|css)',self.path):
+   asset=base/self.path[1:]
+   if not asset.is_file() or asset.resolve().parent!=base/'web':return self.send_error(404)
+   data=asset.read_bytes()
+   mime='text/css' if asset.suffix=='.css' else 'text/javascript'
+   self.send_response(200)
+   self.send_header('Content-Type',mime+'; charset=utf-8')
+   self.send_header('Cache-Control','no-store')
+   self.send_header('Content-Length',str(len(data)))
+   self.end_headers()
+   self.wfile.write(data)
+   return
   if self.path=='/':
    page=(base/'index.html').read_text().replace('<meta name="trip-api" content="./">',f'<meta name="trip-api" content="{token}">').encode()
    self.send_response(200)

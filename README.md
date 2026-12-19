@@ -10,7 +10,13 @@ The launcher compiles `Media.swift` on first use and after source changes. The f
 
 ## How it works
 
-- `index.html` contains the browser editor, live preview, map animation and timeline.
+- `index.html` defines the editor layout. Safari loads `web/styles.css` and native JavaScript modules directly from the local server. No build step is needed for browser changes.
+- `web/app.js` connects the controls before opening a project. `core.js` holds shared editor state and local API helpers.
+- `editor.js`, `clips.js` and `clip-settings.js` manage media selection, clip controls and timing.
+- `map.js` draws routes and animates the camera. `snapshots.js` loads and caches map imagery. `map-controls.js` handles per-clip settings and gestures.
+- `timeline.js` draws both the editing timeline and the movie overlay.
+- `preview.js` manages playback controls, `live-preview.js` plays clips directly and `render.js` prepares rendered previews and exports.
+- `projects.js`, `history.js` and `shortcuts.js` handle autosaving, undo and redo, and keyboard navigation.
 - `server.py` runs the local HTTP server and uses FFmpeg for video processing and MP4 export.
 - `projects.py` saves project settings, media and undo history.
 - `Media.swift` uses macOS ImageIO to read photo timestamps and GPS coordinates and create oriented JPEG previews. MapKit supplies Apple Maps snapshots for the editor and export.
