@@ -249,23 +249,16 @@ function navigateClip(index: number) {
   }
 }
 
-let removal: Clip | null = null
-
-function askRemove() {
+function removeClip() {
   if (!movie.hidden || editorState.busy || !clips.length || document.querySelector('dialog[open]'))
     return
   stopMotion()
-  removal = clips[editorState.current]
-  $('removeTitle').textContent =
-    'Remove ' +
-    (removal.video ? 'video' : 'photo') +
-    ' ' +
-    (editorState.current + 1) +
-    ' from this trip?'
-  $('removeName').textContent = removal.name
-  $('removeThumb').src = removal.img.src
-  $('confirmRemoval').showModal()
-  $('cancelRemoval').focus()
+  const [removed] = clips.splice(editorState.current, 1)
+  editorState.current = Math.max(0, Math.min(editorState.current, clips.length - 1))
+  refresh()
+  revealSelection()
+  flush()
+  msg('Removed ' + removed.name + ' from the timeline. Press ⌘Z to undo.')
 }
 
 function initEditor() {
@@ -285,22 +278,7 @@ function initEditor() {
   $('right').onclick = () => move(1)
   for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve'])
     $(id).onchange = () => refresh()
-  $('remove').onclick = askRemove
-  $('cancelRemoval').onclick = () => $('confirmRemoval').close()
-  $('confirmRemoval').onclose = () => {
-    removal = null
-  }
-  $('commitRemoval').onclick = () => {
-    if (!removal || removal !== clips[editorState.current] || editorState.busy) return
-    const name = removal.name
-    $('confirmRemoval').close()
-    clips.splice(editorState.current, 1)
-    editorState.current = Math.max(0, Math.min(editorState.current, clips.length - 1))
-    refresh()
-    revealSelection()
-    flush()
-    msg('Removed ' + name + ' from the timeline. The media file is unchanged.')
-  }
+  $('remove').onclick = removeClip
 }
 
 export {
@@ -311,7 +289,7 @@ export {
   chooseClip,
   lock,
   navigateClip,
-  askRemove,
+  removeClip,
   edit,
   revealSelection,
   initEditor

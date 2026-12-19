@@ -66,10 +66,6 @@ interface Controls {
   right: HTMLButtonElement
   remove: HTMLButtonElement
   link: HTMLAnchorElement
-  confirmRemoval: HTMLDialogElement
-  removeThumb: HTMLImageElement
-  cancelRemoval: HTMLButtonElement
-  commitRemoval: HTMLButtonElement
   keyHelp: HTMLDialogElement
   dismissKeys: HTMLButtonElement
   library: HTMLDialogElement

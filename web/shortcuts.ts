@@ -2,7 +2,7 @@ import { $, editorState, clips, movie } from './core'
 import { cancelMapDrag } from './map-controls'
 import { stepHistory } from './history'
 import { previewIndex, togglePreview } from './preview'
-import { navigateClip, askRemove } from './editor'
+import { navigateClip, removeClip } from './editor'
 
 function initShortcuts() {
   $('shortcuts').onclick = () => $('keyHelp').showModal()
@@ -85,7 +85,7 @@ function initShortcuts() {
       )
     } else if (key === 'Delete' || key === 'Backspace') {
       e.preventDefault()
-      if (!e.repeat && movie.hidden) askRemove()
+      if (!e.repeat && movie.hidden) removeClip()
     }
   })
 }

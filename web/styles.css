@@ -712,25 +712,6 @@ header {
 .prompt h2 {
   line-height: 1.35;
 }
-.prompt p {
-  font-size: 14px;
-  line-height: 1.5;
-  color: #49635b;
-  margin: 18px 0;
-}
-#removeThumb {
-  width: 100px;
-  height: 68px;
-  object-fit: cover;
-  border-radius: 9px;
-}
-#removeName {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-#commitRemoval {
-  background: #a63129;
-}
 #keysTitle {
   margin: 0;
 }
