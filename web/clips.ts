@@ -55,7 +55,7 @@ function configureClip(c: Clip) {
   } else {
     const live = playsLive(c)
     $('liveOption').hidden = $('liveOption').disabled = !c.live
-    $('attachLive').hidden = !!c.live
+    $('findLive').hidden = $('attachLive').hidden = !!c.live
     $('liveHint').hidden = !c.live
     $('liveHint').textContent = live
       ? 'Plays once at original speed' + (c.live?.audio ? ' with sound.' : '.')
@@ -215,6 +215,7 @@ function initClips() {
     $(edgeId(k)).onchange = (e) => changeClip(k, clamp(+(e.target as HTMLInputElement).value, 0, 45))
   $('fill').onchange = (e) => changeClip('fill', (e.target as HTMLInputElement).checked)
   $('motion').onchange = () => changeClip('motion', $('motion').value)
+  $('findLive').onclick = () => attachLive(clips[editorState.current])
   $('attachLive').onclick = () => {
     const photo = clips[editorState.current]
     const picker = $('liveFile')

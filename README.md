@@ -39,7 +39,11 @@ Run `python3 -B tests/live_photo_media.py` on macOS after launching once to chec
 
 ## Live Photos
 
-In Photos, choose **File → Export → Export Unmodified Original**. Import the original image and its MOV together. TripCut pairs them by Apple content identifier. When identifiers are missing it accepts a unique matching filename stem and a MOV up to five seconds long. Import files separately to keep them as independent clips.
+Drag a Live Photo from Photos into TripCut. Choose **Play Live Photo** under **Photo motion** to use the recording. To retry or update an existing still, choose **Find Live Photo in Photos**.
+
+Safari can supply just a still. For drops of unpaired photos (including Finder drops), TripCut Photos asks for Photos access on first use. The helper reads the system photo library locally, using asset identifiers or capture time / filename and a thumbnail comparison. It never edits the library. A matched recording may download from iCloud. If access is denied or no unique match is found, the still stays usable. Use Add media to import files without library lookup.
+
+For manual pairing, in Photos, choose **File → Export → Export Unmodified Original**. Import the original image and its MOV together. TripCut pairs them by Apple content identifier. When identifiers are missing it accepts a unique matching filename stem and a MOV up to five seconds long. Import files separately to keep them as independent clips.
 
 Choose **Clip → Photo motion → Play Live Photo** to play the recording once with its original sound and duration. Returning to a still, pan or zoom restores the photo duration. If the photo is already in your project, select **Attach Live Photo MOV** and choose its matching movie. Both originals are saved in the project.
 

@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
@@ -20,7 +21,23 @@ def check():
                '-movflags', 'use_metadata_tags', '-f', 'mov', movie + '.input')
     server.ingest(photo, False)
     assert server.ingest(movie, True)['contentId'] == 'sample'
-    paired = server.pair_live(photo, movie)
+    rows = [dict(id=photo, name='test.jpg')]
+
+    def recording(folder):
+        assert json.loads((folder/'request.json').read_text()) == [dict(rows[0], date='')]
+        assert (folder/(photo+'.jpg')).is_file()
+        (folder/(photo+'.mov')).write_bytes((server.root/(movie+'.input')).read_bytes())
+        return dict(status='ok', matches={photo: dict(date='2025-01-02T03:04:05', gps=[60, 10])})
+
+    with patch.object(server, 'photos_helper', side_effect=OSError()):
+        assert server.lookup_live(rows) == dict(status='unavailable', matches={})
+    with patch.object(server, 'photos_helper', side_effect=recording):
+        server.items[photo]['contentId'] = 'mismatched'
+        assert server.lookup_live(rows) == dict(status='partial', matches={})
+        del server.items[photo]['contentId']
+        paired = server.lookup_live(rows)['matches'][photo]
+    assert paired['gps'] == [60, 10] and paired['date'] == '2025-01-02T03:04:05'
+    assert 'live' not in server.items[photo] and len(server.items) == 3
     assert not paired['video'] and paired['live']['audio']
     clip = dict(id=paired['id'], name='test.jpg', length=7, motion='live')
     pid = '3' * 16

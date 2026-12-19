@@ -27,4 +27,5 @@ if [[ ! -x Media || Media.swift -nt Media ]]; then
     rmdir "$build"
     trap - EXIT
 fi
+bash build-photos.sh
 exec /usr/bin/python3 -B server.py

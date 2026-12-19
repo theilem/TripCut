@@ -91,6 +91,7 @@ interface Responses {
   video: Source
   photo: Source
   'pair-live': Source
+  'photos-live': { status: string; matches: Record<string, Source> }
   preview: string
   render: string
   route: { file: string }

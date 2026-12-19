@@ -46,6 +46,47 @@ def pair_live(photo_id,movie_id):
  items[i]=dict(photo,id=i,live=dict(duration=movie['duration'],audio=movie.get('audio',False)))
  return items[i]
 
+def photos_helper(work):
+ app=Path.home()/'Library/Application Support/TripCut/TripCut Photos.app'
+ sp.run(['/usr/bin/open','-n','-g','-W',str(app),'--args',str(work)],check=True,timeout=300)
+ return json.loads((work/'result.json').read_text())
+
+def lookup_live(rows):
+ result=dict(status='ok',matches={})
+ with tempfile.TemporaryDirectory(dir=root) as folder:
+  work=Path(folder)
+  requests={}
+  for row in rows:
+   i=row['id']
+   if not re.fullmatch('[a-f0-9]{16}',i):raise ValueError()
+   photo=items[i]
+   if photo['video'] or photo.get('live') or i in requests:continue
+   requests[i]=dict(id=i,name=Path(row['name']).name,date=photo['date'])
+   os.link(root/(i+'.jpg'),work/(i+'.jpg'))
+  if not requests:return result
+  (work/'request.json').write_text(json.dumps(list(requests.values())))
+  try:
+   response=photos_helper(work)
+  except (OSError,ValueError,sp.SubprocessError):
+   return dict(status='unavailable',matches={})
+  result['status']=response['status']
+  for i,metadata in response['matches'].items():
+   if i not in requests:continue
+   movie=secrets.token_hex(8)
+   try:
+    os.replace(work/(i+'.mov'),root/(movie+'.input'))
+    ingest(movie,True)
+    paired=pair_live(i,movie)
+    for key in ('date','gps'):
+     if not paired.get(key) and metadata.get(key):paired[key]=metadata[key]
+    result['matches'][i]=paired
+   except (OSError,ValueError,KeyError,sp.SubprocessError):
+    result['status']='partial'
+   finally:
+    items.pop(movie,None)
+    for ext in ('.input','.jpg'):(root/(movie+ext)).unlink(missing_ok=True)
+ return result
+
 def bounded(n,lo,hi):
  return min(hi,max(lo,float(n)))
 def photo_motion(row,frames):
@@ -210,6 +251,7 @@ class Handler(BaseHTTPRequestHandler):
     name=secrets.token_hex(8)+'.map.png'
     run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
     return self.reply(dict(file=name))
+   if op=='photos-live':return self.reply(lookup_live(json.loads(self.rfile.read(n))))
    if op=='pair-live':
     pair=json.loads(self.rfile.read(n))
     return self.reply(pair_live(pair['photo'],pair['movie']))

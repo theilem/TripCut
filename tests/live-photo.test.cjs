@@ -77,3 +77,34 @@ test('Play Live Photo uses the recording once and switching back restores photo 
   assert.equal(settings(c).seconds, 7)
   assert.equal(settings(c).amount, 15)
 })
+
+test('Photos lookup enriches only unpaired stills, preserving order and edits', async (t) => {
+  const { findLivePhotos } = require('../build/live-photo')
+  const { photo, mov } = originals()
+  const paired = { ...photo, id: 'existing', live: { duration: 2, audio: true } }
+  photo.length = 6
+  const fetch = t.mock.method(global, 'fetch', async (url, { body }) => {
+    assert.equal(url, '/photos-live')
+    assert.deepEqual(JSON.parse(body), [{ id: photo.id, name: photo.name }])
+    const match = { id: 'found', video: false, live: paired.live }
+    return { ok: true, json: async () => ({ status: 'ok', matches: { [photo.id]: match } }) }
+  })
+  await findLivePhotos([mov, paired])
+  assert.equal(fetch.mock.callCount(), 0)
+  const { imported, notice } = await findLivePhotos([mov, photo, paired])
+  assert.equal(notice, '')
+  assert.deepEqual(imported, [mov, { ...photo, id: 'found', live: paired.live }, paired])
+})
+
+test('denied Photos access or helper failure keeps the still', async (t) => {
+  const { findLivePhotos } = require('../build/live-photo')
+  const batch = [originals().photo]
+  const fetch = t.mock.method(global, 'fetch', async () => ({
+    ok: true, json: async () => ({ status: 'denied', matches: {} })
+  }))
+  const denied = await findLivePhotos(batch)
+  assert.deepEqual(denied.imported, batch)
+  assert.match(denied.notice, /System Settings/)
+  fetch.mock.mockImplementation(async () => ({ ok: false }))
+  assert.deepEqual((await findLivePhotos(batch)).imported, batch)
+})

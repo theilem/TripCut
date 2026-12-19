@@ -23,7 +23,7 @@ import { durationOf } from './clip-settings'
 import { rail, drawTime } from './timeline'
 import { atlas, paintMap, progressiveScene } from './map'
 import { rememberMedia } from './history'
-import { combineLivePhotos, pairPhoto } from './live-photo'
+import { combineLivePhotos, findLivePhotos, pairPhoto } from './live-photo'
 import { previewTime } from './preview'
 
 function changeClip<K extends keyof ClipSettings>(field: K, value: ClipSettings[K]) {
@@ -139,7 +139,7 @@ function insertByDate(clip: Clip) {
   clips.splice(at < 0 ? clips.length : at, 0, clip)
 }
 
-async function add(files: File[]) {
+async function add(files: File[], dropped = false) {
   if (editorState.busy || !files.length || !editorState.ready || document.querySelector('dialog[open]'))
     return
   edit()
@@ -160,7 +160,10 @@ async function add(files: File[]) {
       bad.push(f.name)
     }
   }
-  const imported = await combineLivePhotos(batch)
+  const combined = await combineLivePhotos(batch)
+  const { imported, notice } = dropped
+    ? await findLivePhotos(combined)
+    : { imported: combined, notice: '' }
   const added = imported.length > 0
   for (const c of imported) {
     rememberMedia(c)
@@ -178,7 +181,7 @@ async function add(files: File[]) {
   }
   flush()
   msg(
-    (bad.length ? 'Skipped ' + bad.join(', ') + '. ' : '') +
+    notice + (bad.length ? 'Skipped ' + bad.join(', ') + '. ' : '') +
       (imported.some((c) => c.live)
         ? 'Live Photo paired. Choose Play Live Photo under Photo motion. '
         : '') +
@@ -190,13 +193,19 @@ async function add(files: File[]) {
   )
 }
 
-async function attachLive(photo: Clip, file: File) {
+async function attachLive(photo: Clip, file?: File) {
   if (editorState.busy || clips[editorState.current] !== photo || photo.video) return
   stopMotion()
   lock(true)
   try {
-    const movie = await post('video', file)
-    const paired = await pairPhoto(photo, movie.id)
+    let paired: Clip
+    if (file) {
+      paired = await pairPhoto(photo, (await post('video', file)).id)
+    } else {
+      const { imported, notice } = await findLivePhotos([photo])
+      paired = imported[0]
+      if (!paired.live) return msg(notice || 'No matching Live Photo found in Photos.')
+    }
     paired.motion = 'live'
     rememberMedia(paired)
     clips[editorState.current] = paired
@@ -264,7 +273,8 @@ function initEditor() {
   window.ondragover = (e) => e.preventDefault()
   window.ondrop = (e) => {
     e.preventDefault()
-    if (e.dataTransfer) add([...e.dataTransfer.files])
+    if (e.dataTransfer?.files.length) add([...e.dataTransfer.files], true)
+    else msg('No photo received. Drag the picture from the Photos library grid.')
   }
   $('sort').onclick = sort
   $('left').onclick = () => move(-1)

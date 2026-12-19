@@ -1,5 +1,5 @@
 import type { Clip } from './types'
-import { post } from './core'
+import { msg, post } from './core'
 
 const stem = (c: Clip) =>
   c.name
@@ -51,4 +51,27 @@ export async function combineLivePhotos(batch: Clip[]) {
     }
   }
   return batch.filter((c) => !consumed.has(c)).map((c) => paired.get(c) ?? c)
+}
+
+export async function findLivePhotos(batch: Clip[]) {
+  const photos = batch.filter((c) => !c.video && !c.live)
+  if (!photos.length) return { imported: batch, notice: '' }
+  msg('Checking for Live Photos… Allow TripCut Photos access if prompted.')
+  try {
+    const rows = photos.map(({ id, name }) => ({ id, name }))
+    const { matches, status } = await post('photos-live', JSON.stringify(rows))
+    const imported = batch.map((c): Clip => {
+      const source = matches[c.id]
+      return !c.video && !c.live && source?.live && !source.video ? { ...c, ...source } : c
+    })
+    const notices: Record<string, string> = {
+      denied: 'To find recordings, allow TripCut Photos in System Settings → Privacy & Security → Photos. ',
+      ambiguous: 'Multiple Live Photos matched. Kept the still. ',
+      partial: 'Some recordings could not be loaded. Retry with Find Live Photo in Photos. ',
+      unavailable: 'Photos lookup unavailable. Try Find Live Photo in Photos again later. '
+    }
+    return { imported, notice: notices[status] ?? '' }
+  } catch {
+    return { imported: batch, notice: 'Photos lookup failed. Kept the stills. ' }
+  }
 }
