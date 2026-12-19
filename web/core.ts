@@ -127,7 +127,13 @@ function stamp(c: Clip) {
     : 'No capture date'
 }
 
+export function hasMapPosition(i: number) {
+  if (clips[i]?.gps) return true
+  return clips.some((c, k) => k < i && c.gps) && clips.some((c, k) => k > i && c.gps)
+}
+
 function coords(c: Clip) {
+  if (!c.gps && mode() && hasMapPosition(clips.indexOf(c))) return 'Estimated location'
   return c.gps ? c.gps.map((n) => n.toFixed(4) + '°').join('  ') : 'No GPS'
 }
 

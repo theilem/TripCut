@@ -1,5 +1,5 @@
 import type { Clip, Edge } from './types'
-import { secs, clips, mode } from './core'
+import { hasMapPosition, secs, clips, mode } from './core'
 
 const edges = ['left', 'right', 'top', 'bottom'] as const
 
@@ -67,7 +67,7 @@ function sideFrames(i: number) {
     b = clips[i + 1]
   if (!a || !b) return 0
   const shorter = Math.min(durationOf(a), durationOf(b))
-  if (a.transitionSeconds == null || !mode() || (!a.gps && !b.gps))
+  if (a.transitionSeconds == null || !mode() || (!hasMapPosition(i) && !hasMapPosition(i + 1)))
     return Math.min(15, Math.floor(shorter * 6))
   return Math.min(transitionLimit(i), Math.max(0, Math.round(a.transitionSeconds * 15)))
 }

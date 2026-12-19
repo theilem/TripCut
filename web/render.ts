@@ -1,7 +1,7 @@
 import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
-import { ease, editorState, clips, mode, $, post, movie, apiRoot, msg } from './core'
+import { autoZoomFactor, ease, editorState, clips, mode, $, post, movie, apiRoot, msg } from './core'
 import { stopMotion } from './clips'
 import { settings, sideFrames, durationOf } from './clip-settings'
 import { lock, edit } from './editor'
@@ -50,6 +50,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     order,
     clips.map((c) => [c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds]),
     mode(),
+    autoZoomFactor(),
     $('curve').checked,
     $('dates').checked,
     $('progress').checked

@@ -15,10 +15,10 @@ function bounds(pts: Point[]) {
 }
 
 function atlas(end = false): Atlas | null {
-  const stops = clips.filter((c): c is Clip & { gps: GPS } => !!c.gps)
-  if (!mode() || !stops.length) return null
+  const fixes = clips.filter((c): c is Clip & { gps: GPS } => !!c.gps)
+  if (!mode() || !fixes.length) return null
   const rad = Math.PI / 180
-  const xs = stops.map((c) => (c.gps[1] + 180) / 360).sort((a, b) => a - b)
+  const xs = fixes.map((c) => (c.gps[1] + 180) / 360).sort((a, b) => a - b)
   let start = xs[0],
     gap = start + 1 - xs.at(-1)!
   for (let i = 1; i < xs.length; i++)
@@ -26,12 +26,12 @@ function atlas(end = false): Atlas | null {
       gap = xs[i] - xs[i - 1]
       start = xs[i]
     }
-  const raw = stops.map<Point>(({ gps: [lat, lon] }) => {
+  const raw = fixes.map<Point>(({ gps: [lat, lon] }) => {
     let x = (lon + 180) / 360
     return [x < start ? x + 1 : x, (1 - Math.asinh(Math.tan(clamp(lat, -85, 85) * rad)) / Math.PI) / 2]
   })
   const box = bounds(raw),
-    floor = 1 / (40075017 * Math.max(0.08, Math.cos(stops[0].gps[0] * rad)))
+    floor = 1 / (40075017 * Math.max(0.08, Math.cos(fixes[0].gps[0] * rad)))
   const unit = Math.min(1 / 480, Math.max(box.w / 358, box.h / 226, 10 * floor))
   const points = raw.map<Point>(([x, y]) => [(x - box.x) / unit, (y - box.y) / unit])
   // At the widest setting, span up to a third of the projected world.
@@ -39,7 +39,7 @@ function atlas(end = false): Atlas | null {
   const max = Math.min(2048, (unit / floor) * 2),
     full = { x: 0, y: 0, z: 1 }
   const factor = autoZoomFactor()
-  const cameras = points.map((p, i) => {
+  const defaults = points.map((p, i) => {
     // Frame only the adjacent nearby stops. A chain of short hops can
     // otherwise pull the camera back far enough to show the entire trip.
     let localZoom = Infinity
@@ -53,7 +53,11 @@ function atlas(end = false): Atlas | null {
     }
     const fallback = points.length > 1 ? 1.5 : 1
     const base = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
-    const auto = clamp(base * factor, min, max)
+    return clamp(base * factor, min, max)
+  })
+  const { stops, positions, lines, zooms } = interpolateStops(fixes, points, defaults, min, max)
+  const cameras = positions.map((p, i) => {
+    const auto = zooms[i]
     const c = stops[i],
       view = (end && c.mapEnd) || c,
       z = clamp(view.zoom ?? auto, min, max)
@@ -73,15 +77,64 @@ function atlas(end = false): Atlas | null {
     stops,
     box,
     unit,
-    points,
+    points: positions,
     cameras,
     min,
     max,
     full,
     wide: { x: 0, y: 0, z: min / 2.75 },
-    lines: geometry(points, $('curve').checked),
+    lines,
     online: mode() === 2
   }
+}
+
+// Split the existing projected route rather than fitting a new spline through
+// estimated locations. This preserves bends, dateline crossings and real stops.
+function interpolateStops(fixes: Clip[], points: Point[], defaults: number[], min: number, max: number) {
+  const paths = geometry(points, $('curve').checked)
+  if (fixes.length === clips.length)
+    return { stops: fixes, positions: points, lines: paths, zooms: defaults }
+
+  const stops = clips.slice(clips.indexOf(fixes[0]), clips.lastIndexOf(fixes.at(-1)!) + 1)
+  const positions = [points[0]],
+    zooms = [defaults[0]],
+    lines: Route[] = []
+  let left = 0
+  paths.forEach((path, i) => {
+    const right = stops.indexOf(fixes[i + 1], left + 1)
+    if (right === left + 1) lines.push(path)
+    else {
+      const times = stops.slice(left, right + 1).map((c) => Date.parse(c.date + 'Z'))
+      const timed = times.every((v, k) => !k || v > times[k - 1])
+      const from = fixes[i].mapEnd ?? fixes[i]
+      const z0 = clamp(from.zoom ?? defaults[i], min, max)
+      const z1 = clamp(fixes[i + 1].zoom ?? defaults[i + 1], min, max)
+      const length = path.at(-1)!.s
+      let start = 0
+      for (let k = left + 1; k <= right; k++) {
+        const t = timed
+          ? (times[k - left] - times[0]) / (times.at(-1)! - times[0])
+          : (k - left) / (right - left)
+        const end = length * t
+        const point = k === right ? points[i + 1] : atDistance(path, t)
+        const part = [{ p: positions.at(-1)!, s: 0 }]
+        for (const sample of path) {
+          if (sample.s > start && sample.s < end) part.push({ p: sample.p, s: sample.s - start })
+        }
+        part.push({ p: point, s: end - start })
+        lines.push(part)
+        start = end
+        if (k < right) {
+          positions.push(point)
+          zooms.push(z0 * (z1 / z0) ** t)
+        }
+      }
+    }
+    positions.push(points[i + 1])
+    zooms.push(defaults[i + 1])
+    left = right
+  })
+  return { stops, positions, lines, zooms }
 }
 
 function geometry(points: Point[], smooth: boolean) {

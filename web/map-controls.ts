@@ -1,5 +1,5 @@
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
-import { autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
+import { hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
 import { configureClip, stopMotion, drawSource, showPane } from './clips'
 import { atlas, paintMap } from './map'
 import { refresh, changeClip } from './editor'
@@ -56,7 +56,11 @@ function configure(c: Clip) {
 function configureTransition(c: Clip) {
   const next = clips[editorState.current + 1],
     box = $('cutSettings')
-  box.hidden = !mode() || !c || !next || (!c.gps && !next.gps)
+  box.hidden =
+    !mode() ||
+    !c ||
+    !next ||
+    (!hasMapPosition(editorState.current) && !hasMapPosition(editorState.current + 1))
   if (box.hidden) return
   const slider = $('cutDuration'),
     half = sideFrames(editorState.current),

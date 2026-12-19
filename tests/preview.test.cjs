@@ -150,3 +150,27 @@ test('uninterrupted playback holds both overlays between cuts and crosses withou
     assert.ok(x <= priorX && priorX - x < 19)
   }
 })
+
+test('a photo without GPS holds the same estimated location in live and rendered preview', async () => {
+  clips[1].gps = null
+  await renderMovie(true)
+  const rendered = JSON.parse(await posts.get('/overlay/1').text())
+  near(rendered.routeStart[0], 240 - 358 / 4)
+  await play(1)
+  ctx.clearRect()
+  await advance(1000)
+  assert.deepEqual(overlay(ctx), { marker: undefined, ...rendered })
+})
+
+test('rendered preview refreshes estimated locations after trip zoom changes', async (t) => {
+  clips[1].gps = null
+  for (const clip of clips) delete clip.zoom
+  const slider = element('autoZoom')
+  t.after(() => { slider.value = '0' })
+  await renderMovie(true)
+  const first = JSON.parse(await posts.get('/overlay/1').text())
+  slider.value = '1'
+  await renderMovie(true)
+  const second = JSON.parse(await posts.get('/overlay/1').text())
+  near(240 - second.routeStart[0], 2 * (240 - first.routeStart[0]))
+})

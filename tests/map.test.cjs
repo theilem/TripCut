@@ -167,3 +167,48 @@ test('trip zoom round trips with movie settings and defaults to 1× for older pr
   near(atlas().cameras[0].z, 0.75)
   setMovie(legacy)
 })
+
+test('missing GPS follows capture time along the original curve without changing the source', () => {
+  clips[1].gps = [60.4, 9]
+  const original = atlas()
+  const photo = { ...clips[1], id: 'gap', gps: null, date: '2026-01-02T00:00:00', zoom: undefined }
+  clips.splice(1, 0, photo)
+  const model = atlas()
+  const length = original.lines[0].at(-1).s
+  near(model.lines[0].at(-1).s, length / 2)
+  near(model.lines[1].at(-1).s, length / 2)
+  assert.deepEqual(model.lines[2], original.lines[1])
+  assert.deepEqual(model.cameras[2], original.cameras[1])
+  assert.equal(photo.gps, null)
+  const [a, b, c] = clips.map((_, i) => sceneLayout(i, model))
+  assert.deepEqual(paint(a, b, 1).map.paths[0], paint(b, c, 0).map.paths[0])
+  assert.ok(paint(b, b, 0).map.arcs.some(dot => dot.color === '#ffb44c'))
+})
+
+test('untimed gaps use even spacing, keep manual overrides and support transitions', () => {
+  const { sideFrames } = require('../build/clip-settings')
+  clips[1].gps = null
+  clips[1].transitionSeconds = 1.2
+  clips.splice(2, 0, { ...clips[1], id: 'extra', date: '', zoom: undefined })
+  clips[0].mapEnd = { zoom: 8 }
+  const m = atlas()
+  near(m.points[1][0], -358 / 6)
+  near(m.points[2][0], 358 / 6)
+  near(m.cameras[1].z, 1)
+  near(m.cameras[2].z, 2)
+  assert.equal(sideFrames(1), 18)
+  clips[1].visible = false
+  assert.equal(atlas().cameras[1].opacity, 0)
+})
+
+test('estimates cross the dateline and stop at the first and last known positions', () => {
+  clips[0].gps = [0, 179.9]
+  clips[1].gps = null
+  clips[2].gps = [0, -179.9]
+  const m = atlas()
+  near(m.points[1][0], -89.5, 1e-6)
+  clips[0].gps = null
+  assert.equal(sceneLayout(1, atlas()).cam, null)
+  clips[2].gps = null
+  assert.equal(atlas(), null)
+})
