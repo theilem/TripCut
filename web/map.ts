@@ -39,13 +39,19 @@ function atlas(end = false): Atlas | null {
   const max = Math.min(2048, (unit / floor) * 2),
     full = { x: 0, y: 0, z: 1 }
   const cameras = points.map((p, i) => {
-    let left = i,
-      right = i
-    while (left > 0 && distance(points[left], points[left - 1]) < 56) left--
-    while (right + 1 < points.length && distance(points[right], points[right + 1]) < 56) right++
-    const area = bounds(points.slice(left, right + 1))
-    const auto =
-      left === right || area.w + area.h < 0.01 ? 1 : clamp(Math.min(330 / area.w, 206 / area.h), 1, max)
+    // Frame only the adjacent nearby stops. A chain of short hops can
+    // otherwise pull the camera back far enough to show the entire trip.
+    let localZoom = Infinity
+    for (const neighbor of [points[i - 1], points[i + 1]]) {
+      if (!neighbor) continue
+      const gap = distance(p, neighbor)
+      if (gap < 0.01 || gap >= 56) continue
+      const dx = Math.abs(neighbor[0] - p[0])
+      const dy = Math.abs(neighbor[1] - p[1])
+      localZoom = Math.min(localZoom, 190 / dx, 125 / dy)
+    }
+    const fallback = points.length > 1 ? 1.5 : 1
+    const auto = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
     const c = stops[i],
       view = (end && c.mapEnd) || c,
       z = clamp(view.zoom ?? auto, min, max)

@@ -112,3 +112,23 @@ test('the marker follows the drawn spline around a bend without skipping a stop'
   }
   assert.deepEqual(paint(a, b, 1).map.paths[0], paint(b, c, 0).map.paths[0])
 })
+
+test('auto zoom frames adjacent stops instead of a whole chain of short hops', () => {
+  const photo = clips[0]
+  clips.splice(0, clips.length, ...Array.from({ length: 13 }, (_, i) => ({
+    ...photo, gps: [60, 8 + i / 100], zoom: undefined
+  })))
+  const { cameras, points } = atlas()
+  const spacing = points[7][0] - points[6][0]
+  near(cameras[6].z * spacing, 190)
+  assert.ok(cameras[6].z * spacing * 2 > 240)
+  near(cameras[0].z, cameras[6].z)
+})
+
+test('widely spaced stops use a closer default without changing manual zoom', () => {
+  delete clips[0].zoom
+  clips[1].zoom = 0.8
+  const { cameras } = atlas()
+  near(cameras[0].z, 1.5)
+  near(cameras[1].z, 0.8)
+})
