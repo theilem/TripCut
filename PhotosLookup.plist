@@ -8,6 +8,6 @@
   <key>CFBundleVersion</key><string>1</string>
   <key>LSUIElement</key><true/>
   <key>NSPhotoLibraryUsageDescription</key>
-  <string>TripCut looks up the Live Photo recordings for pictures you drop into the editor. It never edits your library.</string>
+  <string>TripCut lets you browse and import pictures, videos and Live Photos into your trip. It never edits your library.</string>
 </dict>
 </plist>

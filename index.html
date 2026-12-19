@@ -23,7 +23,8 @@
       ><button class="light" id="redo" aria-keyshortcuts="Meta+Shift+Z" disabled>↷ Redo</button>
     </div>
     <button class="light" id="projects">Projects</button><button class="light" id="saveNow">Save</button
-    ><button class="push light" id="add">＋ Add media</button
+    ><button class="push light" id="browsePhotos">Browse Photos</button
+    ><button class="light" id="add">＋ Add media</button
     ><button id="save" disabled>Export MP4 ↓</button
     ><input type="file" multiple accept="image/*,video/*,.heic,.mov" hidden id="files" />
   </header>
@@ -37,7 +38,7 @@
             <span style="font-size: 34px; color: #edbc75">✦</span>
             <h1>Drop your trip here</h1>
             <small
-              >Drag photos and videos from Photos or Finder<br />or use Add media to choose files.<br />Drop a Live Photo to find its recording in Photos.</small
+              >Drag photos and videos from Photos or Finder<br />or use Add media to choose files.<br />Use Browse Photos to explore albums and Live Photos.</small
             >
           </div>
         </div>
@@ -232,8 +233,7 @@
     </div>
     <div id="track"></div>
     <div id="status">
-      For original dates and GPS, use File → Export → Export Unmodified Original in Photos, then add
-      those files.
+      Choose Browse Photos to import pictures, videos and Live Photos directly from your library.
     </div>
     <p><a id="link" hidden>Download MP4 ↓</a></p>
   </section>
@@ -286,6 +286,37 @@
     >Home and End also jump to the first and last clips. During playback, navigation stays within the
     preview. To remove a clip, return to editing first.</small
   >
+</dialog>
+<dialog id="photos" aria-labelledby="photosTitle">
+  <div class="photoToolbar">
+    <h2 id="photosTitle">Photos</h2>
+    <label>From <input type="date" id="photoFrom" /></label>
+    <label>Through <input type="date" id="photoThrough" /></label>
+    <button class="light" id="photoReset">Clear dates</button>
+    <button class="push light" id="closePhotos" aria-label="Close Photos">Close</button>
+  </div>
+  <div class="photoBody">
+    <nav id="photoNav" aria-label="Photo collections">
+      <small>Library</small>
+      <div id="photoFilters"></div>
+      <small>Albums</small>
+      <input id="albumSearch" type="search" placeholder="Find an album" aria-label="Search albums" />
+      <div id="photoAlbums"></div>
+    </nav>
+    <div id="photoScroll">
+      <div class="row"><strong id="photoTitle"></strong><small id="photoTotal"></small>
+        <button class="light push" id="selectPage" disabled>Select loaded</button></div>
+      <div id="photoGrid"></div>
+      <div id="photoStatus" role="status"></div>
+      <button class="light" id="morePhotos" hidden>Load more</button>
+    </div>
+  </div>
+  <div class="photoToolbar">
+    <strong id="photoCount" aria-live="polite"></strong>
+    <button class="light" id="clearPhotos">Deselect all</button>
+    <small id="photoHint">Click to select · Shift-click for a range</small>
+    <button class="push" id="importPhotos" disabled>Add to timeline</button>
+  </div>
 </dialog>
 <dialog id="library" aria-labelledby="libraryTitle">
   <div class="row">

@@ -37,6 +37,14 @@ The tests use synthetic media, a controlled playback clock and recorded canvas d
 
 Run `python3 -B tests/live_photo_media.py` on macOS after launching once to check Live Photo storage, reopening, video frames and audio with FFmpeg and the compiled photo helper.
 
+## Browse Photos
+
+Choose **Browse Photos** and grant TripCut Photos access if prompted. Search album names, expand nested folders, or choose All Photos, Favorites, Videos or Live Photos. Both date boundaries are inclusive in your Mac’s time zone. The browser loads 48 items at a time, newest first. It uses local thumbnails, so some iCloud items may show **No preview**.
+
+Click to toggle items or Shift-click to select a range. **Select loaded** includes all loaded pages in the current view. Selections persist across albums and filters until you close the dialog. **Add to timeline** copies the selected items into the project in capture order. **Stop after this item** keeps completed imports. Imports can download media from iCloud. Live Photos use the selected library item’s own recording when available.
+
+The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. The helper reads the library without modifying it. Use **Add media** for file import without Photos access.
+
 ## Live Photos
 
 Drag a Live Photo from Photos into TripCut. Choose **Play Live Photo** under **Photo motion** to use the recording. To retry or update an existing still, choose **Find Live Photo in Photos**.

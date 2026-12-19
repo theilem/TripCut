@@ -164,6 +164,10 @@ async function add(files: File[], dropped = false) {
   const { imported, notice } = dropped
     ? await findLivePhotos(combined)
     : { imported: combined, notice: '' }
+  finishImport(imported, bad, notice)
+}
+
+function finishImport(imported: Clip[], bad: string[], notice: string) {
   const added = imported.length > 0
   for (const c of imported) {
     rememberMedia(c)
@@ -300,6 +304,7 @@ function initEditor() {
 }
 
 export {
+  finishImport,
   attachLive,
   refresh,
   changeClip,

@@ -790,3 +790,119 @@ kbd {
 #editHistory button:disabled {
   opacity: 0.5;
 }
+
+#photos {
+  width: min(1120px, 96vw);
+  height: min(820px, 91vh);
+  color: #183831;
+  background: white;
+  padding: 0;
+  border: none;
+  border-radius: 18px;
+  box-shadow: 0 16px 70px #112f2b40;
+}
+#photos[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#photos::backdrop { background: #091f208c; }
+.photoToolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.photoToolbar h2 { font-size: 21px; margin: 0 24px 0 0; }
+.photoToolbar label { margin: 0; font-size: 13px; font-weight: 600; }
+#photos input {
+  color: inherit;
+  background: white;
+  border: 1px solid #cddbd4;
+  border-radius: 8px;
+  padding: 8px;
+}
+#photos input[type='date'] { margin-left: 4px; }
+.photoBody {
+  display: grid;
+  grid-template-columns: clamp(165px, 21vw, 244px) 1fr;
+  min-height: 0;
+  border-block: 1px solid #dfe6df;
+}
+#photoNav, #photoScroll { overflow: auto; overscroll-behavior: contain; }
+#photoNav { padding: 16px 12px; background: #f5f7f3; font-size: 14px; }
+#photoNav small {
+  display: block;
+  font-weight: 650;
+  letter-spacing: .08em;
+  font-size: 11px;
+  text-transform: uppercase;
+  margin: 0 8px 8px;
+}
+#photoFilters { margin-bottom: 24px; }
+#albumSearch { width: 100%; margin-bottom: 10px; }
+#photoNav button, #photoNav summary {
+  display: block;
+  color: inherit;
+  width: 100%;
+  padding: 9px;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+#photoNav summary { display: list-item; font-weight: 600; }
+#photoNav details { padding-left: 12px; }
+#photoNav summary { margin-left: -12px; }
+#photoNav button:hover { background: #ebf1ec; filter: none; }
+#photoNav button[aria-pressed='true'] { background: #dceae0; font-weight: 600; }
+#photoScroll { padding: 0 18px 18px; }
+#photoScroll .row { padding: 14px 0; position: sticky; top: 0; z-index: 1; background: white; }
+#photoTitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 18px; }
+#photoTotal, #selectPage { flex: none; }
+#photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 8px;
+}
+#photoGrid button {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  color: white;
+  background: #597068;
+  user-select: none;
+}
+#photoGrid img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#photoGrid span {
+  position: absolute;
+  inset: auto 0 0;
+  text-align: left;
+  font-size: 11px;
+  padding: 28px 8px 8px;
+  background: linear-gradient(transparent, #071913ce);
+}
+#photoGrid button::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 2px solid white;
+  background: #112f2b33;
+  width: 19px;
+  line-height: 19px;
+  height: 19px;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #0004;
+}
+#photoGrid button[aria-pressed='true'] { outline: 3px solid #197458; outline-offset: -3px; }
+#photoGrid button[aria-pressed='true']::after { content: '✓'; background: #197458; }
+#photoStatus:not(:empty) { text-align: center; padding: 12% 10% 12px; color: #597068; }
+#morePhotos:not([hidden]) { display: block; margin: 18px auto 0; }
+@media (max-width: 860px) {
+  .photoToolbar { gap: 6px; padding: 10px; }
+  .photoToolbar h2 { margin-right: 4px; }
+  #photoHint { order: 1; width: 100%; }
+  #photos button:not(#photoGrid button) { padding: 9px; }
+}

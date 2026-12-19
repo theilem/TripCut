@@ -51,11 +51,15 @@ func copyRecording(_ asset: PHAsset, to url: URL) -> Bool {
     let resources = PHAssetResource.assetResources(for: asset)
     guard let movie = resources.first(where: { $0.type == .fullSizePairedVideo })
             ?? resources.first(where: { $0.type == .pairedVideo }) else { return false }
+    return copyResource(movie, to: url)
+}
+
+func copyResource(_ resource: PHAssetResource, to url: URL) -> Bool {
     let options = PHAssetResourceRequestOptions()
     options.isNetworkAccessAllowed = true
     let done = DispatchSemaphore(value: 0)
     var success = false
-    PHAssetResourceManager.default().writeData(for: movie, toFile: url, options: options) { error in
+    PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options) { error in
         success = error == nil
         done.signal()
     }
@@ -131,13 +135,23 @@ func lookup(_ drops: [Drop]) -> Never {
     finish(status, matches)
 }
 
-guard let data = try? Data(contentsOf: file("request.json")),
-      let drops = try? JSONDecoder().decode([Drop].self, from: data),
-      drops.allSatisfy({ $0.id.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil }) else { exit(1) }
-if drops.isEmpty { finish("ok") }
-let app = NSApplication.shared
-PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
-    guard status == .authorized || status == .limited else { finish("denied") }
-    DispatchQueue.global(qos: .userInitiated).async { lookup(drops) }
+@main
+struct TripCutPhotos {
+    static func main() {
+        guard let data = try? Data(contentsOf: file("request.json")) else { exit(1) }
+        let decoder = JSONDecoder()
+        let browser = try? decoder.decode(BrowserRequest.self, from: data)
+        let drops = (try? decoder.decode([Drop].self, from: data)) ?? []
+        guard drops.allSatisfy({ $0.id.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil }) else { exit(1) }
+        if drops.isEmpty && browser == nil { finish("ok") }
+        let app = NSApplication.shared
+        PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+            guard status == .authorized || status == .limited else { finish("denied") }
+            DispatchQueue.global(qos: .userInitiated).async {
+                if let browser { browser.run() }
+                lookup(drops)
+            }
+        }
+        app.run()
+    }
 }
-app.run()

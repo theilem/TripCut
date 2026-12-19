@@ -1,3 +1,4 @@
+import { initPhotos } from './photos'
 import { startup, initProjects } from './projects'
 import { initSnapshots } from './snapshots'
 import { initMapControls } from './map-controls'
@@ -16,6 +17,7 @@ initRender()
 initPreview()
 initClips()
 initEditor()
+initPhotos()
 initShortcuts()
 initProjects()
 initHistory()

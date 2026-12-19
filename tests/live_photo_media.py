@@ -39,6 +39,31 @@ def check():
     assert paired['gps'] == [60, 10] and paired['date'] == '2025-01-02T03:04:05'
     assert 'live' not in server.items[photo] and len(server.items) == 3
     assert not paired['video'] and paired['live']['audio']
+    def browser(folder):
+        request = json.loads((folder/'request.json').read_text())
+        if request['action'] == 'page':
+            return dict(status='ok', matches=dict(rows=[dict(id='live')], total=1, next=1))
+        asset = request['asset']
+        if asset == 'blocked':
+            return dict(status='denied')
+        video = asset == 'video'
+        src = movie if video else photo
+        (folder/'media.input').write_bytes((server.root/(src+'.input')).read_bytes())
+        if asset == 'live':
+            (folder/'media.mov').write_bytes((server.root/(movie+'.input')).read_bytes())
+        return dict(status='ok', matches=dict(name='item', video=video, date='2026-07-07T10:00:00',
+                    gps=[62, 9], live=not video, recording=asset == 'live'))
+
+    with patch.object(server, 'photos_helper', side_effect=browser):
+        assert server.browse_photos(dict(action='page'))['rows'] == [dict(id='live')]
+        assert server.browse_photos(dict(action='import', asset='blocked')) == dict(status='denied')
+        assert server.browse_photos(dict(action='import', asset='video'))['source']['video']
+        fallback = server.browse_photos(dict(action='import', asset='offline'))
+        assert fallback['missingRecording'] and 'live' not in fallback['source']
+        direct = server.browse_photos(dict(action='import', asset='live'))['source']
+        assert direct['gps'] == [62, 9] and direct['live'] == paired['live']
+        assert direct['date'] == '2026-07-07T10:00:00'
+        paired = direct
     clip = dict(id=paired['id'], name='test.jpg', length=7, motion='live')
     pid = '3' * 16
     library = Projects(server.root/'projects', server.root, server.items)

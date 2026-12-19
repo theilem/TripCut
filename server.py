@@ -48,8 +48,47 @@ def pair_live(photo_id,movie_id):
 
 def photos_helper(work):
  app=Path.home()/'Library/Application Support/TripCut/TripCut Photos.app'
- sp.run(['/usr/bin/open','-n','-g','-W',str(app),'--args',str(work)],check=True,timeout=300)
+ # A short-lived helper can finish before open installs its exit watcher.
+ # The atomically written result is authoritative.
+ sp.run(['/usr/bin/open','-n','-g','-W',str(app),'--args',str(work)],timeout=300)
  return json.loads((work/'result.json').read_text())
+
+def browse_photos(request):
+ if request.get('action') not in ('page','import'):raise ValueError()
+ with tempfile.TemporaryDirectory(dir=root) as folder:
+  work=Path(folder)
+  (work/'request.json').write_text(json.dumps(request))
+  response=photos_helper(work)
+  if response['status']!='ok':return dict(status=response['status'])
+  data=response['matches']
+  if request['action']=='page':return dict(data,status='ok')
+  i=secrets.token_hex(8)
+  os.replace(work/'media.input',root/(i+'.input'))
+  source=ingest(i,data['video'])
+  # Preserve the local capture time in the original where available.
+  if not source['date']:source['date']=data['date']
+  if data.get('gps'):source['gps']=data['gps']
+  if data.get('recording'):
+   try:
+    paired=attach_recording(i,work/'media.mov')
+   except (OSError,ValueError,KeyError,sp.SubprocessError):
+    # A recording failure must not discard the usable still.
+    pass
+   else:
+    source=paired
+    items.pop(i)
+    for ext in ('.input','.jpg'):(root/(i+ext)).unlink(missing_ok=True)
+  return dict(status='ok',name=data['name'],source=source,missingRecording=data['live'] and not source.get('live'))
+
+def attach_recording(i,path):
+ movie=secrets.token_hex(8)
+ try:
+  os.replace(path,root/(movie+'.input'))
+  ingest(movie,True)
+  return pair_live(i,movie)
+ finally:
+  items.pop(movie,None)
+  for ext in ('.input','.jpg'):(root/(movie+ext)).unlink(missing_ok=True)
 
 def lookup_live(rows):
  result=dict(status='ok',matches={})
@@ -72,19 +111,13 @@ def lookup_live(rows):
   result['status']=response['status']
   for i,metadata in response['matches'].items():
    if i not in requests:continue
-   movie=secrets.token_hex(8)
    try:
-    os.replace(work/(i+'.mov'),root/(movie+'.input'))
-    ingest(movie,True)
-    paired=pair_live(i,movie)
+    paired=attach_recording(i,work/(i+'.mov'))
     for key in ('date','gps'):
      if not paired.get(key) and metadata.get(key):paired[key]=metadata[key]
     result['matches'][i]=paired
    except (OSError,ValueError,KeyError,sp.SubprocessError):
     result['status']='partial'
-   finally:
-    items.pop(movie,None)
-    for ext in ('.input','.jpg'):(root/(movie+ext)).unlink(missing_ok=True)
  return result
 
 def bounded(n,lo,hi):
@@ -251,6 +284,7 @@ class Handler(BaseHTTPRequestHandler):
     name=secrets.token_hex(8)+'.map.png'
     run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
     return self.reply(dict(file=name))
+   if op=='photos-browser':return self.reply(browse_photos(json.loads(self.rfile.read(n))))
    if op=='photos-live':return self.reply(lookup_live(json.loads(self.rfile.read(n))))
    if op=='pair-live':
     pair=json.loads(self.rfile.read(n))

@@ -1,5 +1,14 @@
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
+  photos: HTMLDialogElement
+  photoFrom: HTMLInputElement
+  photoThrough: HTMLInputElement
+  albumSearch: HTMLInputElement
+  selectPage: HTMLButtonElement
+  clearPhotos: HTMLButtonElement
+  importPhotos: HTMLButtonElement
+  closePhotos: HTMLButtonElement
+  morePhotos: HTMLButtonElement
   projectName: HTMLInputElement
   shortcuts: HTMLButtonElement
   undo: HTMLButtonElement
@@ -85,6 +94,7 @@ const secs = () => Math.min(120, Math.max(0.5, +$('seconds').value || 3))
 const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')!.content
 
 interface Responses {
+  'photos-browser': import('./photos').PhotoResponse
   projects: { id: string; name: string; count: number; modified: string }[]
   'open-project': Project
   'save-project': { conflict: true } | { conflict?: false; revision: number }
