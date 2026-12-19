@@ -19,7 +19,7 @@ interface Asset {
 }
 export type PhotoResponse =
   | { status: 'ok'; action: 'review'; rows: Candidate[] }
-  | { status: 'ok'; action: 'contact'; rows: { id: string; thumbnail: string }[] }
+  | { status: 'ok'; action: 'contact'; rows: { id: string; thumbnail: string; pixels: number }[] }
   | { status: 'ok'; action: 'link'; rows: { name: string; source: Source; asset: string }[] }
   | { status: 'ok'; action: 'metadata'; rows: RouteFix[] }
   | { status: 'ok'; albums?: Album[]; rows: Asset[]; total: number; next: number }

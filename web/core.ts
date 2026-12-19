@@ -107,6 +107,7 @@ const secs = () => Math.min(120, Math.max(0.5, +$('seconds').value || 3))
 const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')!.content
 
 interface Responses {
+  'upgrade-previews': string[]
   'photos-browser': import('./photos').PhotoResponse
   projects: { id: string; name: string; count: number; modified: string }[]
   'open-project': Project

@@ -106,6 +106,22 @@ def browse_photos(request):
     for ext in ('.input','.jpg'):(root/(i+ext)).unlink(missing_ok=True)
   return dict(status='ok',name=data['name'],source=source,missingRecording=data['live'] and not source.get('live'))
 
+def upgrade_previews(request):
+ pid=request['project']
+ ids=request['ids']
+ if not isinstance(ids,list) or not 1<=len(ids)<=4:raise ValueError()
+ doc=library.read(pid)
+ linked={r['id']:r['photosId'] for r in doc['clips']+doc.get('archive',[]) if r.get('photosId')}
+ ids=[i for i in ids if i in linked]
+ if not ids:return []
+ with tempfile.TemporaryDirectory(dir=root) as folder:
+  work=Path(folder)
+  (work/'request.json').write_text(json.dumps(dict(action='upgrade',assets=[linked[i] for i in ids])))
+  response=photos_helper(work)
+  if response['status']!='ok':return []
+  replacements={i:(linked[i],work/f'{n}.jpg') for n,i in enumerate(ids) if str(n) in response['matches']}
+  return library.upgrade(pid,replacements)
+
 class PhotosUnavailable(Exception):
  pass
 
@@ -308,6 +324,7 @@ class Handler(BaseHTTPRequestHandler):
    return
   if not self.path.startswith(token): return self.send_error(404)
   name=self.path[len(token):]
+  if re.fullmatch(r'[a-f0-9]{16}\.jpg\?v=\d+',name):name=name.split('?')[0]
   if not name: p=frontend/'index.html'
   elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|map[.]png|preview[.]mp4)',name): p=root/name
   else: return self.send_error(404)
@@ -340,6 +357,15 @@ class Handler(BaseHTTPRequestHandler):
       a+=len(chunk)
    except (ConnectionResetError,BrokenPipeError):pass
    return
+  if name.endswith('.jpg'):
+   with p.open('rb') as f:
+    self.send_response(200)
+    self.send_header('Content-Type','image/jpeg')
+    self.send_header('Cache-Control','no-store')
+    self.send_header('Content-Length',str(os.fstat(f.fileno()).st_size))
+    self.end_headers()
+    shutil.copyfileobj(f,self.wfile)
+   return
   self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(str(p))[0]);self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Length',str(p.stat().st_size))
   if name.endswith('.mp4'):self.send_header('Content-Disposition','attachment; filename="TripCut.mp4"')
   self.end_headers()
@@ -360,6 +386,7 @@ class Handler(BaseHTTPRequestHandler):
     name=secrets.token_hex(8)+'.map.png'
     run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
     return self.reply(dict(file=name))
+   if op=='upgrade-previews':return self.reply(upgrade_previews(json.loads(self.rfile.read(n))))
    if op=='photos-browser':return self.reply(browse_photos(json.loads(self.rfile.read(n))))
    if op=='photos-live':return self.reply(lookup_live(json.loads(self.rfile.read(n))))
    if op=='pair-live':

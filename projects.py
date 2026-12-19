@@ -1,4 +1,5 @@
 """Local TripCut project folders. Media is immutable and edits are atomic."""
+import subprocess,threading
 import datetime,fcntl,json,os,re,secrets,shutil,tempfile
 from pathlib import Path
 
@@ -26,6 +27,16 @@ def copy_file(source,target):
   return
  with source.open('rb') as src:atomic(target,lambda f:shutil.copyfileobj(src,f,1024*1024))
 
+def preview_size(path):
+ raw=subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_entries',
+                              'stream=width,height','-of','csv=p=0',str(path)],timeout=10)
+ return max(map(int,raw.strip().split(b',')))
+
+def improve(source,target):
+ if preview_size(source)<=preview_size(target):return False
+ with source.open('rb') as src:atomic(target,lambda f:shutil.copyfileobj(src,f))
+ return True
+
 def files(row):
  i=check_id(row['id'])
  name=Path(row['name']).name
@@ -49,6 +60,30 @@ class Projects:
   self.home.mkdir(mode=0o700,parents=True,exist_ok=True)
   self.cache=cache
   self.items=items
+  self.previews=threading.Lock()
+
+ def sync_preview(self,local,stored):
+  # Copies of a project can share a clip ID but have different cached resolutions.
+  if not stored.exists():copy_file(local,stored)
+  elif stored.stat().st_size!=local.stat().st_size:
+   if not improve(local,stored):improve(stored,local)
+
+ def upgrade(self,pid,replacements):
+  folder=self.folder(pid)
+  updated=[]
+  with (folder/'.lock').open('a') as lock:
+   fcntl.flock(lock,fcntl.LOCK_EX)
+   doc=self.read(pid)
+   for row in doc['clips']+doc.get('archive',[]):
+    i=check_id(row['id'])
+    if i not in replacements or row.get('photosId')!=replacements[i][0]:continue
+    stored=folder/'Previews'/(i+'.jpg')
+    if stored.parent.is_symlink() or stored.is_symlink():raise ValueError()
+    local=self.cache/(i+'.jpg')
+    with self.previews:
+     if improve(replacements[i][1],local):updated.append(i)
+     self.sync_preview(local,stored)
+  return updated
 
  def folder(self,pid):
   p=self.home/check_id(pid)
@@ -78,7 +113,9 @@ class Projects:
     source=p/stored
     if not source.is_file() or source.is_symlink() or source.parent.is_symlink():raise FileNotFoundError(stored)
     target=self.cache/local
-    if not target.exists():
+    if row.get('photosId') and stored.startswith('Previews/') and target.exists():
+     with self.previews:self.sync_preview(target,source)
+    elif not target.exists():
      try:os.link(source,target)
      except FileExistsError:pass
      except OSError:copy_file(source,target)
@@ -110,7 +147,9 @@ class Projects:
     for local,stored in files(row):
      source=self.cache/local
      if not source.is_file():raise FileNotFoundError(local)
-     copy_file(source,folder/stored)
+     if info.get('photosId') and stored.startswith('Previews/'):
+      with self.previews:self.sync_preview(source,folder/stored)
+     else:copy_file(source,folder/stored)
     if row['id'] in active:rows.append(row)
     else:archive.append(row)
    doc=dict(version=1,id=pid,name=data['name'].strip()[:100] or 'Untitled trip',

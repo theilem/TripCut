@@ -11,7 +11,7 @@ struct BrowserRequest: Decodable {
     var offset, pixels: Int?
     var assets: [String]?
     var kind: String?
-    var includeAlbums: Bool?
+    var includeAlbums, network: Bool?
 
     private func collections(_ source: PHFetchResult<PHCollection>) -> [[String: Any]] {
         var result = [[String: Any]]()
@@ -25,25 +25,28 @@ struct BrowserRequest: Decodable {
         return result
     }
 
-    private func preview(_ asset: PHAsset, size: Int, grid: Bool) -> Data? {
+    private func preview(_ asset: PHAsset, size: Int, grid: Bool, online: Bool = false) -> (data: Data, pixels: Int)? {
         let options = PHImageRequestOptions()
         options.isSynchronous = true
-        options.isNetworkAccessAllowed = false
+        options.isNetworkAccessAllowed = online
         let target = CGSize(width: size, height: size)
         var jpeg: Data?
+        var pixels = 0
         // Prefer a sharp local rendition. An iCloud-only asset may only have
         // a smaller cached thumbnail while offline.
-        for highQuality in [true, false] {
+        for highQuality in online ? [true] : [true, false] {
             options.deliveryMode = highQuality ? .highQualityFormat : .fastFormat
             options.resizeMode = highQuality ? .exact : .fast
             PHImageManager.default().requestImage(for: asset, targetSize: target,
-                contentMode: grid ? .aspectFill : .aspectFit, options: options) { image, _ in
+                contentMode: grid ? .aspectFill : .aspectFit, options: options) { image, info in
+                if online && (info?[PHImageResultIsDegradedKey] as? Bool == true || info?[PHImageErrorKey] != nil) { return }
                 guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+                pixels = max(cg.width, cg.height)
                 jpeg = NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: 0.91])
             }
             if jpeg != nil { break }
         }
-        return jpeg
+        return jpeg.map { ($0, pixels) }
     }
 
     private func batch(_ ids: [String], _ format: DateFormatter) -> Never {
@@ -63,11 +66,18 @@ struct BrowserRequest: Decodable {
                 }
                 if action == "contact" {
                     let size = ids.count == 1 ? min(1800, pixels ?? 512) : 512
-                    row["thumbnail"] = preview(item, size: max(256, size), grid: false)?.base64EncodedString() ?? ""
+                    let result = preview(item, size: max(256, size), grid: false, online: network == true)
+                    row["thumbnail"] = result?.data.base64EncodedString() ?? ""
+                    row["pixels"] = result?.pixels ?? 0
+                }
+                if action == "upgrade" {
+                    guard let result = preview(item, size: 1280, grid: false, online: true),
+                          (try? result.data.write(to: file("\(index).jpg"))) != nil else { return }
                 }
                 if action == "link" {
-                    guard let jpeg = preview(item, size: 1280, grid: false),
-                          (try? jpeg.write(to: file("\(index).jpg"))) != nil else { return }
+                    guard let jpeg = preview(item, size: 1280, grid: false)
+                            ?? preview(item, size: 1280, grid: false, online: true),
+                          (try? jpeg.data.write(to: file("\(index).jpg"))) != nil else { return }
                     let video = item.mediaType == .video
                     row["video"] = video
                     row["duration"] = item.duration
@@ -105,7 +115,7 @@ struct BrowserRequest: Decodable {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd"
-        if ["link", "metadata", "review", "contact"].contains(action), let ids = assets {
+        if ["link", "metadata", "review", "contact", "upgrade"].contains(action), let ids = assets {
             format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
             batch(ids, format)
         }
@@ -147,7 +157,7 @@ struct BrowserRequest: Decodable {
                 let item = assets.object(at: index)
                 rows.append(["id": item.localIdentifier, "date": item.creationDate.map(format.string(from:)) ?? "",
                              "favorite": item.isFavorite, "live": item.mediaSubtypes.contains(.photoLive),
-                             "duration": item.duration, "thumbnail": preview(item, size: min(768, max(384, pixels ?? 512)), grid: true)?.base64EncodedString() ?? ""])
+                             "duration": item.duration, "thumbnail": preview(item, size: min(768, max(384, pixels ?? 512)), grid: true)?.data.base64EncodedString() ?? ""])
             }
         }
         var page: [String: Any] = ["rows": rows, "total": assets.count, "next": end]

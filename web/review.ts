@@ -44,6 +44,10 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     editorState.review = draft
     changed()
   }
+  const nearby = new Set<string>()
+  const upgrade = new Set<string>()
+  const sizes = new Map<string, number>()
+  const attempted = new Set<string>()
   const pending = new Set<string>()
   const observer = new IntersectionObserver(
     (entries) => {
@@ -52,18 +56,53 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
         const id = (entry.target as HTMLElement).dataset.id!
         if (entry.isIntersecting && !previews.has(id)) pending.add(id)
         else pending.delete(id)
+        if (entry.isIntersecting) {
+          nearby.add(id)
+          if ((sizes.get(id) ?? 512) < 512 && !attempted.has(id)) upgrade.add(id)
+        } else {
+          nearby.delete(id)
+          upgrade.delete(id)
+        }
       }
       loadImages()
+      sharpen()
     },
     { root: grid, rootMargin: '240px' }
   )
 
-  async function images(assets: string[], pixels: number) {
-    const result = await post('photos-browser', JSON.stringify({ action: 'contact', assets, pixels }))
+  async function images(assets: string[], pixels: number, network = false) {
+    const result = await post('photos-browser', JSON.stringify({ action: 'contact', assets, pixels, network }))
     if (result.status !== 'ok' || !('action' in result) || result.action !== 'contact') throw Error()
-    return new Map(
-      result.rows.map((row) => [row.id, row.thumbnail ? 'data:image/jpeg;base64,' + row.thumbnail : ''])
-    )
+    return new Map(result.rows.map((row) => [row.id, row]))
+  }
+
+  let upgrading = false
+  async function sharpen() {
+    if (upgrading || !dialog.open) return
+    upgrading = true
+    const token = session
+    try {
+      while (upgrade.size && token === session) {
+        const ids = [...upgrade].slice(0, 4)
+        ids.forEach((id) => {
+          attempted.add(id)
+          upgrade.delete(id)
+        })
+        const data = await images(ids, 512, true)
+        if (token !== session) return
+        for (const [id, row] of data) {
+          if (!row.thumbnail || row.pixels <= (sizes.get(id) ?? 0)) continue
+          previews.set(id, 'data:image/jpeg;base64,' + row.thumbnail)
+          sizes.set(id, row.pixels)
+          display(id)
+        }
+      }
+    } catch {
+      // Local thumbnails remain usable offline. Reopening review retries the request.
+    } finally {
+      upgrading = false
+      if (upgrade.size) sharpen()
+    }
   }
 
   function display(id: string) {
@@ -90,10 +129,14 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
         const data = await images(ids, 512)
         if (token !== session) return
         for (const id of ids) {
-          previews.set(id, data.get(id) ?? '')
+          const row = data.get(id)
+          previews.set(id, row?.thumbnail ? 'data:image/jpeg;base64,' + row.thumbnail : '')
+          sizes.set(id, row?.pixels ?? 0)
+          if (row && nearby.has(id) && row.pixels < 512 && !attempted.has(id)) upgrade.add(id)
           pending.delete(id)
           display(id)
         }
+        sharpen()
       }
     } catch {
       if (token === session) status.textContent = 'Preview unavailable. Reopen review to retry.'
@@ -114,10 +157,11 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     else image.removeAttribute('src')
     $('inspectCaption').textContent = caption(shot) + ' · Loading…'
     try {
-      const data = await images([shot.id], 1800)
+      const data = await images([shot.id], 1800, true)
       if (token !== inspection) return
-      const large = data.get(shot.id)
-      if (large) image.src = large
+      const row = data.get(shot.id)
+      const large = row?.thumbnail && row.pixels >= (sizes.get(shot.id) ?? 0)
+      if (large) image.src = 'data:image/jpeg;base64,' + row.thumbnail
       $('inspectCaption').textContent =
         caption(shot) + ' · ' + (large ? labels[shot.decision] : 'No larger preview')
     } catch {
@@ -204,6 +248,8 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   function render() {
     observer.disconnect()
     pending.clear()
+    upgrade.clear()
+    nearby.clear()
     cards.clear()
     nav.clear()
     grid.replaceChildren()
@@ -250,7 +296,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
         block.append(card)
         cards.set(shot.id, card)
         if (previews.has(shot.id) || unavailable.has(shot.id)) display(shot.id)
-        else observer.observe(card)
+        if (!unavailable.has(shot.id)) observer.observe(card)
       }
       grid.append(block)
     }
@@ -356,12 +402,16 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     session++
     observer.disconnect()
     pending.clear()
+    upgrade.clear()
+    nearby.clear()
     showGrid()
     dialog.close()
     grid.replaceChildren()
     cards.clear()
     nav.clear()
     previews.clear()
+    sizes.clear()
+    attempted.clear()
     $('moments').replaceChildren()
   }
 

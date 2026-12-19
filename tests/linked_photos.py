@@ -24,6 +24,10 @@ def check():
     def helper(work):
         req = json.loads((work/'request.json').read_text())
         requests.append(req.get('kind', req['action']))
+        if req['action'] == 'upgrade':
+            assert req['assets'] == ['photo', 'video']
+            (work/'0.jpg').write_bytes(original)
+            return dict(status='ok', matches={'0': {}})
         if req['action'] == 'review':
             return dict(status='ok', matches={'0': fix, '1': dict(date='', live=True)})
         if req['action'] == 'contact':
@@ -98,6 +102,26 @@ def check():
             assert 'review' not in library.read(pid)
             assert not list((home/pid/'Media').iterdir())
             assert (server.root/(photo+'.jpg')).read_bytes() == poster
+            # Repair a legacy project without edits, then save and reopen from a cold cache.
+            manifest = (home/pid/'project.json').read_bytes()
+            request = dict(project=pid, ids=[photo, movie])
+            with patch.object(server, 'library', library):
+                with patch.object(server, 'photos_helper', return_value=dict(status='denied')):
+                    assert server.upgrade_previews(request) == []
+                    assert (server.root/(photo+'.jpg')).read_bytes() == poster
+                assert server.upgrade_previews(request) == [photo]
+                assert server.upgrade_previews(request) == []
+                assert (home/pid/'project.json').read_bytes() == manifest
+                assert (server.root/(photo+'.jpg')).read_bytes() == original
+                smaller = server.root/(movie+'.jpg')
+                assert library.upgrade(pid, {photo: ('photo', smaller)}) == []
+                doc['revision'] = 2
+                library.save(doc)
+                with tempfile.TemporaryDirectory() as fresh:
+                    Projects(home, Path(fresh), {}).load(pid)
+                    assert (Path(fresh)/(photo+'.jpg')).read_bytes() == original
+                    assert (Path(fresh)/(movie+'.jpg')).read_bytes() == poster
+    print('Legacy preview upgrades, failed downloads, autosave and cold reopening passed')
     print('GPS-only reads, linked project reopening, media cache and export checks passed')
 
 

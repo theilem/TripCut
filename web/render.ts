@@ -59,6 +59,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     clips.map(settings)
   let key = JSON.stringify([
     start,
+    clips.map((c) => c.img.src),
     order,
     clips.map((c) => [c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds]),
     mode(),

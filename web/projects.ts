@@ -1,7 +1,7 @@
 import type { Project } from './types'
 import { $, editorState, post, msg, picture, movie, clips, clamp } from './core'
 import { recordEdit, projectState, setMovie, startHistory } from './history'
-import { lock, refresh } from './editor'
+import { lock, refresh, repaintPreview } from './editor'
 import { stopMotion, showPane } from './clips'
 import { stopLive, pauseLive } from './live-preview'
 import { previewFiles } from './render'
@@ -12,6 +12,42 @@ let pendingSave: Promise<boolean> | null = null
 let dirty = false
 let saveTimer: number
 let conflict = false
+
+const checked = new WeakSet<HTMLImageElement>()
+let upgrading = false
+
+async function upgradePreviews() {
+  if (upgrading) return
+  upgrading = true
+  try {
+    while (project?.revision && !dirty && !conflict) {
+      const current = project
+      const batch = clips.filter(({ photosId, img }) =>
+        photosId && !checked.has(img) && Math.max(img.naturalWidth, img.naturalHeight) < 1280
+      ).slice(0, 4)
+      if (!batch.length) break
+      batch.forEach(({ img }) => checked.add(img))
+      try {
+        const ids = batch.map((c) => c.id)
+        const updated = await post('upgrade-previews', JSON.stringify({ project: current.id, ids }))
+        if (current !== project) continue
+        for (const { id, img } of batch) {
+          if (!updated.includes(id)) continue
+          // The same element is shared by the timeline and undo history.
+          const src = img.src.split('?')[0] + '?v=' + Date.now()
+          img.src = src
+          await img.decode()
+          previewFiles.clear()
+          repaintPreview(img)
+        }
+      } catch {
+        // Keep working with local previews and retry on the next project open.
+      }
+    }
+  } finally {
+    upgrading = false
+  }
+}
 
 function localStatus(text: string, failed = false) {
   $('saveState').textContent = text
@@ -88,6 +124,7 @@ async function flush(force = false): Promise<boolean> {
   })()
   const ok = await pendingSave
   if (ok && dirty) return flush()
+  if (ok) upgradePreviews()
   return ok
 }
 
@@ -129,6 +166,7 @@ async function switchTo(id?: string | null) {
     showPane('clip')
     refresh()
     editorState.ready = true
+    upgradePreviews()
     localStatus(doc ? '✓ Saved locally' : 'Autosave on')
     msg(
       doc

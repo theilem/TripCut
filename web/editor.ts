@@ -64,6 +64,16 @@ function edit() {
   for (const t of $('track').querySelectorAll<HTMLElement>('.tile')) t.classList.remove('playing')
 }
 
+// Background image updates must leave playback, controls and undo history alone.
+export function repaintPreview(img: HTMLImageElement) {
+  const a = editorState.editScene
+  if (!a || a.c.img !== img || editorState.live || editorState.photoRunning ||
+      editorState.mapDrag || !movie.hidden) return
+  drawSource(a.c)
+  paintMap(ctx, a, a, 0)
+  drawTime(ctx, a, a, 0)
+}
+
 async function refresh(previousMap: Scene | null = null) {
   clearTimeout(editorState.settleTimer)
   editorState.wheelEdit = editorState.pinch = null
