@@ -106,6 +106,20 @@ def browse_photos(request):
     for ext in ('.input','.jpg'):(root/(i+ext)).unlink(missing_ok=True)
   return dict(status='ok',name=data['name'],source=source,missingRecording=data['live'] and not source.get('live'))
 
+def review_motion(request):
+ asset=request['asset']
+ kind=request['kind']
+ if not isinstance(asset,str) or kind not in ('proxy','live'):raise ValueError()
+ with tempfile.TemporaryDirectory(dir=root) as folder:
+  work=Path(folder)
+  (work/'request.json').write_text(json.dumps(dict(action='resolve',asset=asset,kind=kind)))
+  if photos_helper(work)['status']!='ok':raise PhotosUnavailable()
+  name=secrets.token_hex(8)+'.preview.mp4'
+  run('ffmpeg','-v','error','-i',work/'media.mov','-vf',
+      'scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2',
+      '-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',name)
+  return dict(file=name)
+
 def upgrade_previews(request):
  pid=request['project']
  ids=request['ids']
@@ -391,6 +405,7 @@ class Handler(BaseHTTPRequestHandler):
     name=secrets.token_hex(8)+'.map.png'
     run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
     return self.reply(dict(file=name))
+   if op=='review-motion':return self.reply(review_motion(json.loads(self.rfile.read(n))))
    if op=='upgrade-previews':return self.reply(upgrade_previews(json.loads(self.rfile.read(n))))
    if op=='photos-browser':return self.reply(browse_photos(json.loads(self.rfile.read(n))))
    if op=='photos-live':return self.reply(lookup_live(json.loads(self.rfile.read(n))))

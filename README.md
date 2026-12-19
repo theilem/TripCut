@@ -59,9 +59,21 @@ Choose **Projects → Delete** and confirm to move the entire saved project fold
 In **Browse Photos**, select candidates across albums or pages, then choose **Review selection**. The grid groups photos from the same day within two minutes and 100 metres of each group's first shot. Without GPS it uses 30 seconds. Videos and undated items start separately. In the All filter, select a photo to split its group or merge it with the preceding group.
 
 - **K** keeps a clip. **S** skips it. **R** uses only its location and capture time, when available. **U** returns it to undecided. These choices never change the Photos library.
-- Use the arrow keys to navigate, Space to enlarge the current preview, and Cmd+Z or Cmd+Shift+Z to undo or redo decisions within the open review. Videos and Live Photos have still previews during this stage. The grid shows local thumbnails first, then requests 512-pixel previews for nearby items. Space requests up to 1,800 pixels. Both can use iCloud.
+- Use the arrow keys to navigate, Space to enlarge the current preview, and Cmd+Z or Cmd+Shift+Z to undo or redo decisions within the open review. For a video or Live Photo, enlarge the shot and choose Play to fetch its recording on demand. The grid shows local thumbnails first, then requests 512-pixel previews for nearby items. Space requests up to 1,800 pixels. Both can use iCloud.
 - **Save & close** leaves one resumable draft in the project. Open **Browse Photos → Resume review** to return to the last shot. The draft includes Photos identifiers, dates, locations and decisions. Images are requested as needed. Discarding clears the current draft. The previous project backup may retain a prior revision.
 - **Add picks to timeline** imports kept shots and GPS-only points as one movie edit. Review the undecided count first. If some imports fail, resume to retry the remaining picks. You can also use direct import or **Use GPS only** without a review.
+
+### Compare similar shots
+
+Click **Compare** beside a moment, or Cmd-click undecided stills across moments and choose **Compare selected**. Live Photos count as one shot. Videos, unavailable items and existing decisions are excluded. Use **U** on the grid to bring a decided shot back into consideration.
+
+- Use **←** or **→** to prefer one side and skip the other. The survivor stays on its side for the next comparison. Winning the last comparison keeps the survivor.
+- **K** keeps both, **S** skips both and **D** leaves both undecided for later. If one shot remains, decide on it individually.
+- Use linked zoom and drag to inspect the same area in both images. **Fit** resets the view. Choose **▶ Live** to play a Live Photo.
+- Click **+ Keep** in the filmstrip to recover an alternative. Cmd+Z and Cmd+Shift+Z undo and redo decisions during the session.
+- **Save & close** preserves the current pair for **Resume review**. **All shots** or Escape ends the round and returns to the grid with completed decisions intact. An unfinished survivor stays undecided.
+
+Motion previews may need iCloud. They are cached temporarily for this session and do not add clips to the project.
 
 ## Live Photos
 

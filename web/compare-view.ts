@@ -1,0 +1,216 @@
+import { $, apiRoot, post, secs } from './core'
+import { reviewSummary, type Shot, type Draft } from './triage'
+import type { Choice } from './comparison'
+
+const recordings = new Map<string, string>()
+export async function playRecording(shot: Shot) {
+  const dialog = $('motionDialog') as HTMLDialogElement
+  const video = $('motionVideo') as HTMLVideoElement
+  const status = $('motionStatus')
+  dialog.showModal()
+  $('closeMotion').onclick = () => dialog.close()
+  let closed = false
+  dialog.onclose = () => {
+    closed = true
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+  }
+  status.textContent = 'Loading recording from Photos…'
+  try {
+    let file = recordings.get(shot.id)
+    if (!file) {
+      const kind = shot.video ? 'proxy' : 'live'
+      file = (await post('review-motion', JSON.stringify({ asset: shot.id, kind }))).file
+      recordings.set(shot.id, file)
+    }
+    if (closed || !dialog.open) return
+    video.src = apiRoot + file
+    status.textContent = ''
+    await video.play()
+  } catch {
+    if (!closed) status.textContent = video.hasAttribute('src') ? 'Press Play to start.' : 'Recording unavailable. Check Photos access.'
+  }
+}
+
+interface Actions {
+  choose: (choice: Choice) => void
+  promote: (id: string) => void
+  leave: (save: boolean) => void
+  undo: (redo?: boolean) => void
+  thumbnails: (ids: string[]) => Promise<Map<string, string>>
+  preview: (id: string) => Promise<string>
+}
+
+export function comparisonView(actions: Actions) {
+  const dialog = $('comparison'), pair = $('comparePair'), strip = $('compareStrip')
+  const zoom = $('compareZoom'), controls = $('compareActions')
+  const large = new Map<string, string>()
+  let x = 0, y = 0
+  function transform() {
+    const scale = Number(zoom.value)
+    const limit = (scale - 1) / 2
+    x = Math.max(-limit, Math.min(limit, x))
+    y = Math.max(-limit, Math.min(limit, y))
+    for (const img of pair.querySelectorAll('img')) {
+      img.style.transform = 'translate(' + x * 100 + '%, ' + y * 100 + '%) scale(' + scale + ')'
+      img.style.cursor = scale > 1 ? 'grab' : 'default'
+    }
+  }
+  function fit() {
+    zoom.value = '1'
+    transform()
+  }
+  zoom.oninput = transform
+  $('compareReset').onclick = fit
+  $('compareBack').onclick = () => actions.leave(false)
+  $('compareClose').onclick = () => actions.leave(true)
+  $('compareUndo').onclick = () => actions.undo()
+  $('compareRedo').onclick = () => actions.undo(true)
+  dialog.oncancel = (e) => {
+    e.preventDefault()
+    actions.leave(false)
+  }
+  const shortcuts = new Map<string, HTMLButtonElement>()
+  dialog.onkeydown = (e) => {
+    const key = e.key.toLowerCase()
+    if ((e.metaKey || e.ctrlKey) && key === 'z') actions.undo(e.shiftKey)
+    else if (e.metaKey || e.ctrlKey || e.altKey || !shortcuts.has(key)) return
+    else if (e.target === zoom && key.startsWith('arrow')) return
+    else if (!e.repeat) shortcuts.get(key)!.click()
+    e.preventDefault()
+  }
+
+  function control(label: string, key: string, run: () => void, light = false) {
+    const b = document.createElement('button')
+    b.textContent = label
+    b.onclick = run
+    if (light) b.className = 'light'
+    shortcuts.set(key, b)
+    controls.append(b)
+    return b
+  }
+
+  const thumbs = new IntersectionObserver(async entries => {
+    const visible = entries.filter(entry => entry.isIntersecting).map(entry => entry.target as HTMLImageElement)
+    visible.forEach(img => thumbs.unobserve(img))
+    for (let i = 0; i < visible.length; i += 4) {
+      const batch = visible.slice(i, i + 4).filter(img => img.isConnected)
+      if (!batch.length) continue
+      const data = await actions.thumbnails(batch.map(img => img.dataset.id!))
+      for (const img of batch) {
+        const src = data.get(img.dataset.id!)
+        if (src && img.isConnected) img.src = src
+      }
+    }
+  }, { root: strip })
+
+  function close() {
+    dialog.close()
+    thumbs.disconnect()
+    strip.replaceChildren()
+    pair.replaceChildren()
+    large.clear()
+    fit()
+  }
+
+  function show(draft: Draft, undo: boolean, redo: boolean, missing: Set<string>) {
+    const round = draft.round!
+    const shots = new Map(draft.shots.map(s => [s.id, s]))
+    const all = round.ids.map(id => shots.get(id)!)
+    const { picks, length, skipped, undecided } = reviewSummary(all, secs())
+    if (!dialog.open) dialog.showModal()
+    $('compareUndo').disabled = !undo
+    $('compareRedo').disabled = !redo
+    $('compareTitle').textContent = round.pair.length ? 'Compare' : 'Review picks'
+    $('compareProgress').textContent = round.seen + ' of ' + all.length + ' seen · ' +
+      round.steps + (round.steps === 1 ? ' decision' : ' decisions')
+    $('compareSummary').textContent = (picks.length ? picks.length + ' kept · ~' + length + ' s' : 'No picks yet') +
+      ' · ' + skipped + ' skipped · ' + undecided + ' undecided' +
+      (round.pair.length === 2 ? ' · Prefer skips the other shot. Use + Keep below to bring it back.' :
+        ' · Use + Keep below to recover a shot.')
+    const showing = round.pair.length ? round.pair : picks.slice(0, 2)
+    pair.replaceChildren()
+    controls.replaceChildren()
+    shortcuts.clear()
+    const pairButtons: HTMLButtonElement[] = []
+    const both = round.pair.length === 2
+    if (round.pair.length) {
+      if (both) pairButtons.push(control('← Prefer A', 'arrowleft', () => actions.choose('left')))
+      pairButtons.push(control(both ? 'Keep both · K' : 'Keep · K', 'k', () => actions.choose('keep'), both))
+      pairButtons.push(control(both ? 'Skip both · S' : 'Skip · S', 's', () => actions.choose('skip'), true))
+      control('Decide later · D', 'd', () => actions.choose('later'), true)
+      if (both) pairButtons.push(control('Prefer B →', 'arrowright', () => actions.choose('right')))
+    } else {
+      control('Return to review', 'enter', () => actions.leave(false))
+      if (!picks.length) pair.textContent = 'No picks in this round. Choose a shot below to keep it or return to review.'
+    }
+    $('compareTools').hidden = !showing.length
+    const ready = new Set<string>()
+    pairButtons.forEach(b => b.disabled = true)
+    for (const [index, id] of showing.entries()) {
+      const shot = shots.get(id)!
+      const figure = document.createElement('figure'), box = document.createElement('div')
+      const caption = document.createElement('figcaption'), img = new Image()
+      const name = (round.pair.length ? (index ? 'B' : 'A') : '✓ Kept') + ' · ' + (shot.date.slice(11,19) || 'Undated')
+      img.alt = name
+      img.draggable = false
+      caption.textContent = name + ' · Loading…'
+      box.append(img)
+      figure.append(box, caption)
+      pair.append(figure)
+      box.onpointerdown = e => {
+        box.setPointerCapture(e.pointerId)
+        const startX = x, startY = y
+        box.onpointermove = move => {
+          x = startX + (move.clientX - e.clientX) / box.clientWidth
+          y = startY + (move.clientY - e.clientY) / box.clientHeight
+          transform()
+        }
+      }
+      box.onlostpointercapture = () => { box.onpointermove = null }
+      const load = async () => {
+        const src = large.get(id) || await actions.preview(id)
+        if (!img.isConnected) return
+        if (!src || missing.has(id)) throw Error()
+        img.src = src
+        await img.decode()
+        if (!img.isConnected) return
+        if (large.size >= 6) large.delete(large.keys().next().value!)
+        large.set(id, src)
+        ready.add(id)
+        if (ready.size === showing.length) pairButtons.forEach(b => b.disabled = false)
+        caption.textContent = name + (Math.max(img.naturalWidth,img.naturalHeight) < 800 ? ' · Low resolution' : '')
+        if (shot.live) {
+          const play = document.createElement('button')
+          play.textContent = '▶ Live'
+          play.onclick = () => playRecording(shot)
+          caption.append(' ', play)
+        }
+      }
+      load().catch(() => { caption.textContent = name + ' · Preview unavailable' })
+    }
+    transform()
+    thumbs.disconnect()
+    const scroll = strip.scrollLeft
+    strip.replaceChildren()
+    for (const [i, shot] of all.entries()) {
+      const b = document.createElement('button'), img = new Image()
+      const active = round.pair.includes(shot.id)
+      b.dataset.choice = shot.decision
+      b.setAttribute('aria-current', String(active))
+      img.dataset.id = shot.id
+      img.alt = ''
+      b.append(img, active ? (round.pair[0] === shot.id ? 'A' : 'B') :
+        i >= round.seen ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : '+ Keep')
+      b.disabled = active || i >= round.seen || shot.decision === 'keep' || missing.has(shot.id)
+      b.onclick = () => actions.promote(shot.id)
+      strip.append(b)
+      thumbs.observe(img)
+    }
+    strip.scrollLeft = scroll
+    const latest = Math.max(...round.pair.map(id => round.ids.indexOf(id)))
+    if (latest >= 0) strip.children[latest]?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  return { show, close }
+}

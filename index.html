@@ -331,10 +331,13 @@
   <div class="photoBody">
     <nav id="moments" aria-label="Moments"></nav>
     <div id="reviewMain">
-      <div id="reviewFilters" aria-label="Filter decisions"></div>
+      <div id="reviewFilters" aria-label="Filter decisions">
+        <button id="compareSelected" disabled>Compare selected</button>
+        <small id="subsetHint">⌘-click to select stills</small>
+      </div>
       <div id="reviewGrid"></div>
       <div id="reviewInspect" hidden>
-        <button id="inspectBack" class="light">Back to grid</button>
+        <div class="row"><button id="inspectBack" class="light">Back to grid</button><button id="inspectPlay" hidden>Play</button></div>
         <img id="inspectPhoto" alt="Selected shot" />
         <small id="inspectCaption"></small>
       </div>
@@ -355,6 +358,30 @@
     <button id="reviewApply" disabled>Add picks to timeline</button>
     <small id="reviewHint">Only kept items become clips. GPS only saves time and location. Skipping leaves Photos untouched.</small>
   </div>
+</dialog>
+<dialog id="comparison" aria-labelledby="compareTitle">
+  <header>
+    <button id="compareBack" class="light">‹ All shots</button>
+    <strong id="compareTitle">Compare</strong>
+    <small id="compareProgress" role="status"></small>
+    <button id="compareUndo" class="push light">↶ Undo</button>
+    <button id="compareRedo" class="light">↷ Redo</button>
+    <button id="compareClose" class="light">Save &amp; close</button>
+  </header>
+  <div id="comparePair"></div>
+  <div id="compareTools">
+    <label>Linked zoom <input id="compareZoom" type="range" min="1" max="4" step="0.25" value="1" /></label>
+    <button id="compareReset" class="light">Fit</button>
+    <small>Drag to pan both photos</small>
+  </div>
+  <div id="compareActions"></div>
+  <div id="compareStrip" aria-label="All candidates"></div>
+  <small id="compareSummary"></small>
+</dialog>
+<dialog id="motionDialog" aria-label="Motion preview">
+  <button id="closeMotion">Close</button>
+  <span id="motionStatus" role="status"></span>
+  <video id="motionVideo" playsinline controls></video>
 </dialog>
 <dialog id="library" aria-labelledby="libraryTitle">
   <div class="row">

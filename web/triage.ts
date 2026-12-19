@@ -15,6 +15,7 @@ export interface Shot extends Candidate {
   boundary?: boolean
 }
 export interface Draft {
+  round?: import('./comparison').Round
   shots: Shot[]
   current: string
   filter: Decision | 'all'
@@ -97,5 +98,5 @@ export function reviewSummary(shots: Shot[], seconds: number) {
 // saves the remaining work and imported clips in the same revision.
 export function remainingDraft(draft: Draft, completed: Set<string>): Draft | undefined {
   const shots = draft.shots.filter((s) => s.decision === 'keep' && !completed.has(s.id))
-  if (shots.length) return { ...draft, shots, filter: 'all', current: shots[0].id }
+  if (shots.length) return { ...draft, round: undefined, shots, filter: 'all', current: shots[0].id }
 }

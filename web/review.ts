@@ -1,10 +1,16 @@
+import { advance, startRound, type Round, type Choice } from './comparison'
+import { comparisonView, playRecording } from './compare-view'
 import { $, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
 import { moments, newDraft, reviewSummary } from './triage'
 import type { Candidate, Decision, Draft, Shot } from './triage'
 
 const labels = { all: 'All', undecided: 'Undecided', keep: 'Picks', route: 'GPS only', skip: 'Skipped' }
-type Edit = { id: string; decision: Decision; boundary?: boolean }
+type Edit = {
+  items: Pick<Shot, 'id' | 'decision' | 'boundary'>[]
+  current: string
+  round?: Round
+}
 const time = (s: Shot) => s.date.slice(11, 19) || 'Undated'
 const duration = (n: number) =>
   Math.floor(Math.round(n) / 60) + ':' + String(Math.round(n) % 60).padStart(2, '0')
@@ -28,6 +34,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     image = $('inspectPhoto') as HTMLImageElement
   const past: Edit[] = [],
     future: Edit[] = []
+  const subset = new Set<string>()
   const unavailable = new Set<string>()
   const previews = new Map<string, string>()
   const cards = new Map<string, HTMLButtonElement>()
@@ -150,6 +157,9 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     const shot = active()
     if (!shot) return
     const token = ++inspection
+    $('inspectPlay').hidden = !shot.live && !shot.video
+    $('inspectPlay').textContent = shot.video ? '▶ Play video' : '▶ Play Live Photo'
+    $('inspectPlay').onclick = () => playRecording(shot)
     grid.hidden = true
     inspect.hidden = false
     const src = previews.get(shot.id)
@@ -186,7 +196,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       route: points.length,
       skip: skipped
     }
-    for (const btn of $('reviewFilters').querySelectorAll('button')) {
+    for (const btn of $('reviewFilters').querySelectorAll<HTMLButtonElement>('button[data-filter]')) {
       const key = btn.dataset.filter as Draft['filter']
       btn.textContent = labels[key] + ' ' + counts[key]
       btn.setAttribute('aria-pressed', String(draft.filter === key))
@@ -195,13 +205,10 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     $('reviewKeep').disabled = !!current && unavailable.has(current.id)
     for (const [group, btn] of nav) {
       const start = group[0].date.slice(11, 16) || 'Undated'
-      btn.textContent =
-        start +
-        ' · ' +
-        group.filter((s) => s.decision === 'keep').length +
-        ' of ' +
-        group.length +
-        ' kept'
+      const summary = reviewSummary(group, secs())
+      const kept = summary.picks.length
+      btn.textContent = start + ' · ' + kept + ' of ' + group.length + ' kept' +
+        (kept ? ' · ~' + duration(summary.length) : summary.undecided ? '' : ' · No picks')
       const selected = !!current && group.includes(current)
       btn.setAttribute('aria-pressed', String(selected))
       if (selected) btn.scrollIntoView({ block: 'nearest' })
@@ -210,7 +217,15 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       const card = cards.get(shot.id)!
       card.setAttribute('aria-current', String(shot === current))
       card.dataset.choice = shot.decision
+      card.dataset.selected = String(subset.has(shot.id))
       card.lastElementChild!.textContent = shot.decision === 'keep' ? '✓ Keep' : labels[shot.decision]
+    }
+    $('compareSelected').disabled = subset.size < 2
+    $('compareSelected').textContent = subset.size ? 'Compare selected (' + subset.size + ')' : 'Compare selected'
+    for (const [group, b] of compareButtons) {
+      const n = group.filter(eligible).length
+      b.hidden = n < 2
+      b.textContent = 'Compare ' + n
     }
     $('reviewActions').hidden = !current
     $('reviewRoute').disabled = !current?.gps || !current.date
@@ -245,7 +260,10 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     else cards.get(id)?.scrollIntoView({ block: 'nearest' })
   }
 
+  const compareButtons = new Map<Shot[], HTMLButtonElement>()
+  const eligible = (shot: Shot) => !shot.video && shot.decision === 'undecided' && !unavailable.has(shot.id)
   function render() {
+    compareButtons.clear()
     observer.disconnect()
     pending.clear()
     upgrade.clear()
@@ -282,10 +300,22 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
         ' · ' +
         group.length +
         (group.length === 1 ? ' item' : ' items')
+      if (shots.length > 1) {
+        const compare = button('', () => start(shots.filter(eligible)))
+        compare.className = 'compareMoment'
+        compareButtons.set(shots, compare)
+        header.append(compare)
+      }
       block.append(header)
       for (const shot of shots) {
         visible.push(shot)
         const card = button('', () => select(shot.id))
+        card.onclick = e => {
+          if ((e.metaKey || e.ctrlKey || e.shiftKey) && eligible(shot)) {
+            if (!subset.delete(shot.id)) subset.add(shot.id)
+            update()
+          } else select(shot.id)
+        }
         card.dataset.id = shot.id
         const media = document.createElement('span')
         media.textContent = 'Loading…'
@@ -310,21 +340,113 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     else cards.get(draft.current)?.scrollIntoView({ block: 'nearest' })
   }
 
-  function snapshot(s: Shot): Edit {
-    return { id: s.id, decision: s.decision, boundary: s.boundary }
+  function snapshot(...shots: Shot[]): Edit {
+    return {
+      current: draft.current,
+      round: draft.round,
+      items: shots.map(({ id, decision, boundary }) => ({ id, decision, boundary }))
+    }
+  }
+
+  function showRound() {
+    const canUndo = past.at(-1)?.round?.ids === draft.round!.ids
+    compare.show(draft, canUndo, !!future.length, unavailable)
   }
   function undo(redo = false) {
-    const step = (redo ? future : past).pop()
+    const stack = redo ? future : past
+    if (draft.round && !redo && stack.at(-1)?.round?.ids !== draft.round.ids) return
+    const step = stack.pop()
     if (!step) return
-    const shot = draft.shots.find((s) => s.id === step.id)!
+    const shots = step.items.map(item => draft.shots.find(s => s.id === item.id)!)
     const target = redo ? past : future
-    target.push(snapshot(shot))
-    Object.assign(shot, step)
-    draft.current = shot.id
+    target.push(snapshot(...shots))
+    step.items.forEach((item, i) => Object.assign(shots[i], item))
+    subset.clear()
+    draft.current = step.current
     draft.filter = 'all'
-    render()
+    draft.round = step.round
+    if (draft.round) {
+      showGrid()
+      showRound()
+    } else {
+      compare.close()
+      render()
+    }
     save()
   }
+
+  function start(shots: Shot[]) {
+    const round = startRound(shots)
+    if (round.pair.length < 2) return
+    subset.clear()
+    future.length = 0
+    draft.round = round
+    draft.current = round.pair[0]
+    showGrid()
+    showRound()
+    save()
+  }
+  $('compareSelected').onclick = () => start(draft.shots.filter(s => subset.has(s.id) && eligible(s)))
+
+  function applyRound(round: Round, changes: Map<string, Decision>) {
+    const shots = draft.shots.filter(s => changes.has(s.id))
+    past.push(snapshot(...shots))
+    future.length = 0
+    for (const shot of shots) shot.decision = changes.get(shot.id)!
+    draft.round = round
+    draft.current = round.pair[0] ?? shots.find(s => s.decision === 'keep')?.id ?? draft.current
+    showRound()
+    save()
+  }
+  const compare = comparisonView({
+    undo,
+    choose(choice: Choice) {
+      const { round, changes } = advance(draft.round!, choice)
+      applyRound(round, changes)
+    },
+    promote(id) {
+      applyRound(draft.round!, new Map([[id, 'keep']]))
+    },
+    async thumbnails(ids) {
+      const token = session
+      const missing = ids.filter(id => !previews.get(id))
+      if (missing.length) {
+        try {
+          const rows = await images(missing, 512, true)
+          if (token !== session) return new Map()
+          for (const [id, row] of rows) {
+            if (!row.thumbnail || row.pixels <= (sizes.get(id) ?? 0)) continue
+            sizes.set(id, row.pixels)
+            previews.set(id, 'data:image/jpeg;base64,' + row.thumbnail)
+          }
+        } catch { /* use the cached thumbnails */ }
+      }
+      return previews
+    },
+    async preview(id) {
+      const token = session
+      try {
+        const row = (await images([id], 1800, true)).get(id)
+        if (token !== session) return ''
+        if (row?.thumbnail && row.pixels >= (sizes.get(id) ?? 0)) {
+          const src = 'data:image/jpeg;base64,' + row.thumbnail
+          return src
+        }
+      } catch { /* use the cached grid image offline */ }
+      return previews.get(id) ?? ''
+    },
+    leave(exit) {
+      compare.close()
+      if (exit) {
+        leave(true)
+        return
+      }
+      draft.round = undefined
+      render()
+      save()
+    }
+  })
+
   function decide(decision: Decision) {
     const shot = active()
     if (
@@ -333,6 +455,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       (decision === 'route' && (!shot.gps || !shot.date))
     )
       return
+    subset.delete(shot.id)
     const index = visible.indexOf(shot)
     if (shot.decision !== decision) {
       past.push(snapshot(shot))
@@ -348,6 +471,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
 
   for (const filter of Object.keys(labels) as Draft['filter'][]) {
     const el = button(labels[filter], () => {
+      subset.clear()
       draft.filter = filter
       showGrid()
       render()
@@ -399,6 +523,8 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   }
 
   function close() {
+    compare.close()
+    subset.clear()
     session++
     observer.disconnect()
     pending.clear()
@@ -437,6 +563,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     if (!saved) {
       editorState.review = draft
       changed()
+      if (draft.round) showRound()
       status.textContent = 'Save failed. Your draft is still open.'
       return
     }
@@ -453,13 +580,14 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     else leave(false)
   }
   $('reviewApply').onclick = async () => {
-    const { picks, points, undecided } = reviewSummary(draft.shots, secs())
+    const { undecided } = reviewSummary(draft.shots, secs())
     if (undecided && !confirm('Leave out ' + undecided + ' undecided items and finish this review?'))
       return
     dialog.inert = true
     const saved = await flush()
     dialog.inert = false
     if (!saved) {
+      if (draft.round) showRound()
       status.textContent = 'Save failed. Retry before importing.'
       return
     }
@@ -506,11 +634,13 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       $('reviewCopy').checked = draft.copy
       setLoading(false)
       render()
+      if (draft.round) showRound()
       save()
     } catch {
       if (token !== session) return
       if (existing) {
         draft = existing
+        draft.round = undefined
         ids.forEach((id) => unavailable.add(id))
         $('reviewCopy').checked = draft.copy
         setLoading(false)

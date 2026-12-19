@@ -1,5 +1,10 @@
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
+  comparison: HTMLDialogElement
+  compareUndo: HTMLButtonElement
+  compareRedo: HTMLButtonElement
+  compareZoom: HTMLInputElement
+  compareSelected: HTMLButtonElement
   review: HTMLDialogElement
   reviewSelection: HTMLButtonElement
   resumeReview: HTMLButtonElement
@@ -107,6 +112,7 @@ const secs = () => Math.min(120, Math.max(0.5, +$('seconds').value || 3))
 const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')!.content
 
 interface Responses {
+  'review-motion': { file: string }
   'upgrade-previews': string[]
   'photos-browser': import('./photos').PhotoResponse
   'trash-project': { conflict: boolean }

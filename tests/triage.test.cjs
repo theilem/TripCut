@@ -61,3 +61,53 @@ test('only kept items count toward length and only valid route choices add GPS',
   assert.deepEqual(remainingDraft(draft, new Set(['0'])).shots, [shots[1]])
   assert.equal(remainingDraft(draft, new Set(['0', '1'])), undefined)
 })
+
+const { startRound, advance } = require('../build/comparison')
+test('six-shot burst takes five choices, preserves sides and can undo the final choice', () => {
+  let round = startRound(Array.from({ length: 6 }, (_, i) => shot(i)))
+  const decisions = new Map()
+  for (let i = 0; i < 5; i++) {
+    assert.equal(round.pair[1], '1')
+    const before = JSON.stringify(round)
+    const result = advance(round, 'right')
+    assert.equal(JSON.stringify(round), before)
+    if (i === 4) assert.equal(advance(round, 'left').changes.get('5'), 'keep')
+    result.changes.forEach((v,k) => decisions.set(k,v))
+    round = result.round
+  }
+  assert.equal(round.steps, 5)
+  assert.deepEqual(round.pair, [])
+  assert.equal(decisions.size, 6)
+  assert.equal(decisions.get('1'), 'keep')
+  assert.equal([...decisions.values()].filter(v => v === 'skip').length, 5)
+})
+
+test('mixed moment protects picks and GPS, includes Live, and handles ties and a singleton', () => {
+  const shots = Array.from({length: 11}, (_,i) => shot(i))
+  shots[0].video = true
+  shots[1].decision = 'keep'
+  shots[2].decision = 'route'
+  shots[3].decision = 'skip'
+  shots[4].live = true
+  const first = startRound(shots)
+  assert.deepEqual(first.pair,['4','5'])
+  const second = advance(first,'keep')
+  assert.deepEqual([...second.changes.values()], ['keep','keep'])
+  const third = advance(second.round,'later')
+  assert.deepEqual([...third.changes.values()], ['undecided','undecided'])
+  const last = advance(third.round,'skip')
+  assert.deepEqual([...last.changes.values()], ['skip','skip'])
+  assert.deepEqual(last.round.pair,['10'])
+  assert.throws(() => advance(last.round,'left'))
+  assert.deepEqual(advance(last.round,'keep').round.pair,[])
+})
+
+test('long day resumes a comparison without repeating or losing challengers', () => {
+  let round = startRound(Array.from({length: 360}, (_, i) => shot(i)))
+  const visited = new Set()
+  while (round.pair.length) {
+    round.pair.forEach(id => visited.add(id))
+    round = advance(JSON.parse(JSON.stringify(round)), ['left','right','later'][round.steps%3]).round
+  }
+  assert.equal(visited.size,360)
+})

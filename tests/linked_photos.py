@@ -52,6 +52,10 @@ def check():
         images = server.browse_photos(dict(action='contact', assets=['a']))['rows']
         assert images == [dict(id='a',thumbnail='small')]
         assert requests == ['review','contact'] and not server.items
+        for kind in ('proxy', 'live'):
+            movie_file = server.review_motion(dict(asset='sample', kind=kind))['file']
+            assert movie_file.endswith('.preview.mp4') and (server.root/movie_file).stat().st_size
+        assert requests[-2:] == ['proxy','live'] and not server.items
         requests.clear()
         fixes = server.browse_photos(dict(action='metadata', assets=['a','b']))['rows']
         assert fixes == [fix] and not server.items
