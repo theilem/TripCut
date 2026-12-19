@@ -1,0 +1,238 @@
+import http.client,errno,os,subprocess as sp,json,re,tempfile,secrets,shutil,mimetypes,datetime
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+base=Path(__file__).resolve().parent
+cache=tempfile.TemporaryDirectory(prefix='TripCut-')
+root=Path(cache.name)
+token='/'+secrets.token_urlsafe(24)+'/'
+items={}
+from projects import Projects,Conflict
+library=Projects(base/'Projects',root,items)
+def run(*a,timeout=3600):
+ return sp.check_output(a,cwd=root,timeout=timeout,stderr=sp.PIPE)
+def ingest(i,video):
+ src=i+'.input'
+ if video:
+  data=json.loads(run('ffprobe','-v','error','-show_format','-show_streams','-of','json',src))
+  tags=data['format'].get('tags',{})
+  date=tags.get('com.apple.quicktime.creationdate') or tags.get('creation_time','')
+  m=re.match(r'([+-]\d+\.?\d*)([+-]\d+\.?\d*)',tags.get('com.apple.quicktime.location.ISO6709') or tags.get('location',''))
+  info=dict(date=date,gps=list(map(float,m.groups())) if m else None,duration=float(data['format']['duration']),audio=any(s['codec_type']=='audio' for s in data['streams']))
+  run('ffmpeg','-loglevel','error','-i',src,'-frames:v','1','-vf','scale=1280:720:force_original_aspect_ratio=decrease',i+'.jpg')
+ else:
+  info=json.loads(run(base/'Media','photo',src,i+'.jpg'))
+
+ try: info['date']=datetime.datetime.strptime(info['date'][:10].replace(':','-')+info['date'][10:19].replace('T',' '),'%Y-%m-%d %H:%M:%S').isoformat()
+ except ValueError: info['date']=''
+ info.update(id=i,video=video)
+ items[i]=info
+ return info
+def bounded(n,lo,hi):
+ return min(hi,max(lo,float(n)))
+def photo_motion(row,frames):
+ direction=row.get('motion','still')
+ amount=bounded(row.get('amount',8),0,35)/100
+ if not amount or direction not in ('left','right','up','down','in','out'):return ''
+ # Subpixel sampling avoids the integer crop jumps of zoompan on slow moves.
+ phase=f'(0.5-0.5*cos(PI*on/{max(1,frames-1)}))'
+ x=y='0.5'
+ z=str(amount)
+ if direction in ('left','right'):x=phase if direction=='right' else f'(1-{phase})'
+ if direction in ('up','down'):y=phase if direction=='down' else f'(1-{phase})'
+ if direction in ('in','out'):z=f'({amount}*{phase})' if direction=='in' else f'({amount}*(1-{phase}))'
+ l=f'W*{x}*{z}';r=f'W*(1-{z}+{x}*{z})'
+ t=f'H*{y}*{z}';b=f'H*(1-{z}+{y}*{z})'
+ return f'perspective=x0={l}:y0={t}:x1={r}:y1={t}:x2={l}:y2={b}:x3={r}:y3={b}:eval=frame:interpolation=linear,'
+def render(order,preview=False):
+ width,height=(1280,720) if preview else (1920,1080)
+ size=f'{width}:{height}'
+
+ job=secrets.token_hex(8)
+ files=[]
+ for k,row in enumerate(order):
+  i=row['id']; item=items[i]; v=item['video']
+  speed=bounded(row.get('speed',1),.25,4) if v else 1
+  start=bounded(row.get('start',0),0,max(0,item['duration']-.1)) if v else 0
+  stop=bounded(row.get('end',item.get('duration',0)),start+.1,item['duration']) if v else 0
+  seconds=(stop-start)/speed if v else bounded(row['seconds'],.5,120)
+  frames=max(1,int(seconds*30+.5));duration=str(frames/30)
+  name=job+str(k)+'.mp4'
+  cmd=['ffmpeg','-loglevel','error']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',i+('.input' if v else '.jpg'),'-i',i+'.png']
+  audio='asetpts=PTS-STARTPTS,'
+  if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
+  audio+='apad'
+  crop=''
+  if v:
+   l,r,t,b=[bounded(row.get(key,0),0,45)/100 for key in ('left','right','top','bottom')]
+   if l+r+t+b:crop=f'crop=trunc(iw*{1-l-r}/2)*2:trunc(ih*{1-t-b}/2)*2:iw*{l}:ih*{t},'
+  fit='increase' if row.get('fill') else 'decrease'
+  framing=f'crop={size}:(iw-ow)/2:(ih-oh)/2' if row.get('fill') else f'pad={size}:(ow-iw)/2:(oh-ih)/2'
+  drift='' if v else photo_motion(row,frames)
+  if item.get('audio'):
+   run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',i+'.input','-map','0:a:0','-af',audio+',atrim=duration='+duration,'-ar','48000','-ac','2',name+'.wav')
+   cmd+=['-i',name+'.wav']
+   audio='apad'
+  else: cmd+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
+  first_static=int(row.get('incoming',0))
+  last_static=round(float(duration)*30)-int(row.get('outgoing',0))-1 if row.get('outgoing') else 99999999
+  filters=(f'[0:v:0]{crop}settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps=30,tpad=stop_mode=clone:stop_duration=1,scale={size}:force_original_aspect_ratio={fit}:force_divisible_by=2:out_range=tv:out_color_matrix=bt709,'
+           f'format=yuv420p,{drift}{framing},setsar=1[bg];[1:v]scale={size},format=yuva420p[layer];[bg][layer]overlay=0:0:enable=between(n\\,{first_static}\\,{last_static})[base]')
+  idx=3
+  layer='base'
+  for part in ('incoming','outgoing'):
+   count=int(row.get(part,0))
+   if not count:continue
+   first=0 if part=='incoming' else max(0,round(float(duration)*30)-count)
+   cmd+=['-f','image2pipe','-framerate','30','-c:v','png','-i',i+'.'+part]
+   filters+=(f';[{idx}:v]scale={size},format=yuva420p,settb=1/30,setpts=N+{first}[{part}map];'
+             f'[{layer}][{part}map]overlay=0:0:eof_action=pass:enable=between(n\\,{first}\\,{first+count-1})[{part}]')
+   idx+=1
+   layer=part
+  filters+=f';[{layer}]setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709[out]'
+  run(*cmd,'-filter_complex',filters,'-map','[out]','-map','2:a','-af',audio,'-t',duration,
+      '-c:v','libx264','-preset','veryfast','-crf','23' if preview else '19','-g','60','-pix_fmt','yuv420p','-color_range','tv',
+      '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-profile:v','high','-bf','0','-c:a','aac','-ar','48000','-ac','2','-map_metadata','-1',name)
+  if item.get('audio'):(root/(name+'.wav')).unlink()
+  files.append(name)
+ (root/job).write_text(''.join("file '"+n+"'\n" for n in files))
+ output=job+('.preview.mp4' if preview else '.mp4')
+ run('ffmpeg','-loglevel','error','-f','concat','-i',job,'-c','copy','-movflags','+faststart',output)
+ for n in files: (root/n).unlink()
+ (root/job).unlink()
+ return output
+class Handler(BaseHTTPRequestHandler):
+ def log_message(self,*a): pass
+ def reply(self,obj):
+  b=json.dumps(obj).encode(); self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(b)
+ def allowed(self):
+  host=f'127.0.0.1:{self.server.server_port}'
+  return self.headers.get('Host')==host and self.headers.get('Origin') in (None,'http://'+host)
+ def do_GET(self):
+  if not self.allowed():return self.send_error(403)
+  if self.path=='/':
+   page=(base/'index.html').read_text().replace('<meta name="trip-api" content="./">',f'<meta name="trip-api" content="{token}">').encode()
+   self.send_response(200)
+   self.send_header('Content-Type','text/html; charset=utf-8')
+   self.send_header('X-TripCut-Editor','1')
+   self.send_header('X-Frame-Options','DENY')
+   self.send_header('Cache-Control','no-store')
+   self.send_header('Referrer-Policy','no-referrer')
+   self.send_header('Content-Length',str(len(page)))
+   self.end_headers()
+   self.wfile.write(page)
+   return
+  if not self.path.startswith(token): return self.send_error(404)
+  name=self.path[len(token):]
+  if not name: p=base/'index.html'
+  elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|map[.]png|preview[.]mp4)',name): p=root/name
+  else: return self.send_error(404)
+  if not p.is_file():return self.send_error(404)
+  if name.endswith('.preview.mp4'):
+   size=p.stat().st_size
+   a,b=0,size-1
+   span=self.headers.get('Range')
+   if span:
+    m=re.fullmatch(r'bytes=(\d*)-(\d*)',span)
+    if not m or not any(m.groups()):return self.send_error(416)
+    if m[1]:
+     a=int(m[1])
+     if m[2]:b=min(b,int(m[2]))
+    else:a=max(0,size-int(m[2]))
+    if a>b:return self.send_error(416)
+   self.send_response(206 if span else 200)
+   self.send_header('Content-Type','video/mp4')
+   self.send_header('Accept-Ranges','bytes')
+   if span:self.send_header('Content-Range',f'bytes {a}-{b}/{size}')
+   self.send_header('Content-Length',str(b-a+1))
+   self.end_headers()
+   try:
+    with p.open('rb') as f:
+     f.seek(a)
+     while a<=b:
+      chunk=f.read(min(262144,b-a+1))
+      if not chunk:break
+      self.wfile.write(chunk)
+      a+=len(chunk)
+   except (ConnectionResetError,BrokenPipeError):pass
+   return
+  self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(str(p))[0]);self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Length',str(p.stat().st_size))
+  if name.endswith('.mp4'):self.send_header('Content-Disposition','attachment; filename="TripCut.mp4"')
+  self.end_headers()
+  with p.open('rb') as f:shutil.copyfileobj(f,self.wfile)
+ def do_POST(self):
+  if not self.allowed() or not self.path.startswith(token) or self.headers.get('X-Trip')!='1':return self.send_error(403)
+  op=self.path[len(token):];n=int(self.headers['Content-Length'])
+  try:
+   if op=='projects':return self.reply(library.list())
+   if op=='open-project':return self.reply(library.load(json.loads(self.rfile.read(n))['id']))
+   if op=='save-project':
+    try:return self.reply(library.save(json.loads(self.rfile.read(n))))
+    except Conflict:return self.reply(dict(conflict=True))
+   if op=='route':
+    request=json.loads(self.rfile.read(n))
+    if isinstance(request,list):
+     coords=[items[i]['gps'] for i in request];camera=[]
+    else:
+     coords=[items[i]['gps'] for i in request['ids']]
+     x,y,u=map(float,request['view'])
+     if not (0<=x<=1 and 0<=y<=1 and 0<u<=1/480):raise ValueError()
+     camera=[str(x),str(y),str(u)]
+    name=secrets.token_hex(8)+'.map.png'
+    points=json.loads(sp.check_output([base/'Media','route',name,*camera],cwd=root,input=json.dumps(coords).encode(),timeout=18,stderr=sp.PIPE))
+    return self.reply(dict(file=name,points=points))
+   if op in ('photo','video'):
+    i=secrets.token_hex(8)
+    with (root/(i+'.input')).open('wb') as f:
+     while n:
+      b=self.rfile.read(min(n,1048576))
+      if not b:raise ValueError()
+      n-=len(b);f.write(b)
+    return self.reply(ingest(i,op=='video'))
+   if op in ('render','preview'):return self.reply(render(json.loads(self.rfile.read(n)),op=='preview'))
+   i=op.split('/')[-1];item=items[i]
+   if op=='frame/'+i and item['video']:
+    time=bounded(self.rfile.read(n),0,max(0,item['duration']-.08))
+    name=secrets.token_hex(8)+'.jpg'
+    run('ffmpeg','-loglevel','error','-ss',str(time),'-i',i+'.input','-frames:v','1','-vf','scale=1280:720:force_original_aspect_ratio=decrease',name)
+    if not (root/name).exists():raise ValueError()
+    return self.reply(name)
+   if op in ('incoming/'+i,'outgoing/'+i):
+    (root/(i+'.'+op.split('/')[0])).write_bytes(self.rfile.read(n));return self.reply(True)
+   if op=='overlay/'+i:
+    (root/(i+'.png')).write_bytes(self.rfile.read(n));return self.reply(True)
+   if op=='map/'+i:
+    name=i+'.map.png'
+    if not (root/name).exists():run(base/'Media','map',*map(str,item['gps']),name,timeout=12)
+    return self.reply(name)
+   self.send_error(404)
+  except Exception as e:
+   print(type(e).__name__,getattr(e,'stderr',b'')[-500:]);self.send_error(422)
+HOST,PORT='127.0.0.1',8747
+URL=f'http://{HOST}:{PORT}/'
+
+def launch():
+ try:
+  server=ThreadingHTTPServer((HOST,PORT),Handler)
+ except OSError as error:
+  if error.errno!=errno.EADDRINUSE:raise
+  # Only reuse an existing TripCut server, never open an unrelated service.
+  existing=http.client.HTTPConnection(HOST,PORT,timeout=2)
+  try:
+   existing.request('GET','/')
+   response=existing.getresponse()
+   ours=response.status==200 and response.getheader('X-TripCut-Editor')=='1'
+   if ours:response.read()
+  except (OSError,http.client.HTTPException):
+   ours=False
+  finally:existing.close()
+  if not ours:raise SystemExit(f'Port {PORT} is occupied by another application. Free the port and restart TripCut.')
+  print('TripCut is already running at',URL,flush=True)
+  if not os.getenv('TRIPCUT_TEST'):sp.run(['open',URL])
+  return
+ with server:
+  print('Open',URL,'\nKeep this window open. Press Control-C to quit. Saved projects stay in the Projects folder.',flush=True)
+  if not os.getenv('TRIPCUT_TEST'):sp.run(['open',URL])
+  try:server.serve_forever()
+  except KeyboardInterrupt:pass
+
+if __name__=='__main__':launch()
