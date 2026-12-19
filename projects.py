@@ -101,9 +101,16 @@ class Projects:
   for p in self.home.glob('*/project.json'):
    try:
     doc=self.read(p.parent.name)
-    result.append(dict(id=doc['id'],name=doc['name'],modified=doc['modified'],count=len(doc['clips'])))
+    result.append(dict(id=doc['id'],name=doc['name'],modified=doc['modified'],revision=doc['revision'],count=len(doc['clips'])))
    except (ValueError,KeyError,OSError,TypeError):continue
   return sorted(result,key=lambda d:d['modified'],reverse=True)
+
+ def trash(self,pid,revision,move):
+  folder=self.folder(pid)
+  with (folder/'.lock').open('a') as lock:
+   fcntl.flock(lock,fcntl.LOCK_EX)
+   if self.read(pid)['revision']!=revision:raise Conflict()
+   move(folder)
 
  def load(self,pid):
   doc=self.read(pid)
@@ -125,7 +132,8 @@ class Projects:
  def save(self,data):
   pid=check_id(data['id'])
   folder=self.folder(pid)
-  folder.mkdir(mode=0o700,exist_ok=True)
+  if data['revision'] and not folder.exists():raise Conflict()
+  if not data['revision']:folder.mkdir(mode=0o700,exist_ok=True)
   with (folder/'.lock').open('a') as lock:
    fcntl.flock(lock,fcntl.LOCK_EX)
    path=folder/'project.json'

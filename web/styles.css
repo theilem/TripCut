@@ -685,6 +685,9 @@ header {
   overflow: auto;
   margin: 15px 0;
 }
+#projectList > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+#projectList .trashProject { background: #faf2ed; color: #963e28; align-content: center; }
+#projectList .trashProject:hover { background: #f9ded4; }
 #projectList button {
   width: 100%;
   display: grid;

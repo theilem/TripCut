@@ -109,7 +109,8 @@ const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')
 interface Responses {
   'upgrade-previews': string[]
   'photos-browser': import('./photos').PhotoResponse
-  projects: { id: string; name: string; count: number; modified: string }[]
+  'trash-project': { conflict: boolean }
+  projects: { revision: number; id: string; name: string; count: number; modified: string }[]
   'open-project': Project
   'save-project': { conflict: true } | { conflict?: false; revision: number }
   video: Source

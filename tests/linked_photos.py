@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
-from projects import Projects
+from projects import Conflict, Projects
 
 
 def check():
@@ -121,6 +121,24 @@ def check():
                     Projects(home, Path(fresh), {}).load(pid)
                     assert (Path(fresh)/(photo+'.jpg')).read_bytes() == original
                     assert (Path(fresh)/(movie+'.jpg')).read_bytes() == poster
+            for invalid in ['../bad', '0'*16]:
+                try:
+                    library.trash(invalid, 3, lambda p: None)
+                    raise AssertionError('invalid project')
+                except (ValueError, FileNotFoundError):
+                    pass
+            try:
+                library.trash(pid, 2, lambda p: None)
+                raise AssertionError('stale deletion')
+            except Conflict:
+                pass
+            library.trash(pid, 3, lambda p: p.rename(home/'trash'))
+            assert library.list() == [] and (home/'trash'/'project.json').exists()
+            try:
+                library.save(dict(doc,revision=3))
+                raise AssertionError('stale save revived project')
+            except Conflict:
+                assert not (home/pid).exists()
     print('Legacy preview upgrades, failed downloads, autosave and cold reopening passed')
     print('GPS-only reads, linked project reopening, media cache and export checks passed')
 

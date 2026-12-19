@@ -376,6 +376,11 @@ class Handler(BaseHTTPRequestHandler):
   try:
    if op=='projects':return self.reply(library.list())
    if op=='open-project':return self.reply(library.load(json.loads(self.rfile.read(n))['id']))
+   if op=='trash-project':
+    data=json.loads(self.rfile.read(n))
+    try:library.trash(data['id'],data['revision'],lambda folder:run(base/'Media','trash-project',folder))
+    except Conflict:return self.reply(dict(conflict=True))
+    return self.reply(dict(conflict=False))
    if op=='save-project':
     try:return self.reply(library.save(json.loads(self.rfile.read(n))))
     except Conflict:return self.reply(dict(conflict=True))

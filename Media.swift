@@ -66,7 +66,11 @@ func snapshot(destination: URL, x: Double, y: Double, scale: Double) -> Never {
 }
 
 let args = CommandLine.arguments
-if args.count == 4 && args[1] == "photo" {
+if args.count == 3 && args[1] == "trash-project" {
+    let folder = URL(fileURLWithPath: args[2], isDirectory: true)
+    do { try FileManager.default.trashItem(at: folder, resultingItemURL: nil) }
+    catch { fail(error.localizedDescription) }
+} else if args.count == 4 && args[1] == "photo" {
     try importPhoto(source: URL(fileURLWithPath: args[2]), destination: URL(fileURLWithPath: args[3]))
 } else if args.count == 6 && args[1] == "route",
           let x = Double(args[3]), let y = Double(args[4]), let scale = Double(args[5]),

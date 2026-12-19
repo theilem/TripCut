@@ -265,7 +265,37 @@ function initProjects() {
           $('library').close()
           switchTo(d.id)
         }
-        $('projectList').append(b)
+        const row = document.createElement('div')
+        const remove = document.createElement('button')
+        remove.textContent = 'Delete'
+        remove.className = 'trashProject'
+        remove.setAttribute('aria-label', 'Delete ' + d.name)
+        remove.disabled = conflict
+        remove.onclick = async () => {
+          if (!confirm('Move “' + d.name + '” and its saved media to the Trash? Originals in Photos and other projects will stay intact.')) return
+          const library = $('library')
+          library.inert = true
+          try {
+            const result = await post('trash-project', JSON.stringify({ id: d.id, revision: d.revision }))
+            if (result.conflict) {
+              alert('This project changed. Reopen Projects to review the latest version.')
+              return
+            }
+            row.remove()
+            if (!$('projectList').childElementCount) $('projectList').textContent = 'No saved trips yet.'
+            if (project?.id === d.id) {
+              library.close()
+              await switchTo(null)
+              msg('Project moved to the Trash. You can restore it in Finder.')
+            }
+          } catch {
+            alert('Could not move the project to the Trash. Reopen Projects and try again.')
+          } finally {
+            library.inert = false
+          }
+        }
+        row.append(b, remove)
+        $('projectList').append(row)
       }
       if (!docs.length) $('projectList').textContent = 'No saved trips yet.'
       $('library').showModal()

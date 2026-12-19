@@ -52,6 +52,8 @@ Linked clips and GPS-only imports use Photos capture times in the Mac’s time z
 
 The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. The helper reads the library without modifying it. Use **Add media** for file import without Photos access.
 
+Choose **Projects → Delete** and confirm to move the entire saved project folder, including its draft and copied media, to the Mac’s Trash. Other projects and originals in Photos stay intact. To restore a project, use **Put Back** in Finder’s Trash or move the folder back into TripCut/Projects, then reopen Projects.
+
 ## Review before importing
 
 In **Browse Photos**, select candidates across albums or pages, then choose **Review selection**. The grid groups photos from the same day within two minutes and 100 metres of each group's first shot. Without GPS it uses 30 seconds. Videos and undated items start separately. In the All filter, select a photo to split its group or merge it with the preceding group.
