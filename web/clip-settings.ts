@@ -1,10 +1,11 @@
-import { secs, clips, mode } from './core.js'
+import type { Clip, Edge } from './types'
+import { secs, clips, mode } from './core'
 
-const edges = ['left', 'right', 'top', 'bottom']
+const edges = ['left', 'right', 'top', 'bottom'] as const
 
-const edgeId = (k) => 'crop' + k[0].toUpperCase() + k.slice(1)
+const edgeId = (k: Edge) => ('crop' + k[0].toUpperCase() + k.slice(1)) as `crop${Capitalize<Edge>}`
 
-const durationOf = (c) =>
+const durationOf = (c: Clip) =>
   Math.max(
     1,
     Math.round(
@@ -12,9 +13,9 @@ const durationOf = (c) =>
     )
   ) / 30
 
-const motionOf = (c) => c.motion ?? 'right'
+const motionOf = (c: Clip) => c.motion ?? 'right'
 
-const settings = (c) => ({
+const settings = (c: Clip) => ({
   id: c.id,
   seconds: durationOf(c),
   fill: !!c.fill,
@@ -28,11 +29,11 @@ const settings = (c) => ({
     : { motion: motionOf(c), amount: c.amount ?? 8 })
 })
 
-const two = (n) => +n.toFixed(2)
+const two = (n: number) => +n.toFixed(2)
 
 // Store the whole transition in seconds on the outgoing clip. Both sides
 // get equal frame counts, leaving room for the neighboring cuts and motion.
-function sideFrames(i) {
+function sideFrames(i: number) {
   const a = clips[i],
     b = clips[i + 1]
   if (!a || !b) return 0
@@ -42,7 +43,7 @@ function sideFrames(i) {
   return Math.min(transitionLimit(i), Math.max(0, Math.round(a.transitionSeconds * 15)))
 }
 
-function transitionLimit(i) {
+function transitionLimit(i: number) {
   const shorter = Math.min(durationOf(clips[i]), durationOf(clips[i + 1]))
   // A 0.2 s step is three frames before and three after the cut.
   return Math.max(0, Math.min(150, 3 * Math.floor((Math.round(shorter * 30) - 2) / 6)))

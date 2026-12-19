@@ -1,43 +1,32 @@
-import { settings, durationOf, sideFrames } from './clip-settings.js'
-import {
-  editorState,
-  post,
-  clips,
-  movie,
-  $,
-  clamp,
-  seek,
-  ctx,
-  ease,
-  apiRoot,
-  transport
-} from './core.js'
-import { png } from './render.js'
-import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map.js'
-import { follow, drawTime } from './timeline.js'
-import { drawSource, stopMotion, showPane } from './clips.js'
-import { previewTime } from './preview.js'
-import { screenCanvas } from './map-controls.js'
+import type { Clip, Player, Pair } from './types'
+import { settings, durationOf, sideFrames } from './clip-settings'
+import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, transport } from './core'
+import { png } from './render'
+import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
+import { follow, drawTime } from './timeline'
+import { drawSource, stopMotion, showPane } from './clips'
+import { previewTime } from './preview'
+import { screenCanvas } from './map-controls'
 
-const videoCache = new Map()
+const videoCache = new Map<string, Promise<string>>()
 
-function prepareVideo(c) {
+function prepareVideo(c: Clip) {
   const row = settings(c),
     key = JSON.stringify(row)
-  if (videoCache.has(key)) return videoCache.get(key)
+  if (videoCache.has(key)) return videoCache.get(key)!
   const job = editorState.videoWork.then(async () => {
     const blank = document.createElement('canvas')
     blank.width = blank.height = 2
-    await post('overlay/' + c.id, await png(blank))
+    await post(`overlay/${c.id}`, await png(blank))
     return post('preview', JSON.stringify([row]))
   })
   editorState.videoWork = job.catch(() => videoCache.delete(key))
-  if (videoCache.size >= 32) videoCache.delete(videoCache.keys().next().value)
+  if (videoCache.size >= 32) videoCache.delete(videoCache.keys().next().value!)
   videoCache.set(key, job)
   return job
 }
 
-function warmVideo(p, i) {
+function warmVideo(p: Player, i: number) {
   // Keep the following video ready even when two videos are adjacent.
   let remaining = 2
   for (let k = i; k < clips.length && remaining; k++) {
@@ -50,18 +39,18 @@ function warmVideo(p, i) {
   }
 }
 
-function liveScene(p, i) {
+function liveScene(p: Player, i: number) {
   if (!p.scenes.has(i)) {
     const a = progressiveScene(i, p.m)
-    const pair = [a, a]
-    if (a.c.mapEnd && a.cam?.opacity) {
+    const pair: Pair = [a, a]
+    if (p.end && a.c.mapEnd && a.cam?.opacity) {
       pair[1] = { ...a, m: p.end, cam: p.end.cameras[a.stop], sheets: [] }
       mapMove(a, p.end, pair[1].sheets).catch(() => {})
     }
     const loading = Promise.resolve(pair)
     p.scenes.set(i, loading)
   }
-  return p.scenes.get(i)
+  return p.scenes.get(i)!
 }
 
 function pauseLive() {
@@ -77,20 +66,20 @@ function stopLive() {
   editorState.live = null
 }
 
-function liveError(p, message) {
+function liveError(p: Player, message: string) {
   if (editorState.live !== p) return
   pauseLive()
   $('notice').textContent = message
 }
 
-function displayLive(p, time) {
+function displayLive(p: Player, time: number) {
   const { i, offsets } = p,
     c = clips[i],
     total = durationOf(c)
   p.pos = clamp(time, 0, total)
   const elapsed = offsets[i] + p.pos
-  seek.value = elapsed
-  const clock = (x) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0')
+  seek.value = String(elapsed)
+  const clock = (x: number) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0')
   $('timer').textContent = clock(elapsed) + ' / ' + clock(p.total)
   follow(elapsed)
   const n = Math.min(Math.round(total * 30) - 1, Math.floor(p.pos * 30))
@@ -101,6 +90,7 @@ function displayLive(p, time) {
   const first = sideFrames(i - 1),
     out = sideFrames(i),
     limit = Math.round(total * 30) - out
+  if (!p.pair) return
   let [a, b] = p.pair,
     t = (n - first) / Math.max(1, limit - first - 1)
   if (n < first && p.prev) {
@@ -138,7 +128,7 @@ function liveTick() {
   editorState.painting = requestAnimationFrame(liveTick)
 }
 
-function runLive(p) {
+function runLive(p: Player) {
   if (!p.ready || !p.playing) return
   cancelAnimationFrame(editorState.painting)
   p.epoch = performance.now() - 1000 * p.pos
@@ -152,10 +142,10 @@ function runLive(p) {
   editorState.painting = requestAnimationFrame(liveTick)
 }
 
-async function loadLive(p, i, pos) {
+async function loadLive(p: Player, i: number, pos: number) {
   const token = ++p.token
   const valid = () => editorState.live === p && token === p.token
-  const previous = p.ready && p.i + 1 === i ? p.pair[1] : null
+  const previous = p.ready && p.pair && p.i + 1 === i ? p.pair[1] : null
   cancelAnimationFrame(editorState.painting)
   movie.pause()
   p.ready = false
@@ -168,7 +158,7 @@ async function loadLive(p, i, pos) {
   p.prev = previous || (i > 0 ? sceneLayout(i - 1, p.end) : null)
   p.next = i + 1 < clips.length ? sceneLayout(i + 1, p.m) : null
   previewTime()
-  seek.value = p.offsets[i] + pos
+  seek.value = String(p.offsets[i] + pos)
   const c = clips[i]
   // Keep the last complete frame visible until the next overlay is ready.
   $('notice').textContent = 'Loading clip ' + (i + 1) + '…'
@@ -184,7 +174,7 @@ async function loadLive(p, i, pos) {
     }
     if (i > 0 && !previous) {
       if (p.scenes.has(i - 1))
-        p.scenes.get(i - 1).then(([, view]) => {
+        p.scenes.get(i - 1)!.then(([, view]) => {
           if (valid()) p.prev = view
         })
       else p.prev = progressiveScene(i - 1, p.end)
@@ -215,10 +205,10 @@ async function loadLive(p, i, pos) {
   }
 }
 
-function mediaReady(event) {
-  return new Promise((resolve, reject) => {
+function mediaReady(event: string) {
+  return new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => finish({ type: 'timeout' }), 15000)
-    const finish = (e) => {
+    const finish = (e: { type: string }) => {
       clearTimeout(timeout)
       for (const name of [event, 'error']) movie.removeEventListener(name, finish)
       if (e.type === event) resolve()
@@ -228,14 +218,15 @@ function mediaReady(event) {
   })
 }
 
-function seekLive(time) {
+function seekLive(time: number) {
   const p = editorState.live
+  if (!p) return
   let i = editorState.previewStart
   while (i + 1 < clips.length && p.offsets[i + 1] <= time) i++
   loadLive(p, i, clamp(time - p.offsets[i], 0, durationOf(clips[i]) - 1 / 30))
 }
 
-function toggleLive(start) {
+function toggleLive(start: number) {
   if (!editorState.live) {
     stopMotion()
     editorState.frameRequest++
@@ -255,6 +246,7 @@ function toggleLive(start) {
       m: atlas(),
       end: atlas(true),
       scenes: new Map(),
+      epoch: 0,
       warmed: new Set(),
       offsets,
       total,
@@ -263,7 +255,7 @@ function toggleLive(start) {
       pos: 0
     }
     const player = editorState.live
-    if (player.m)
+    if (player.m && player.end)
       player.m.active = player.end.active = () => editorState.live === player && !editorState.busy
     $('remove').disabled = true
     $('fromHere').hidden = true
@@ -271,7 +263,7 @@ function toggleLive(start) {
     showPane('global')
     movie.hidden = false
     $('back').hidden = false
-    seek.max = total
+    seek.max = String(total)
   }
   const p = editorState.live
   if (p.playing) {

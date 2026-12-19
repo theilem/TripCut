@@ -1,9 +1,10 @@
-import { clips, mode, clamp, $, mix, editorState, ease } from './core.js'
-import { sheet } from './snapshots.js'
+import type { Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
+import { clips, mode, clamp, $, mix, editorState, ease } from './core'
+import { sheet } from './snapshots'
 
-const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
-function bounds(pts) {
+function bounds(pts: Point[]) {
   let xs = pts.map((p) => p[0]),
     ys = pts.map((p) => p[1])
   let l = Math.min(...xs),
@@ -13,26 +14,26 @@ function bounds(pts) {
   return { x: (l + r) / 2, y: (a + b) / 2, w: r - l, h: b - a }
 }
 
-function atlas(end = false) {
-  const stops = clips.filter((c) => c.gps)
+function atlas(end = false): Atlas | null {
+  const stops = clips.filter((c): c is Clip & { gps: GPS } => !!c.gps)
   if (!mode() || !stops.length) return null
   const rad = Math.PI / 180
   const xs = stops.map((c) => (c.gps[1] + 180) / 360).sort((a, b) => a - b)
   let start = xs[0],
-    gap = start + 1 - xs.at(-1)
+    gap = start + 1 - xs.at(-1)!
   for (let i = 1; i < xs.length; i++)
     if (xs[i] - xs[i - 1] > gap) {
       gap = xs[i] - xs[i - 1]
       start = xs[i]
     }
-  const raw = stops.map(({ gps: [lat, lon] }) => {
+  const raw = stops.map<Point>(({ gps: [lat, lon] }) => {
     let x = (lon + 180) / 360
     return [x < start ? x + 1 : x, (1 - Math.asinh(Math.tan(clamp(lat, -85, 85) * rad)) / Math.PI) / 2]
   })
   const box = bounds(raw),
     floor = 1 / (40075017 * Math.max(0.08, Math.cos(stops[0].gps[0] * rad)))
   const unit = Math.min(1 / 480, Math.max(box.w / 358, box.h / 226, 10 * floor))
-  const points = raw.map(([x, y]) => [(x - box.x) / unit, (y - box.y) / unit])
+  const points = raw.map<Point>(([x, y]) => [(x - box.x) / unit, (y - box.y) / unit])
   // At the widest setting, span up to a third of the projected world.
   const min = Math.min(1, unit * 1440)
   const max = Math.min(2048, (unit / floor) * 2),
@@ -75,8 +76,8 @@ function atlas(end = false) {
   }
 }
 
-function geometry(points, smooth) {
-  function control(i, j) {
+function geometry(points: Point[], smooth: boolean) {
+  function control(i: number, j: number) {
     const a = points[i],
       b = points[j],
       p = points[2 * i - j]
@@ -84,7 +85,7 @@ function geometry(points, smooth) {
     const d = distance(a, b),
       e = distance(a, p)
     if (Math.min(d, e) < 0.01) return a
-    return a.map((v, k) => v + Math.min(d, e) * 0.17 * ((b[k] - v) / d + (v - p[k]) / e))
+    return a.map((v, k) => v + Math.min(d, e) * 0.17 * ((b[k] - v) / d + (v - p[k]) / e)) as Point
   }
   return points
     .slice(1)
@@ -92,7 +93,7 @@ function geometry(points, smooth) {
 }
 
 // Sample the same cubic used for the map, then move by distance along it.
-function segment(a, b, c, d, smooth) {
+function segment(a: Point, b: Point, c: Point, d: Point, smooth: boolean) {
   const samples = [{ p: a, s: 0 }]
   for (let k = 1; k <= 128; k++) {
     const t = k / 128,
@@ -101,34 +102,34 @@ function segment(a, b, c, d, smooth) {
       smooth
         ? u * u * u * v + 3 * u * u * t * b[j] + 3 * u * t * t * c[j] + t * t * t * d[j]
         : v * u + d[j] * t
-    )
-    const prev = samples.at(-1)
+    ) as Point
+    const prev = samples.at(-1)!
     samples.push({ p, s: prev.s + Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]) })
   }
   return samples
 }
 
-function atDistance(path, t) {
-  const s = t * path.at(-1).s
+function atDistance(path: Route, t: number) {
+  const s = t * path.at(-1)!.s
   let j = 1
   while (j < path.length - 1 && path[j].s < s) j++
   const a = path[j - 1],
     b = path[j],
     u = (s - a.s) / Math.max(1e-12, b.s - a.s)
-  return a.p.map((v, k) => mix(v, b.p[k], u))
+  return a.p.map((v, k) => mix(v, b.p[k], u)) as Point
 }
 
-function sceneLayout(i, m) {
+function sceneLayout(i: number, m: Atlas | null): Scene {
   const c = clips[i],
     stop = m?.stops.indexOf(c) ?? -1
-  return { i, c, m, stop, cam: stop >= 0 ? m.cameras[stop] : null, sheets: [] }
+  return { i, c, m, stop, cam: m && stop >= 0 ? m.cameras[stop] : null, sheets: [] }
 }
 
-async function scene(i, m, progress) {
+async function scene(i: number, m: Atlas | null, progress?: (layout: Scene) => void) {
   const layout = sceneLayout(i, m),
     { cam, sheets } = layout
-  if (cam?.opacity && m.online) {
-    const layers = editorState.adjustingZoom && !editorState.busy ? [] : [cam]
+  if (cam?.opacity && m?.online) {
+    const layers: CameraPosition[] = editorState.adjustingZoom && !editorState.busy ? [] : [cam]
     layers.push(m.full)
     if (m.min < 1 && cam.z < 1) layers.push(m.wide)
     await Promise.all(
@@ -144,7 +145,11 @@ async function scene(i, m, progress) {
   return layout
 }
 
-function progressiveScene(i, m, onPaint) {
+function progressiveScene(
+  i: number,
+  m: Atlas | null,
+  onPaint?: (layout: Scene, finished?: boolean) => void
+) {
   const a = sceneLayout(i, m)
   const load = () =>
     scene(i, m, (layout) => {
@@ -164,10 +169,10 @@ function progressiveScene(i, m, onPaint) {
   return a
 }
 
-function cameraAt(a, b, t) {
-  const m = a.m
-  const one = a.cam || b.cam,
-    two = b.cam || a.cam
+function cameraAt(a: Scene, b: Scene, t: number) {
+  const m = a.m!
+  const one = a.cam || b.cam!,
+    two = b.cam || a.cam!
   const i = a.cam ? a.stop : b.stop,
     j = b.cam ? b.stop : a.stop
   const z = one.z * (two.z / one.z) ** t
@@ -177,7 +182,7 @@ function cameraAt(a, b, t) {
   // a much shorter geographic distance covers the same screen distance.
   const travel = clamp((u * two.z) / z, 0, 1)
   const pin = i === j ? m.points[i] : atDistance(m.lines[i], travel)
-  const anchor = [240 + mix(one.dx, two.dx, u), 170 + mix(one.dy, two.dy, u)]
+  const anchor: Point = [240 + mix(one.dx, two.dx, u), 170 + mix(one.dy, two.dy, u)]
   return {
     i,
     j,
@@ -192,7 +197,7 @@ function cameraAt(a, b, t) {
 
 const edgeFade = 20
 
-function coverage(view, s) {
+function coverage(view: CameraPosition, s: CameraPosition) {
   const r = view.z / s.z
   return Math.min(
     240 * (r - 1) - Math.abs(view.x - s.x) * view.z,
@@ -202,11 +207,11 @@ function coverage(view, s) {
 
 // Find uncovered spans of the actual camera path. Place a snapshot in
 // the middle of the longest gap, then recheck the overlapping footprints.
-async function fillPath(a, b, count, extra) {
+async function fillPath(a: Scene, b: Scene, count: number, extra: Sheet[]) {
   if (!a.m?.online || !a.cam || !b.cam || (!a.cam.opacity && !b.cam.opacity) || !count) return
   const views = Array.from({ length: count }, (_, n) => cameraAt(a, b, ease((n + 0.5) / count)))
-  const layers = [...a.sheets, ...b.sheets],
-    plan = []
+  const layers: CameraPosition[] = [...a.sheets, ...b.sheets],
+    plan: CameraPosition[] = []
   for (let k = 0; k < 16; k++) {
     let run = 0,
       longest = 0,
@@ -228,14 +233,14 @@ async function fillPath(a, b, count, extra) {
   async function load() {
     while (next < plan.length) {
       const v = plan[next++]
-      const image = await sheet(a.m, v, 3)
+      const image = await sheet(a.m!, v, 3)
       if (image) extra.push(image)
     }
   }
   await Promise.all([load(), load()])
 }
 
-function prepareCut(a, b, half) {
+function prepareCut(a: Scene, b: Scene, half: number) {
   if (!a.cutReady) {
     a.cutSheets = []
     a.cutReady = fillPath(a, b, 2 * half, a.cutSheets)
@@ -243,18 +248,24 @@ function prepareCut(a, b, half) {
   return a.cutReady
 }
 
-function paintMap(g, a, b, t, playback = null) {
+function paintMap(
+  g: CanvasRenderingContext2D,
+  a: Scene,
+  b: Scene,
+  t: number,
+  playback: Player | null = null
+) {
   const m = a.m
   if (!m) return
   const alpha = mix(a.cam?.opacity || 0, b.cam?.opacity || 0, t)
   if (!alpha) return
   const view = cameraAt(a, b, t)
   const { i, j, z, travel, pin, anchor } = view
-  const project = (v) => [anchor[0] + (v[0] - pin[0]) * z, anchor[1] + (v[1] - pin[1]) * z]
+  const project = (v: Point): Point => [anchor[0] + (v[0] - pin[0]) * z, anchor[1] + (v[1] - pin[1]) * z]
   const el = document.createElement('canvas')
   el.width = 480
   el.height = 340
-  const h = el.getContext('2d')
+  const h = el.getContext('2d')!
   h.fillStyle = '#153e40'
   h.fillRect(0, 0, 480, 340)
   const detail = (i !== j && a.cutSheets) || []
@@ -303,7 +314,7 @@ function paintMap(g, a, b, t, playback = null) {
       if (!a.sheets.includes(s)) weight *= ease(clamp(t * 4, 0, 1))
       if (!b.sheets.includes(s)) weight *= ease(clamp((1 - t) * 4, 0, 1))
     }
-    if (playback && s !== sheets[0] && s.loaded > playback.started)
+    if (playback && s !== sheets[0] && s.loaded > (playback.started ?? Infinity))
       weight *= ease(clamp((now - s.loaded) / 180, 0, 1))
     if (!weight) continue
     h.globalAlpha = weight
@@ -321,7 +332,7 @@ function paintMap(g, a, b, t, playback = null) {
     for (let v of line) {
       let u = project(v.p)
       full.lineTo(...u)
-      if (k < i || (k === i && j !== i && v.s <= line.at(-1).s * travel)) past.lineTo(...u)
+      if (k < i || (k === i && j !== i && v.s <= line.at(-1)!.s * travel)) past.lineTo(...u)
     }
   })
   past.lineTo(...anchor)
@@ -332,19 +343,19 @@ function paintMap(g, a, b, t, playback = null) {
     [full, ink, 8],
     [full, '#50dfcf', 4],
     [past, gold, 5]
-  ]) {
+  ] as const) {
     h.strokeStyle = color
     h.lineWidth = w
     h.stroke(path)
   }
-  function dot(p, r, color) {
+  function dot(p: Point, r: number, color: string) {
     h.beginPath()
     h.arc(...p, r, 0, Math.PI * 2)
     h.fillStyle = color
     h.fill()
   }
   let active = i !== j && t > 0 && t < 1 ? -1 : i
-  for (const k of [...pts.keys()].sort((a, b) => (a === active) - (b === active))) {
+  for (const k of [...pts.keys()].sort((a, b) => Number(a === active) - Number(b === active))) {
     const v = pts[k]
     if (v[0] < -24 || v[0] > 504 || v[1] < -24 || v[1] > 364) continue
     const nearest = pts.reduce((d, w, l) => (l === k ? d : Math.min(d, distance(v, w))), Infinity)
@@ -357,7 +368,7 @@ function paintMap(g, a, b, t, playback = null) {
       h.font = 'bold ' + Math.min(r + 3, 18) + 'px -apple-system,sans-serif'
       h.textAlign = 'center'
       h.textBaseline = 'middle'
-      h.fillText(k + 1, v[0], v[1] + 1)
+      h.fillText(String(k + 1), v[0], v[1] + 1)
     }
   }
   if (i !== j && t > 0 && t < 1) {
@@ -382,23 +393,25 @@ function paintMap(g, a, b, t, playback = null) {
 }
 
 // Include intermediate map scales so long zooms resolve streets progressively.
-async function mapMove(a, endModel, progress) {
+async function mapMove(a: Scene, endModel: Atlas | null, progress?: Sheet[]) {
   if (!a.c.mapEnd || !a.cam?.opacity) return a
   const b = await scene(a.i, endModel)
   if (progress) progress.push(...b.sheets)
-  if (a.m.online) {
-    const steps = Math.min(progress ? 4 : 12, Math.ceil(Math.abs(Math.log2(b.cam.z / a.cam.z))))
+  const { cam: from, m } = a,
+    to = b.cam
+  if (m?.online && to) {
+    const steps = Math.min(progress ? 4 : 12, Math.ceil(Math.abs(Math.log2(to.z / from.z))))
     let next = 1
-    async function loadScales() {
+    const loadScales = async () => {
       while (next < steps) {
         const k = next++
         const t = k / steps,
-          z = a.cam.z * (b.cam.z / a.cam.z) ** t
-        const u = (z - a.cam.z) / (b.cam.z - a.cam.z)
-        const [x, y] = a.m.points[a.stop]
+          z = from.z * (to.z / from.z) ** t
+        const u = (z - from.z) / (to.z - from.z)
+        const [x, y] = m.points[a.stop]
         const tile = await sheet(
-          a.m,
-          { x: x - mix(a.cam.dx, b.cam.dx, u) / z, y: y - mix(a.cam.dy, b.cam.dy, u) / z, z },
+          m,
+          { x: x - mix(from.dx, to.dx, u) / z, y: y - mix(from.dy, to.dy, u) / z, z },
           2
         )
         if (tile) {

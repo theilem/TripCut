@@ -1,20 +1,21 @@
-import { $, movie, editorState, secs, ctx, clips, clamp, ease, picture, post, msg } from './core.js'
-import { refresh, changeClip } from './editor.js'
-import { two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings.js'
-import { scene, atlas, mapMove } from './map.js'
-import { canvasFrame, drawFrame } from './render.js'
+import type { Clip } from './types'
+import { $, movie, editorState, secs, ctx, clips, clamp, ease, picture, post, msg } from './core'
+import { refresh, changeClip } from './editor'
+import { two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings'
+import { scene, atlas, mapMove } from './map'
+import { canvasFrame, drawFrame } from './render'
 
-let photoRAF
+let photoRAF = 0
 
-function showPane(name) {
-  for (let button of document.querySelectorAll('#tabs button')) {
+function showPane(name: string) {
+  for (let button of document.querySelectorAll<HTMLButtonElement>('#tabs button')) {
     let visible = button.dataset.pane === name
     button.setAttribute('aria-pressed', String(visible))
     $(button.dataset.pane + 'Pane').hidden = !visible
   }
 }
 
-function configureClip(c) {
+function configureClip(c: Clip) {
   $('clipTools').hidden = $('resetClip').hidden = !c
   $('clipName').textContent = c
     ? 'Clip ' + (editorState.current + 1) + ' · ' + (c.video ? 'Video' : 'Photo')
@@ -26,26 +27,26 @@ function configureClip(c) {
   $('photoTools').hidden = c.video
   $('fill').checked = !!c.fill
   if (c.video) {
-    $('trimStart').value = two(c.start || 0)
-    $('trimStart').max = two(Math.max(0, (c.end ?? c.duration) - 0.1))
-    $('trimEnd').value = two(c.end ?? c.duration)
-    $('trimEnd').max = two(c.duration)
-    $('trimEnd').min = two((c.start || 0) + 0.1)
+    $('trimStart').value = String(two(c.start || 0))
+    $('trimStart').max = String(two(Math.max(0, (c.end ?? c.duration) - 0.1)))
+    $('trimEnd').value = String(two(c.end ?? c.duration))
+    $('trimEnd').max = String(two(c.duration))
+    $('trimEnd').min = String(two((c.start || 0) + 0.1))
     $('speed').value = String(c.speed || 1)
-    $('scrub').max = c.duration
-    $('scrub').value = c.head ?? c.start ?? 0
+    $('scrub').max = String(c.duration)
+    $('scrub').value = String(c.head ?? c.start ?? 0)
     $('readout').textContent = two(+$('scrub').value) + ' s'
-    for (const k of edges) $(edgeId(k)).value = c[k] || 0
+    for (const k of edges) $(edgeId(k)).value = String(c[k] || 0)
   } else {
-    $('length').value = c.length ?? secs()
-    $('motion').value = motionOf(c)
-    $('amount').value = c.amount ?? 8
+    $('length').value = String(c.length ?? secs())
+    $('motion').value = String(motionOf(c))
+    $('amount').value = String(c.amount ?? 8)
     $('amt').textContent = $('amount').value + '%'
     $('amountRow').hidden = $('tryPhoto').hidden = motionOf(c) === 'still'
   }
 }
 
-function drawSource(c, t = 0) {
+function drawSource(c: Clip, t = 0) {
   const img = c.frame || c.img,
     w = img.naturalWidth,
     h = img.naturalHeight
@@ -84,15 +85,16 @@ function stopMotion() {
   $('tryMap').textContent = 'Preview'
 }
 
-function seekSource(c, time) {
+function seekSource(c: Clip, time: number) {
+  if (!c.video) return
   clearTimeout(editorState.dragTimer)
   const request = ++editorState.frameRequest
   c.head = clamp(time, 0, c.duration)
   $('readout').textContent = two(c.head) + ' s'
-  $('scrub').value = c.head
+  $('scrub').value = String(c.head)
   editorState.dragTimer = setTimeout(async () => {
     try {
-      const img = c.head ? await picture(await post('frame/' + c.id, String(c.head))) : c.img
+      const img = c.head ? await picture(await post(`frame/${c.id}`, String(c.head))) : c.img
       if (
         request !== editorState.frameRequest ||
         clips[editorState.current] !== c ||
@@ -109,19 +111,20 @@ function seekSource(c, time) {
   }, 110)
 }
 
-function trim(which, time) {
+function trim(which: string, time: number) {
   const c = clips[editorState.current]
+  if (!c.video) return
   if (which === 'start') c.start = clamp(time, 0, Math.max(0, (c.end ?? c.duration) - 0.1))
   else c.end = clamp(time, Math.min(c.duration, (c.start || 0) + 0.1), c.duration)
   refresh()
-  seekSource(c, which === 'start' ? c.start : Math.max(c.start || 0, c.end - 0.04))
+  seekSource(c, which === 'start' ? c.start! : Math.max(c.start || 0, c.end! - 0.04))
 }
 
 function initClips() {
-  for (let button of document.querySelectorAll('#tabs button'))
+  for (let button of document.querySelectorAll<HTMLButtonElement>('#tabs button'))
     button.onclick = () => {
       if (!movie.hidden && button.dataset.pane !== 'global') refresh()
-      showPane(button.dataset.pane)
+      showPane(button.dataset.pane!)
     }
   $('tryMap').onclick = $('tryPhoto').onclick = async () => {
     if (editorState.photoRunning) {
@@ -142,7 +145,7 @@ function initClips() {
     const frames = Math.round(durationOf(c) * 30),
       first = sideFrames(i - 1),
       last = frames - sideFrames(i) - 1
-    function animate(now) {
+    function animate(now: number) {
       if (v !== editorState.version || !editorState.photoRunning) return
       let t = clamp((now - start) / 1000 / durationOf(c), 0, 1)
       drawFrame(o, a, b, ease(clamp((t * frames - first) / Math.max(1, last - first), 0, 1)))
@@ -156,18 +159,25 @@ function initClips() {
     }
     photoRAF = requestAnimationFrame(animate)
   }
-  $('scrub').oninput = (e) => seekSource(clips[editorState.current], +e.target.value)
+  $('scrub').oninput = (e) =>
+    seekSource(clips[editorState.current], +(e.target as HTMLInputElement).value)
   for (const name of ['Start', 'End']) {
-    $('trim' + name).onchange = (e) => trim(name.toLowerCase(), +e.target.value)
+    $('trim' + name).onchange = (e) => trim(name.toLowerCase(), +(e.target as HTMLInputElement).value)
     $('mark' + name).onclick = () => trim(name.toLowerCase(), +$('scrub').value)
   }
-  $('speed').onchange = (e) => changeClip('speed', +e.target.value)
-  for (const k of edges) $(edgeId(k)).onchange = (e) => changeClip(k, clamp(+e.target.value, 0, 45))
-  $('fill').onchange = (e) => changeClip('fill', e.target.checked)
-  $('motion').onchange = (e) => changeClip('motion', e.target.value)
-  $('amount').oninput = (e) => changeClip('amount', +e.target.value)
+  $('speed').onchange = (e) => changeClip('speed', +(e.target as HTMLInputElement).value)
+  for (const k of edges)
+    $(edgeId(k)).onchange = (e) => changeClip(k, clamp(+(e.target as HTMLInputElement).value, 0, 45))
+  $('fill').onchange = (e) => changeClip('fill', (e.target as HTMLInputElement).checked)
+  $('motion').onchange = (e) => changeClip('motion', (e.target as HTMLInputElement).value)
+  $('amount').oninput = (e) => changeClip('amount', +(e.target as HTMLInputElement).value)
   $('length').onchange = (e) =>
-    changeClip('length', e.target.value ? clamp(+e.target.value, 0.5, 120) : null)
+    changeClip(
+      'length',
+      (e.target as HTMLInputElement).value
+        ? clamp(+(e.target as HTMLInputElement).value, 0.5, 120)
+        : undefined
+    )
   $('resetClip').onclick = () => {
     const c = clips[editorState.current]
     editorState.frameRequest++
@@ -182,7 +192,7 @@ function initClips() {
       'speed',
       'frame',
       'head'
-    ])
+    ] as const)
       delete c[key]
     refresh()
   }

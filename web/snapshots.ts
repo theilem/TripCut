@@ -1,12 +1,28 @@
-import { apiRoot, clamp, picture, post } from './core.js'
+import type { Sheet, Atlas, CameraPosition } from './types'
+import { apiRoot, clamp, picture, post } from './core'
 
-const cache = new Map()
+type Result = Pick<Sheet, 'img' | 'loaded'> | null
+interface Entry {
+  users: (() => boolean)[] | null
+  priority: number
+  promise?: Promise<Result>
+  id?: string
+  layer?: Sheet
+}
+interface Job {
+  key: string
+  priority: number
+  wanted: () => boolean
+  resolve: (img: HTMLImageElement | null) => void
+  load: () => Promise<HTMLImageElement>
+}
+const cache = new Map<string, Entry>()
 
 // Keep only file references in this tab. The image files belong to the
 // local server's temporary directory and disappear when it stops.
-const mapFiles = new Map()
-const requests = []
-const failedViews = new Map()
+const mapFiles = new Map<string, string>()
+const requests: Job[] = []
+const failedViews = new Map<string, number>()
 
 const sessionKey =
   'TripCut.maps.' + Array.from(apiRoot).reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 0)
@@ -22,7 +38,7 @@ async function pumpMaps() {
     const wait = nextMapTime - performance.now()
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
     requests.sort((a, b) => a.priority - b.priority)
-    const job = requests.shift()
+    const job = requests.shift()!
     if (!job.wanted()) {
       job.resolve(null)
       continue
@@ -42,7 +58,7 @@ async function pumpMaps() {
   fetchingMap = false
 }
 
-async function sheet(model, cam, priority = 0) {
+async function sheet(model: Atlas, cam: CameraPosition, priority = 0) {
   if (!model.online) return null
   const { unit, box, stops } = model
   const scale = Math.max(
@@ -58,8 +74,9 @@ async function sheet(model, cam, priority = 0) {
   if (!entry) {
     entry = { users: [wanted], priority }
     cache.set(key, entry)
+    const pending = entry
     entry.promise = (async () => {
-      let img
+      let img: HTMLImageElement | null = null
       const file = mapFiles.get(key)
       if (file && /^[a-f0-9]{16}\.map\.png$/.test(file)) {
         try {
@@ -68,20 +85,20 @@ async function sheet(model, cam, priority = 0) {
           mapFiles.delete(key)
         }
       }
-      if (!img && !(failedViews.get(key) > performance.now())) {
-        img = await new Promise((resolve) => {
+      if (!img && !((failedViews.get(key) ?? 0) > performance.now())) {
+        img = await new Promise<HTMLImageElement | null>((resolve) => {
           requests.push({
             key,
             resolve,
             get priority() {
-              return entry.priority
+              return pending.priority
             },
-            wanted: () => entry.users.some((f) => f()),
+            wanted: () => pending.users!.some((f) => f()),
             load: async () => {
               const data = await post('route', JSON.stringify({ ids: [stops[0].id], view }))
               const image = await picture(data.file)
               mapFiles.set(key, data.file)
-              if (mapFiles.size > 256) mapFiles.delete(mapFiles.keys().next().value)
+              if (mapFiles.size > 256) mapFiles.delete(mapFiles.keys().next().value!)
               try {
                 sessionStorage.setItem(sessionKey, JSON.stringify([...mapFiles]))
               } catch {}
@@ -118,7 +135,7 @@ async function sheet(model, cam, priority = 0) {
     entry.id = id
     entry.layer = { ...result, x: cam.x, y: (centerY - box.y) / unit, z: scale }
   }
-  return entry.layer
+  return entry.layer!
 }
 
 function initSnapshots() {

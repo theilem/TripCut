@@ -1,25 +1,26 @@
-import { editorState, $, mode, clips, movie, clamp, ctx } from './core.js'
-import { configureClip, stopMotion, drawSource, showPane } from './clips.js'
-import { atlas, paintMap } from './map.js'
-import { refresh, changeClip } from './editor.js'
-import { sideFrames, transitionLimit } from './clip-settings.js'
-import { changed } from './projects.js'
-import { drawTime } from './timeline.js'
+import type { Clip, View, Point, Focus, ZoomEdit } from './types'
+import { editorState, $, mode, clips, movie, clamp, ctx } from './core'
+import { configureClip, stopMotion, drawSource, showPane } from './clips'
+import { atlas, paintMap } from './map'
+import { refresh, changeClip } from './editor'
+import { sideFrames, transitionLimit } from './clip-settings'
+import { changed } from './projects'
+import { drawTime } from './timeline'
 
-const editingEnd = (c) => !!c?.mapEnd && editorState.endClip === c.id
+const editingEnd = (c: Clip) => !!c?.mapEnd && editorState.endClip === c.id
 
-const viewFor = (c) => (editingEnd(c) ? c.mapEnd : c)
+const viewFor = (c: Clip) => (editingEnd(c) ? c.mapEnd! : c)
 
-function setView(c, values) {
+function setView(c: Clip, values: View) {
   if (editingEnd(c)) c.mapEnd = { ...c.mapEnd, ...values }
   else Object.assign(c, values)
 }
 
-function zoomLabel(z) {
+function zoomLabel(z: number) {
   return (z >= 1 ? z.toFixed(1) : Number(z.toPrecision(2))) + '×'
 }
 
-function configure(c) {
+function configure(c: Clip) {
   configureClip(c)
   const view = viewFor(c),
     m = atlas(editingEnd(c)),
@@ -29,7 +30,7 @@ function configure(c) {
   $('controls').hidden = !cam
   $('missing').hidden = !!cam
   configureTransition(c)
-  if (!cam) return
+  if (!cam || !m) return
   $('animateMap').checked = !!c.mapEnd
   $('mapFrames').hidden = !c.mapEnd
   $('mapStart').setAttribute('aria-pressed', String(!editingEnd(c)))
@@ -37,16 +38,16 @@ function configure(c) {
   $('centerMode').textContent = view.mapOffset ? 'Custom center' : 'Following location'
   $('followLocation').hidden = !view.mapOffset
   $('visibleMap').checked = c.visible !== false
-  $('opacity').value = Math.round((c.opacity ?? 1) * 100)
+  $('opacity').value = String(Math.round((c.opacity ?? 1) * 100))
   $('strength').textContent = $('opacity').value + '%'
-  $('zoom').min = Math.log2(m.min)
-  $('zoom').max = Math.log2(m.max)
-  $('zoom').value = Math.log2(cam.z)
+  $('zoom').min = String(Math.log2(m.min))
+  $('zoom').max = String(Math.log2(m.max))
+  $('zoom').value = String(Math.log2(cam.z))
   $('level').textContent = (view.zoom == null ? 'Auto · ' : '') + zoomLabel(cam.z)
   $('auto').disabled = view.zoom == null
 }
 
-function configureTransition(c) {
+function configureTransition(c: Clip) {
   const next = clips[editorState.current + 1],
     box = $('cutSettings')
   box.hidden = !mode() || !c || !next || (!c.gps && !next.gps)
@@ -58,21 +59,21 @@ function configureTransition(c) {
   const label = half ? (half / 15).toFixed(1) + ' s' : 'Instant'
   $('cutTarget').textContent = 'Transition to clip ' + (editorState.current + 2)
   $('cutAuto').disabled = auto
-  slider.max = limit / 15
+  slider.max = String(limit / 15)
   slider.disabled = !limit
-  slider.value = half / 15
+  slider.value = String(half / 15)
   slider.setAttribute('aria-valuetext', label)
   $('cutLength').textContent = (auto ? 'Auto · ' : '') + label
   $('cutHint').textContent = !limit
     ? 'Clips too short for a longer transition.'
-    : !auto && c.transitionSeconds > limit / 15
+    : c.transitionSeconds != null && c.transitionSeconds > limit / 15
       ? 'Limited by clip length. Longer clips restore your setting.'
       : half
         ? 'Half before the cut, half after. The timeline moves with the map.'
         : 'The map and timeline switch at the cut.'
 }
 
-function setTransition(seconds) {
+function setTransition(seconds: number | null) {
   const c = clips[editorState.current]
   if (!c || !clips[editorState.current + 1]) return
   if (editorState.photoRunning) refresh()
@@ -86,14 +87,14 @@ function setTransition(seconds) {
 // during the gesture and request a sharp new map only on release.
 const screenCanvas = $('screen')
 
-function mapScale(e) {
+function mapScale(e: MouseEvent) {
   if (
     editorState.busy ||
     !movie.hidden ||
     !editorState.editScene?.cam?.opacity ||
     editorState.editScene.c !== clips[editorState.current]
   )
-    return 0
+    return null
   const r = screenCanvas.getBoundingClientRect(),
     scale = Math.min(r.width / 1920, r.height / 1080)
   const x = (e.clientX - r.left - r.width / 2) / scale + 960,
@@ -115,10 +116,11 @@ function finishMapZoom() {
     refresh(editorState.editScene)
 }
 
-function zoomPreview(z, edit, focus) {
+function zoomPreview(z: number, edit: ZoomEdit, focus: Focus) {
   const a = editorState.editScene
   if (
-    !a ||
+    !a?.cam ||
+    !a.m ||
     a.c !== edit.clip ||
     !movie.hidden ||
     editorState.busy ||
@@ -134,7 +136,7 @@ function zoomPreview(z, edit, focus) {
   const ratio = z / a.cam.z
   const dx = focus.x + (a.cam.dx - focus.x) * ratio
   const dy = focus.y + (a.cam.dy - focus.y) * ratio
-  const mapOffset = Math.hypot(dx, dy) < 1e-7 ? null : [dx, dy]
+  const mapOffset: Point | null = Math.hypot(dx, dy) < 1e-7 ? null : [dx, dy]
   setView(a.c, { zoom: z, mapOffset })
   const cam = { ...a.cam, z, dx, dy }
   const [x, y] = a.m.points[a.stop]
@@ -145,7 +147,7 @@ function zoomPreview(z, edit, focus) {
   paintMap(ctx, editorState.editScene, editorState.editScene, 0)
   drawTime(ctx, editorState.editScene, editorState.editScene, 0)
   showPane('map')
-  $('zoom').value = Math.log2(z)
+  $('zoom').value = String(Math.log2(z))
   $('centerMode').textContent = mapOffset ? 'Custom center' : 'Following location'
   $('followLocation').hidden = !mapOffset
   $('level').textContent = zoomLabel(z)
@@ -160,11 +162,12 @@ function zoomPreview(z, edit, focus) {
   }
 }
 
-function panMap(e) {
+function panMap(e: PointerEvent): Point | undefined {
   const d = editorState.mapDrag
   if (!d || d.id !== e.pointerId) return
   const { a, scale } = d,
     cam = a.cam
+  if (!cam) return
   const dx = cam.dx + (e.clientX - d.x) / scale
   const dy = cam.dy + (e.clientY - d.y) / scale
   const live = { ...a, cam: { ...cam, dx, dy } }
@@ -196,10 +199,11 @@ function initMapControls() {
   }
   $('animateMap').onchange = (e) => {
     const c = clips[editorState.current],
-      m = atlas(),
-      cam = m.cameras[m.stops.indexOf(c)]
+      m = atlas()
+    if (!m) return
+    const cam = m.cameras[m.stops.indexOf(c)]
     editorState.endClip = null
-    c.mapEnd = e.target.checked
+    c.mapEnd = (e.target as HTMLInputElement).checked
       ? { zoom: Math.min(m.max, Math.max(cam.auto, cam.z * 4)), mapOffset: null }
       : null
     refresh()
@@ -207,23 +211,23 @@ function initMapControls() {
   $('zoom').oninput = (e) => {
     clearTimeout(editorState.zoomTimer)
     editorState.adjustingZoom = true
-    changeClip('zoom', 2 ** +e.target.value)
+    changeClip('zoom', 2 ** +(e.target as HTMLInputElement).value)
     editorState.zoomTimer = setTimeout(() => {
       editorState.adjustingZoom = false
       if (movie.hidden && !editorState.busy) refresh(editorState.editScene)
     }, 260)
   }
-  $('opacity').oninput = (e) => changeClip('opacity', +e.target.value / 100)
-  $('visibleMap').onchange = (e) => changeClip('visible', e.target.checked)
+  $('opacity').oninput = (e) => changeClip('opacity', +(e.target as HTMLInputElement).value / 100)
+  $('visibleMap').onchange = (e) => changeClip('visible', (e.target as HTMLInputElement).checked)
   $('followLocation').onclick = () => changeClip('mapOffset', null)
   $('auto').onclick = () => changeClip('zoom', null)
-  $('cutDuration').oninput = (e) => setTransition(+e.target.value)
+  $('cutDuration').oninput = (e) => setTransition(+(e.target as HTMLInputElement).value)
   $('cutAuto').onclick = () => setTransition(null)
   screenCanvas.addEventListener(
     'wheel',
     (e) => {
       const focus = mapScale(e)
-      if (!focus || editorState.mapDrag) return
+      if (!focus || !editorState.editScene?.cam || editorState.mapDrag) return
       e.preventDefault()
       if (editorState.pinch || !e.deltaY) return
       const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 240 : 1)
@@ -241,17 +245,19 @@ function initMapControls() {
   // Safari reports trackpad magnification as a cumulative scale from gesturestart.
   screenCanvas.addEventListener(
     'gesturestart',
-    (e) => {
+    (event) => {
+      const e = event as MouseEvent
       const focus = mapScale(e)
-      if (!focus || editorState.mapDrag) return
+      if (!focus || !editorState.editScene?.cam || editorState.mapDrag) return
       e.preventDefault()
       clearTimeout(editorState.settleTimer)
-      editorState.pinch = editorState.wheelEdit = {
+      editorState.pinch = {
         clip: editorState.editScene.c,
         start: editorState.editScene.cam.z,
         focus,
         dirty: !!editorState.wheelEdit?.dirty
       }
+      editorState.wheelEdit = editorState.pinch
     },
     { passive: false }
   )
@@ -260,7 +266,11 @@ function initMapControls() {
     (e) => {
       if (!editorState.pinch) return
       e.preventDefault()
-      zoomPreview(editorState.pinch.start * e.scale, editorState.pinch, editorState.pinch.focus)
+      zoomPreview(
+        editorState.pinch.start * (e as Event & { scale: number }).scale,
+        editorState.pinch,
+        editorState.pinch.focus
+      )
     },
     { passive: false }
   )
@@ -276,7 +286,7 @@ function initMapControls() {
   window.addEventListener('blur', finishMapZoom)
   screenCanvas.onpointerdown = (e) => {
     const scale = mapScale(e)?.scale
-    if (!scale || editorState.mapDrag || e.button !== 0) return
+    if (!scale || !editorState.editScene?.cam || editorState.mapDrag || e.button !== 0) return
     clearTimeout(editorState.settleTimer)
     editorState.wheelEdit = editorState.pinch = null
     e.preventDefault()
@@ -302,6 +312,7 @@ function initMapControls() {
     if (!d || d.id !== e.pointerId) return
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 2) return cancelMapDrag()
     const offset = panMap(e)
+    if (!offset) return cancelMapDrag()
     editorState.mapDrag = null
     screenCanvas.style.cursor = 'grab'
     showPane('map')

@@ -1,17 +1,18 @@
-import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core.js'
-import { chooseClip } from './editor.js'
-import { durationOf, sideFrames } from './clip-settings.js'
+import type { Clip, Scene } from './types'
+import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
+import { chooseClip } from './editor'
+import { durationOf, sideFrames } from './clip-settings'
 
-const ms = (c) => (c?.date ? Date.parse(c.date + 'Z') : NaN)
+const ms = (c?: Clip) => (c?.date ? Date.parse(c.date + 'Z') : NaN)
 
 function timeScale() {
   const times = clips.map(ms).filter(Number.isFinite)
   const min = Math.min(...times),
     max = Math.max(...times)
-  return { min, max, pos: (v) => (max === min ? 0.5 : (v - min) / (max - min)) }
+  return { min, max, pos: (v: number) => (max === min ? 0.5 : (v - min) / (max - min)) }
 }
 
-const stampAt = (v, short = false) =>
+const stampAt = (v: number, short = false) =>
   new Date(v).toLocaleString('en-GB', {
     timeZone: 'UTC',
     day: 'numeric',
@@ -19,9 +20,9 @@ const stampAt = (v, short = false) =>
     ...(short ? {} : { hour: '2-digit', minute: '2-digit' })
   })
 
-const hhmm = (v) => new Date(v).toISOString().slice(11, 16)
+const hhmm = (v: number) => new Date(v).toISOString().slice(11, 16)
 
-function drawTime(g, a, b, t) {
+function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
   const dates = $('dates').checked,
     axis = $('progress').checked
   if (!axis && !dates) return
@@ -36,7 +37,7 @@ function drawTime(g, a, b, t) {
   g.save()
   g.textBaseline = 'middle'
   if (axis) {
-    const x = (v) => 100 + 1720 * pos(v)
+    const x = (v: number) => 100 + 1720 * pos(v)
     g.fillStyle = 'rgba(7,28,30,.82)'
     g.beginPath()
     g.roundRect(60, 924, 1800, 112, 22)
@@ -115,8 +116,8 @@ function rail() {
   strip.className = 'strip'
   strip.style.width = width + 'px'
   const axisWidth = width - 112
-  const X = (v) => 56 + axisWidth * pos(v)
-  const elem = (tag, cls, x, label = '') => {
+  const X = (v: number) => 56 + axisWidth * pos(v)
+  const elem = (tag: string, cls: string, x: number, label = '') => {
     let e = document.createElement(tag)
     e.className = cls
     e.style.left = x + 'px'
@@ -143,7 +144,7 @@ function rail() {
     }
     const pointer = elem('div', 'pointer', 0)
     pointer.id = 'cursor'
-    pointer.dataset.scale = axisWidth
+    pointer.dataset.scale = String(axisWidth)
     let prev = -52
     dated.forEach((item, k) => {
       const x = X(item.v)
@@ -171,10 +172,10 @@ function rail() {
   cursorAt(ms(clips[editorState.current]))
 }
 
-function tileFor({ c, i, v }) {
+function tileFor({ c, i, v }: { c: Clip; i: number; v: number }) {
   const tile = document.createElement('button')
   tile.className = 'tile' + (i === editorState.current ? ' active' : '')
-  tile.dataset.index = i
+  tile.dataset.index = String(i)
   tile.title = c.name + ' · ' + stamp(c)
   tile.setAttribute('aria-label', 'Clip ' + (i + 1) + ' · ' + c.name + ' · ' + stamp(c))
   const badge = document.createElement('b')
@@ -186,22 +187,22 @@ function tileFor({ c, i, v }) {
   return tile
 }
 
-function cursorAt(v) {
-  let pointer = $('cursor')
+function cursorAt(v: number) {
+  let pointer = document.getElementById('cursor')
   if (pointer) {
     pointer.hidden = !Number.isFinite(v)
     if (!pointer.hidden) {
       const f = timeScale().pos(v)
-      pointer.style.left = 56 + f * pointer.dataset.scale + 'px'
+      pointer.style.left = 56 + f * Number(pointer.dataset.scale) + 'px'
       $('track')
-        .querySelector('.spine')
+        .querySelector<HTMLElement>('.spine')!
         .style.setProperty('--pos', f * 100 + '%')
     }
   }
   $('live').textContent = Number.isFinite(v) ? stampAt(v) : 'Undated'
 }
 
-function follow(time) {
+function follow(time: number) {
   // Include the second half of the incoming transition at the start of a partial preview.
   let end = editorState.previewStart ? -durationOf(clips[editorState.previewStart - 1]) : 0
   for (let i = Math.max(0, editorState.previewStart - 1); i < clips.length; i++) {

@@ -1,6 +1,7 @@
-import { secs, $, mode, clips, editorState, msg, clamp } from './core.js'
-import { showPane, seekSource } from './clips.js'
-import { refresh, revealSelection } from './editor.js'
+import type { Clip, Source, Edit, ClipSettings, HistoryEntry, Project, Movie, Gesture } from './types'
+import { secs, $, mode, clips, editorState, msg, clamp } from './core'
+import { showPane, seekSource } from './clips'
+import { refresh, revealSelection } from './editor'
 
 const projectFields = [
   'id',
@@ -22,23 +23,31 @@ const projectFields = [
   'mapOffset',
   'mapEnd',
   'transitionSeconds'
-]
+] as const satisfies readonly (keyof ClipSettings)[]
 
 const editLimit = 50
-const assets = new Map()
+const assets = new Map<string, Source & { img: HTMLImageElement }>()
 
-let past = []
-let future = []
+let past: HistoryEntry[] = []
+let future: HistoryEntry[] = []
 let baseline = ''
 let priorSelection = 0
-let lastGesture = null
+let lastGesture: Gesture | null = null
 
-function rememberMedia(c) {
+function rememberMedia(c: Source & { img: HTMLImageElement }) {
   const { id, img, video, date, gps, audio, duration, convertedOnly } = c
-  assets.set(id, { id, img, video, date, gps, audio, duration, convertedOnly })
+  assets.set(id, {
+    id,
+    img,
+    date,
+    gps,
+    audio,
+    convertedOnly,
+    ...(video ? { video, duration } : { video })
+  })
 }
 
-function editData() {
+function editData(): Edit {
   return {
     movie: {
       seconds: secs(),
@@ -47,9 +56,11 @@ function editData() {
       mode: mode(),
       curve: $('curve').checked
     },
-    clips: clips.map((c) =>
-      Object.fromEntries(projectFields.filter((k) => c[k] != null).map((k) => [k, c[k]]))
-    )
+    clips: clips.map((c) => ({
+      id: c.id,
+      name: c.name,
+      ...Object.fromEntries(projectFields.filter((k) => c[k] != null).map((k) => [k, c[k]]))
+    }))
   }
 }
 
@@ -65,20 +76,20 @@ function historyButtons() {
   for (const [id, stack] of [
     ['undo', past],
     ['redo', future]
-  ]) {
+  ] as const) {
     const button = $(id),
       key = id === 'undo' ? '⌘Z' : '⌘⇧Z'
     button.disabled = !stack.length
     button.title =
       (id === 'undo' ? 'Undo' : 'Redo') +
-      (stack.length ? ' ' + stack.at(-1).label : '') +
+      (stack.length ? ' ' + stack.at(-1)!.label : '') +
       ' (' +
       key +
       ')'
   }
 }
 
-function startHistory(doc, media) {
+function startHistory(doc: Project | null, media: (Source & { img: HTMLImageElement })[]) {
   assets.clear()
   media.forEach(rememberMedia)
   past = doc?.edits?.past?.slice(-editLimit) || []
@@ -93,7 +104,7 @@ function recordEdit() {
   const data = editData(),
     text = JSON.stringify(data)
   if (text !== baseline) {
-    const before = JSON.parse(baseline)
+    const before: Edit = JSON.parse(baseline)
     let label = 'clip settings',
       pane = $('mapPane').hidden ? 'clip' : 'map'
     if (data.clips.length > before.clips.length) {
@@ -120,13 +131,13 @@ function recordEdit() {
   priorSelection = editorState.current
 }
 
-function setMovie(opts) {
-  $('seconds').value = opts.seconds
+function setMovie(opts: Movie) {
+  $('seconds').value = String(opts.seconds)
   $('locationMode').selectedIndex = opts.mode
-  for (const key of ['dates', 'progress', 'curve']) $(key).checked = !!opts[key]
+  for (const key of ['dates', 'progress', 'curve'] as const) $(key).checked = !!opts[key]
 }
 
-function stepHistory(redo) {
+function stepHistory(redo: boolean) {
   if (editorState.busy || !editorState.ready || document.querySelector('dialog[open]')) return
   const source = redo ? future : past,
     target = redo ? past : future
@@ -143,7 +154,7 @@ function stepHistory(redo) {
   editorState.gesture = lastGesture = null
   target.push({ ...editData(), current: editorState.current, pane: next.pane, label: next.label })
   source.pop()
-  const restored = next.clips.map((row) => ({ ...assets.get(row.id), ...row }))
+  const restored = next.clips.map((row) => ({ ...assets.get(row.id)!, ...row }))
   clips.splice(0, clips.length, ...restored)
   editorState.current = clamp(next.current, 0, Math.max(0, clips.length - 1))
   setMovie(next.movie)
@@ -158,8 +169,13 @@ function stepHistory(redo) {
   msg((redo ? 'Redid ' : 'Undid ') + next.label + '.')
 }
 
-function finishDrag(e) {
-  if (editorState.gesture?.pointer === e.pointerId) editorState.gesture = null
+function finishDrag(e: PointerEvent) {
+  if (
+    editorState.gesture &&
+    'pointer' in editorState.gesture &&
+    editorState.gesture.pointer === e.pointerId
+  )
+    editorState.gesture = null
 }
 
 function initHistory() {
@@ -168,14 +184,16 @@ function initHistory() {
   document.addEventListener(
     'pointerdown',
     (e) => {
-      if (e.target.matches('input[type=range]')) editorState.gesture = { pointer: e.pointerId }
+      if (e.target instanceof Element && e.target.matches('input[type=range]'))
+        editorState.gesture = { pointer: e.pointerId }
     },
     true
   )
   document.addEventListener('pointerup', finishDrag, true)
   document.addEventListener('pointercancel', finishDrag, true)
   window.addEventListener('blur', () => {
-    if (editorState.gesture?.pointer != null) editorState.gesture = null
+    if (editorState.gesture && 'pointer' in editorState.gesture && editorState.gesture.pointer != null)
+      editorState.gesture = null
   })
 }
 

@@ -1,3 +1,4 @@
+import type { Clip, ClipSettings, Scene } from './types'
 import {
   clips,
   editorState,
@@ -13,25 +14,28 @@ import {
   post,
   picture,
   clamp
-} from './core.js'
-import { setView, configure, cancelMapDrag, screenCanvas, editingEnd } from './map-controls.js'
-import { showPane, stopMotion, drawSource } from './clips.js'
-import { stopLive, loadLive } from './live-preview.js'
-import { changed, flush } from './projects.js'
-import { durationOf } from './clip-settings.js'
-import { rail, drawTime } from './timeline.js'
-import { atlas, paintMap, progressiveScene } from './map.js'
-import { rememberMedia } from './history.js'
-import { previewTime } from './preview.js'
+} from './core'
+import { setView, configure, cancelMapDrag, screenCanvas, editingEnd } from './map-controls'
+import { showPane, stopMotion, drawSource } from './clips'
+import { stopLive, loadLive } from './live-preview'
+import { changed, flush } from './projects'
+import { durationOf } from './clip-settings'
+import { rail, drawTime } from './timeline'
+import { atlas, paintMap, progressiveScene } from './map'
+import { rememberMedia } from './history'
+import { previewTime } from './preview'
 
-function changeClip(field, value) {
+function changeClip<K extends keyof ClipSettings>(field: K, value: ClipSettings[K]) {
   if (!clips[editorState.current]) return
   if (field === 'zoom' || field === 'mapOffset') setView(clips[editorState.current], { [field]: value })
-  else clips[editorState.current][field] = value
+  else {
+    const settings: ClipSettings = clips[editorState.current]
+    settings[field] = value
+  }
   refresh(['mapOffset', 'zoom', 'opacity'].includes(field) ? editorState.editScene : null)
 }
 
-function chooseClip(i) {
+function chooseClip(i: number) {
   editorState.current = i
   if (!$('mapPane').hidden) showPane('map')
   else showPane('clip')
@@ -56,10 +60,10 @@ function edit() {
   $('play').disabled = !clips.length
   $('play').textContent = '▶ Play movie'
   $('notice').textContent = 'Preview with sound and overlays'
-  for (const t of $('track').querySelectorAll('.tile')) t.classList.remove('playing')
+  for (const t of $('track').querySelectorAll<HTMLElement>('.tile')) t.classList.remove('playing')
 }
 
-async function refresh(previousMap = null) {
+async function refresh(previousMap: Scene | null = null) {
   clearTimeout(editorState.settleTimer)
   editorState.wheelEdit = editorState.pinch = null
   cancelMapDrag()
@@ -88,14 +92,14 @@ async function refresh(previousMap = null) {
   ctx.fillStyle = '#112f2b'
   ctx.fillRect(0, 0, 1920, 1080)
   if (!c) return
-  let tile = document.querySelector('.tile.active'),
+  let tile = document.querySelector<HTMLElement>('.tile.active')!,
     strip = $('track')
   const delta = tile.getBoundingClientRect().left - strip.getBoundingClientRect().left
   if (delta < 0 || delta + tile.offsetWidth > strip.clientWidth)
     strip.scrollLeft += delta - strip.clientWidth / 2 + tile.offsetWidth / 2
   const m = atlas(editingEnd(c))
   if (m) m.active = () => editorState.version === v
-  const repaint = (a, finished = false) => {
+  const repaint = (a: Scene, finished = false) => {
     if (v !== editorState.version || editorState.mapDrag || !movie.hidden || editorState.photoRunning)
       return
     if (!a.sheets.length && previousMap?.c === c && previousMap.m?.online && m?.online)
@@ -113,10 +117,10 @@ async function refresh(previousMap = null) {
   repaint(editorState.editScene)
 }
 
-function lock(x) {
+function lock(x: boolean) {
   editorState.busy = x
   document.body.classList.toggle('busy', x)
-  document.querySelector('main').inert = x
+  document.querySelector('main')!.inert = x
 }
 
 function sort() {
@@ -125,13 +129,13 @@ function sort() {
   refresh()
 }
 
-function insertByDate(clip) {
+function insertByDate(clip: Clip) {
   // Keep existing clips in their chosen order, including ties.
   const at = clip.date ? clips.findIndex((item) => !item.date || item.date > clip.date) : -1
   clips.splice(at < 0 ? clips.length : at, 0, clip)
 }
 
-async function add(files) {
+async function add(files: File[]) {
   if (editorState.busy || !files.length || !editorState.ready || document.querySelector('dialog[open]'))
     return
   edit()
@@ -142,12 +146,11 @@ async function add(files) {
   for (let f of files) {
     msg('Reading ' + f.name + '…')
     try {
-      let c = await post(
+      const source = await post(
         f.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(f.name) ? 'video' : 'photo',
         f
       )
-      c.name = f.name
-      c.img = await picture(c.id + '.jpg')
+      const c: Clip = { ...source, name: f.name, img: await picture(source.id + '.jpg') }
       rememberMedia(c)
       insertByDate(c)
       editorState.current = clips.indexOf(c)
@@ -176,7 +179,7 @@ async function add(files) {
   )
 }
 
-function move(d) {
+function move(d: number) {
   let c = clips.splice(editorState.current, 1)[0]
   editorState.current += d
   clips.splice(editorState.current, 0, c)
@@ -188,7 +191,7 @@ function revealSelection() {
   if (tile) tile.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
 }
 
-function navigateClip(index) {
+function navigateClip(index: number) {
   if (movie.hidden) {
     const next = clamp(index, 0, clips.length - 1)
     if (next !== editorState.current) chooseClip(next)
@@ -203,7 +206,7 @@ function navigateClip(index) {
   }
 }
 
-let removal = null
+let removal: Clip | null = null
 
 function askRemove() {
   if (!movie.hidden || editorState.busy || !clips.length || document.querySelector('dialog[open]'))
@@ -225,18 +228,19 @@ function askRemove() {
 function initEditor() {
   $('add').onclick = () => $('files').click()
   $('files').onchange = (e) => {
-    add([...e.target.files])
-    e.target.value = ''
+    add(Array.from($('files').files ?? []))
+    $('files').value = String('')
   }
   window.ondragover = (e) => e.preventDefault()
   window.ondrop = (e) => {
     e.preventDefault()
-    add([...e.dataTransfer.files])
+    if (e.dataTransfer) add([...e.dataTransfer.files])
   }
   $('sort').onclick = sort
   $('left').onclick = () => move(-1)
   $('right').onclick = () => move(1)
-  for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve']) $(id).onchange = refresh
+  for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve'])
+    $(id).onchange = () => refresh()
   $('remove').onclick = askRemove
   $('cancelRemoval').onclick = () => $('confirmRemoval').close()
   $('confirmRemoval').onclose = () => {

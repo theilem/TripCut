@@ -1,14 +1,15 @@
-import { $, editorState, clips, movie } from './core.js'
-import { cancelMapDrag } from './map-controls.js'
-import { stepHistory } from './history.js'
-import { previewIndex, togglePreview } from './preview.js'
-import { navigateClip, askRemove } from './editor.js'
+import { $, editorState, clips, movie } from './core'
+import { cancelMapDrag } from './map-controls'
+import { stepHistory } from './history'
+import { previewIndex, togglePreview } from './preview'
+import { navigateClip, askRemove } from './editor'
 
 function initShortcuts() {
   $('shortcuts').onclick = () => $('keyHelp').showModal()
   $('dismissKeys').onclick = () => $('keyHelp').close()
   document.addEventListener('keydown', (e) => {
     if (
+      !(e.target instanceof HTMLElement) ||
       e.defaultPrevented ||
       e.isComposing ||
       editorState.busy ||

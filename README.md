@@ -4,22 +4,28 @@ A local macOS trip video editor with photo motion, video trimming, animated rout
 
 ## First launch
 
-Install the Xcode Command Line Tools, Python 3 and FFmpeg (including ffprobe). Double-click **Start TripCut.command** and keep its Terminal window open while editing. Bookmark [TripCut](http://127.0.0.1:8747/) in Safari.
+Install the Xcode Command Line Tools, Python 3, Node.js 24 LTS with npm, and FFmpeg (including ffprobe). Double-click **Start TripCut.command** and keep its Terminal window open while editing. Bookmark [TripCut](http://127.0.0.1:8747/) in Safari.
 
-The launcher compiles `Media.swift` on first use and after source changes. The first launch can take a little longer. The generated `Media` executable stays local.
+The launcher installs locked web dependencies on first use and builds the editor when its sources change. It uses a project-local Node installation in `.toolchain/bin` if present. The launcher compiles `Media.swift` on first use and after source changes. The first launch can take a little longer. The generated `Media` executable stays local.
 
 ## How it works
 
-- `index.html` defines the editor layout. Safari loads `web/styles.css` and native JavaScript modules directly from the local server. No build step is needed for browser changes.
-- `web/app.js` connects the controls before opening a project. `core.js` holds shared editor state and local API helpers.
-- `editor.js`, `clips.js` and `clip-settings.js` manage media selection, clip controls and timing.
-- `map.js` draws routes and animates the camera. `snapshots.js` loads and caches map imagery. `map-controls.js` handles per-clip settings and gestures.
-- `timeline.js` draws both the editing timeline and the movie overlay.
-- `preview.js` manages playback controls, `live-preview.js` plays clips directly and `render.js` prepares rendered previews and exports.
-- `projects.js`, `history.js` and `shortcuts.js` handle autosaving, undo and redo, and keyboard navigation.
+- `index.html` defines the editor layout. Vite bundles the TypeScript modules and stylesheet into `dist/`. The Python server serves only the built page and its web assets alongside the session API.
+- `web/app.ts` connects the controls before opening a project. `core.ts` holds shared editor state and local API helpers.
+- `editor.ts`, `clips.ts` and `clip-settings.ts` manage media selection, clip controls and timing.
+- `map.ts` draws routes and animates the camera. `snapshots.ts` loads and caches map imagery. `map-controls.ts` handles per-clip settings and gestures.
+- `timeline.ts` draws both the editing timeline and the movie overlay.
+- `preview.ts` manages playback controls, `live-preview.ts` plays clips directly and `render.ts` prepares rendered previews and exports.
+- `projects.ts`, `history.ts` and `shortcuts.ts` handle autosaving, undo and redo, and keyboard navigation.
 - `server.py` runs the local HTTP server and uses FFmpeg for video processing and MP4 export.
 - `projects.py` saves project settings, media and undo history.
 - `Media.swift` uses macOS ImageIO to read photo timestamps and GPS coordinates and create oriented JPEG previews. MapKit supplies Apple Maps snapshots for the editor and export.
+
+## Development
+
+Run `npm ci` after cloning. Use `npm run check` for strict type checking and `npm run build` for a checked production build. Launch TripCut normally, then use `npm run dev` in another terminal for watched builds and reload the bookmarked page after changes. The watcher writes to `dist/` so local media and project requests always go through the Python server. Run the separate type check before committing.
+
+Shared data contracts live in `web/types.ts`. Build output, dependencies, and the optional local Node runtime are excluded from Git.
 
 ## Media and privacy
 

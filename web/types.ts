@@ -1,0 +1,160 @@
+export type GPS = [latitude: number, longitude: number]
+export type Point = [x: number, y: number]
+export type Edge = 'left' | 'right' | 'top' | 'bottom'
+export interface View {
+  zoom?: number | null
+  mapOffset?: Point | null
+}
+export interface ClipSettings extends View, Partial<Record<Edge, number>> {
+  id: string
+  name: string
+  length?: number
+  motion?: string
+  amount?: number
+  fill?: boolean
+  start?: number
+  end?: number
+  speed?: number
+  visible?: boolean
+  opacity?: number
+  mapEnd?: View | null
+  transitionSeconds?: number | null
+}
+export interface Media {
+  id: string
+  date: string
+  gps?: GPS | null
+  audio?: boolean
+  convertedOnly?: boolean
+}
+export type Source = Media & ({ video: true; duration: number } | { video: false; duration?: never })
+export type Clip = Source &
+  ClipSettings & {
+    img: HTMLImageElement
+    frame?: HTMLImageElement
+    head?: number
+  }
+export interface Movie {
+  seconds: number
+  dates: boolean
+  progress: boolean
+  mode: number
+  curve: boolean
+}
+export interface Edit {
+  movie: Movie
+  clips: ClipSettings[]
+}
+export interface HistoryEntry extends Edit {
+  label: string
+  current: number
+  pane: string
+}
+export interface Project {
+  id: string
+  revision: number
+  name: string
+  current: number
+  movie: Movie
+  clips: (Source & ClipSettings)[]
+  archive?: Source[]
+  edits?: { past: HistoryEntry[]; future: HistoryEntry[] }
+}
+export interface CameraPosition {
+  x: number
+  y: number
+  z: number
+}
+export interface Camera extends CameraPosition {
+  dx: number
+  dy: number
+  auto: number
+  opacity: number
+}
+export interface Sheet extends CameraPosition {
+  img: HTMLImageElement
+  loaded: number
+}
+export type Route = { p: Point; s: number }[]
+export interface Report {
+  missing: Set<string>
+}
+export interface Atlas {
+  stops: Clip[]
+  box: { x: number; y: number; w: number; h: number }
+  unit: number
+  points: Point[]
+  cameras: Camera[]
+  min: number
+  max: number
+  full: CameraPosition
+  wide: CameraPosition
+  lines: Route[]
+  online: boolean
+  active?: () => boolean
+  report?: Report | null
+}
+export interface Scene {
+  i: number
+  c: Clip
+  m: Atlas | null
+  stop: number
+  cam: Camera | null
+  sheets: Sheet[]
+  cutSheets?: Sheet[]
+  cutReady?: Promise<void>
+}
+export type Pair = [Scene, Scene]
+export interface Player {
+  m: Atlas | null
+  end: Atlas | null
+  scenes: Map<number, Promise<Pair>>
+  warmed: Set<number>
+  offsets: number[]
+  total: number
+  i: number
+  token: number
+  pos: number
+  playing?: boolean
+  ready?: boolean
+  finished?: boolean
+  frame?: number
+  started?: number
+  epoch: number
+  pair?: Pair
+  prev?: Scene | null
+  next?: Scene | null
+}
+export interface Focus {
+  x: number
+  y: number
+  scale: number
+}
+export interface ZoomEdit {
+  clip: Clip
+  dirty?: boolean
+}
+export type Gesture = ZoomEdit | { pointer: number } | { importing: true }
+export interface EditorState {
+  current: number
+  busy: boolean
+  version: number
+  zoomTimer?: number
+  adjustingZoom: boolean
+  endClip: string | null
+  painting: number
+  lastPaint: number
+  dragTimer?: number
+  photoRunning: boolean
+  frameRequest: number
+  previewStart: number
+  editScene: Scene | null
+  mapDrag: { id: number; x: number; y: number; scale: number; a: Scene } | null
+  wheelEdit: ZoomEdit | null
+  pinch: (ZoomEdit & { start: number; focus: Focus }) | null
+  settleTimer?: number
+  live: Player | null
+  videoWork: Promise<unknown>
+  ready: boolean
+  gesture: Gesture | null
+}

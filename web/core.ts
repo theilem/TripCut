@@ -1,0 +1,174 @@
+import type { Clip, EditorState, Project, Source } from './types'
+interface Controls {
+  projectName: HTMLInputElement
+  shortcuts: HTMLButtonElement
+  undo: HTMLButtonElement
+  redo: HTMLButtonElement
+  projects: HTMLButtonElement
+  saveNow: HTMLButtonElement
+  add: HTMLButtonElement
+  save: HTMLButtonElement
+  files: HTMLInputElement
+  movie: HTMLVideoElement
+  screen: HTMLCanvasElement
+  seek: HTMLInputElement
+  sound: HTMLButtonElement
+  full: HTMLButtonElement
+  play: HTMLButtonElement
+  fromHere: HTMLButtonElement
+  back: HTMLButtonElement
+  rendered: HTMLInputElement
+  resetClip: HTMLButtonElement
+  speed: HTMLSelectElement
+  trimStart: HTMLInputElement
+  trimEnd: HTMLInputElement
+  scrub: HTMLInputElement
+  markStart: HTMLButtonElement
+  markEnd: HTMLButtonElement
+  cropLeft: HTMLInputElement
+  cropRight: HTMLInputElement
+  cropTop: HTMLInputElement
+  cropBottom: HTMLInputElement
+  length: HTMLInputElement
+  motion: HTMLSelectElement
+  amount: HTMLInputElement
+  tryPhoto: HTMLButtonElement
+  fill: HTMLInputElement
+  seconds: HTMLInputElement
+  dates: HTMLInputElement
+  progress: HTMLInputElement
+  locationMode: HTMLSelectElement
+  curve: HTMLInputElement
+  auto: HTMLButtonElement
+  visibleMap: HTMLInputElement
+  animateMap: HTMLInputElement
+  mapStart: HTMLButtonElement
+  mapEnd: HTMLButtonElement
+  tryMap: HTMLButtonElement
+  followLocation: HTMLButtonElement
+  zoom: HTMLInputElement
+  opacity: HTMLInputElement
+  cutAuto: HTMLButtonElement
+  cutDuration: HTMLInputElement
+  sort: HTMLButtonElement
+  left: HTMLButtonElement
+  right: HTMLButtonElement
+  remove: HTMLButtonElement
+  link: HTMLAnchorElement
+  confirmRemoval: HTMLDialogElement
+  removeThumb: HTMLImageElement
+  cancelRemoval: HTMLButtonElement
+  commitRemoval: HTMLButtonElement
+  keyHelp: HTMLDialogElement
+  dismissKeys: HTMLButtonElement
+  library: HTMLDialogElement
+  closeLibrary: HTMLButtonElement
+  newProject: HTMLButtonElement
+  duplicate: HTMLButtonElement
+}
+function $<K extends keyof Controls>(id: K): Controls[K]
+function $(id: string): HTMLElement
+function $(id: string) {
+  const element = document.getElementById(id)
+  if (!element) throw Error('Missing editor element: ' + id)
+  return element
+}
+const ctx = $('screen').getContext('2d')!
+const clips: Clip[] = []
+
+const msg = (t: string) => ($('status').textContent = t)
+const mode = () => $('locationMode').selectedIndex
+const secs = () => Math.min(120, Math.max(0.5, +$('seconds').value || 3))
+
+const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')!.content
+
+interface Responses {
+  projects: { id: string; name: string; count: number; modified: string }[]
+  'open-project': Project
+  'save-project': { conflict: true } | { conflict?: false; revision: number }
+  video: Source
+  photo: Source
+  preview: string
+  render: string
+  route: { file: string }
+  [frame: `frame/${string}`]: string
+  [overlay: `${'overlay' | 'incoming' | 'outgoing'}/${string}`]: true
+}
+async function post<K extends keyof Responses>(op: K, body: BodyInit = ''): Promise<Responses[K]> {
+  let r = await fetch(apiRoot + op, { method: 'POST', headers: { 'X-Trip': '1' }, body })
+  if (!r.ok) throw Error(op)
+  return r.json()
+}
+
+async function picture(src: string) {
+  let img = new Image()
+  img.src = apiRoot + src
+  await img.decode()
+  return img
+}
+
+function stamp(c: Clip) {
+  return c.date
+    ? new Date(c.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : 'No capture date'
+}
+
+function coords(c: Clip) {
+  return c.gps ? c.gps.map((n) => n.toFixed(4) + '°').join('  ') : 'No GPS'
+}
+
+const clamp = (v: number, l: number, h: number) => Math.max(l, Math.min(h, v))
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const ease = (t: number) => t * t * (3 - 2 * t)
+
+const movie = $('movie')
+
+const seek = $('seek')
+const transport = $('transport')
+const stage = $('stage')
+
+const editorState: EditorState = {
+  current: 0,
+  busy: false,
+  version: 0,
+  zoomTimer: undefined,
+  adjustingZoom: false,
+  endClip: null,
+  painting: 0,
+  lastPaint: -1,
+  dragTimer: undefined,
+  photoRunning: false,
+  frameRequest: 0,
+  previewStart: 0,
+  editScene: null,
+  mapDrag: null,
+  wheelEdit: null,
+  pinch: null,
+  settleTimer: undefined,
+  live: null,
+  videoWork: Promise.resolve(),
+  ready: false,
+  gesture: null
+}
+
+export {
+  editorState,
+  clips,
+  mode,
+  clamp,
+  $,
+  apiRoot,
+  picture,
+  post,
+  mix,
+  ease,
+  movie,
+  ctx,
+  seek,
+  stage,
+  secs,
+  msg,
+  stamp,
+  transport,
+  coords
+}

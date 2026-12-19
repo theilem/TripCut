@@ -10,14 +10,14 @@ import {
   coords,
   apiRoot,
   transport
-} from './core.js'
-import { follow } from './timeline.js'
-import { seekLive, toggleLive } from './live-preview.js'
-import { showPane } from './clips.js'
-import { refresh } from './editor.js'
-import { renderMovie } from './render.js'
-import { screenCanvas } from './map-controls.js'
-import { durationOf } from './clip-settings.js'
+} from './core'
+import { follow } from './timeline'
+import { seekLive, toggleLive } from './live-preview'
+import { showPane } from './clips'
+import { refresh } from './editor'
+import { renderMovie } from './render'
+import { screenCanvas } from './map-controls'
+import { durationOf } from './clip-settings'
 
 function paint() {
   if (editorState.live) return
@@ -27,9 +27,9 @@ function paint() {
     editorState.lastPaint = movie.currentTime
     follow(movie.currentTime)
   }
-  seek.max = movie.duration || 1
-  seek.value = movie.currentTime
-  const clock = (x) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0')
+  seek.max = String(movie.duration || 1)
+  seek.value = String(movie.currentTime)
+  const clock = (x: number) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0')
   $('timer').textContent = clock(movie.currentTime) + ' / ' + clock(movie.duration || 0)
 }
 
@@ -41,8 +41,8 @@ function tick() {
 function previewTime() {
   if (movie.hidden) return
   const index = previewIndex()
-  for (let tile of $('track').querySelectorAll('.tile')) {
-    const i = +tile.dataset.index
+  for (let tile of $('track').querySelectorAll<HTMLElement>('.tile')) {
+    const i = Number(tile.dataset.index)
     tile.classList.toggle('playing', index === i)
     tile.classList.remove('active')
   }
@@ -57,7 +57,7 @@ function previewTime() {
   if (c) $('detail').textContent = [stamp(c), coords(c)].join(' · ')
 }
 
-async function togglePreview(start) {
+async function togglePreview(start: number) {
   if (editorState.busy || !clips.length) return
   if (editorState.live || (movie.hidden && !$('rendered').checked)) return toggleLive(start)
   if (!movie.paused) {
@@ -91,8 +91,9 @@ async function togglePreview(start) {
   try {
     await movie.play()
   } catch (e) {
-    if (e.name === 'NotAllowedError') $('notice').textContent = 'Press play in the video to start.'
-    else if (e.name !== 'AbortError')
+    if (e instanceof Error && e.name === 'NotAllowedError')
+      $('notice').textContent = 'Press play in the video to start.'
+    else if (!(e instanceof Error) || e.name !== 'AbortError')
       $('notice').textContent = 'Playback failed. Try opening TripCut in Safari.'
   }
 }

@@ -2,6 +2,7 @@ import http.client,errno,os,subprocess as sp,json,re,tempfile,secrets,shutil,mim
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 base=Path(__file__).resolve().parent
+frontend=base/'dist'
 cache=tempfile.TemporaryDirectory(prefix='TripCut-')
 root=Path(cache.name)
 token='/'+secrets.token_urlsafe(24)+'/'
@@ -110,8 +111,8 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if not self.allowed():return self.send_error(403)
   if re.fullmatch(r'/web/[a-z][a-z0-9-]*\.(js|css)',self.path):
-   asset=base/self.path[1:]
-   if not asset.is_file() or asset.resolve().parent!=base/'web':return self.send_error(404)
+   asset=frontend/self.path[1:]
+   if not asset.is_file() or asset.resolve().parent!=frontend/'web':return self.send_error(404)
    data=asset.read_bytes()
    mime='text/css' if asset.suffix=='.css' else 'text/javascript'
    self.send_response(200)
@@ -122,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
    self.wfile.write(data)
    return
   if self.path=='/':
-   page=(base/'index.html').read_text().replace('<meta name="trip-api" content="./">',f'<meta name="trip-api" content="{token}">').encode()
+   page=(frontend/'index.html').read_text().replace('<meta name="trip-api" content="./">',f'<meta name="trip-api" content="{token}">').encode()
    self.send_response(200)
    self.send_header('Content-Type','text/html; charset=utf-8')
    self.send_header('X-TripCut-Editor','1')
@@ -135,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
    return
   if not self.path.startswith(token): return self.send_error(404)
   name=self.path[len(token):]
-  if not name: p=base/'index.html'
+  if not name: p=frontend/'index.html'
   elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|map[.]png|preview[.]mp4)',name): p=root/name
   else: return self.send_error(404)
   if not p.is_file():return self.send_error(404)

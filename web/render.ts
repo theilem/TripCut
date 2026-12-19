@@ -1,14 +1,15 @@
-import { paintMap, prepareCut, atlas, scene, mapMove } from './map.js'
-import { drawTime } from './timeline.js'
-import { ease, editorState, clips, mode, $, post, movie, apiRoot, msg } from './core.js'
-import { stopMotion } from './clips.js'
-import { settings, sideFrames, durationOf } from './clip-settings.js'
-import { lock, edit } from './editor.js'
-import { pauseLive } from './live-preview.js'
-import { previewTime } from './preview.js'
+import type { Scene, Report } from './types'
+import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
+import { drawTime } from './timeline'
+import { ease, editorState, clips, mode, $, post, movie, apiRoot, msg } from './core'
+import { stopMotion } from './clips'
+import { settings, sideFrames, durationOf } from './clip-settings'
+import { lock, edit } from './editor'
+import { pauseLive } from './live-preview'
+import { previewTime } from './preview'
 
-function drawFrame(el, a, b = a, t = 0) {
-  const g = el.getContext('2d')
+function drawFrame(el: HTMLCanvasElement, a: Scene, b = a, t = 0) {
+  const g = el.getContext('2d')!
   g.clearRect(0, 0, 1920, 1080)
   paintMap(g, a, b, t)
   drawTime(g, a, b, t)
@@ -21,9 +22,12 @@ function canvasFrame() {
   return el
 }
 
-const png = (el) => new Promise((resolve) => el.toBlob(resolve))
+const png = (el: HTMLCanvasElement) =>
+  new Promise<Blob>((resolve, reject) =>
+    el.toBlob((blob) => (blob ? resolve(blob) : reject(Error('PNG encoding failed'))))
+  )
 
-async function transitionFrames(a, b, half) {
+async function transitionFrames(a: Scene, b: Scene, half: number) {
   await prepareCut(a, b, half)
   const layer = canvasFrame(),
     frames = []
@@ -34,12 +38,13 @@ async function transitionFrames(a, b, half) {
   return [new Blob(frames.slice(0, half)), new Blob(frames.slice(half))]
 }
 
-const previewFiles = new Map()
+const previewFiles = new Map<string, string>()
 
-async function renderMovie(preview, start = 0, report = null) {
+async function renderMovie(preview: boolean, start = 0, report: Report | null = null) {
   stopMotion()
   editorState.frameRequest++
-  let order = clips.map(settings)
+  let order: (ReturnType<typeof settings> & { incoming?: number; outgoing?: number })[] =
+    clips.map(settings)
   let key = JSON.stringify([
     start,
     order,
@@ -49,14 +54,14 @@ async function renderMovie(preview, start = 0, report = null) {
     $('dates').checked,
     $('progress').checked
   ])
-  if (preview && previewFiles.has(key)) return previewFiles.get(key)
+  if (preview && previewFiles.has(key)) return previewFiles.get(key)!
   lock(true)
   try {
     await editorState.videoWork
     const m = atlas(),
       endModel = atlas(true),
       layer = canvasFrame()
-    if (m) m.report = endModel.report = report
+    if (m && endModel) m.report = endModel.report = report
     let a = await scene(start, m),
       lead = null
     if (start > 0 && (m || $('dates').checked || $('progress').checked)) {
@@ -72,7 +77,7 @@ async function renderMovie(preview, start = 0, report = null) {
     for (let i = start; i < clips.length; i++) {
       $('notice').textContent = 'Preparing clip ' + (i + 1) + ' of ' + clips.length + '…'
       drawFrame(layer, a)
-      await post('overlay/' + clips[i].id, await png(layer))
+      await post(`overlay/${clips[i].id}`, await png(layer))
       const end = await mapMove(a, endModel)
       // The existing FFmpeg overlay stream can cover both the incoming
       // transition and the moving portion, leaving the outgoing cut intact.
@@ -90,7 +95,7 @@ async function renderMovie(preview, start = 0, report = null) {
         lead = new Blob(parts)
         order[i].incoming = limit
       }
-      if (lead) await post('incoming/' + a.c.id, lead)
+      if (lead) await post(`incoming/${a.c.id}`, lead)
       lead = null
       if (i + 1 === clips.length) break
       const b = await scene(i + 1, m),
@@ -99,7 +104,7 @@ async function renderMovie(preview, start = 0, report = null) {
         const [outgoing, incoming] = await transitionFrames(end, b, half)
         order[i].outgoing = half
         order[i + 1].incoming = half
-        await post('outgoing/' + clips[i].id, outgoing)
+        await post(`outgoing/${clips[i].id}`, outgoing)
         lead = incoming
       }
       a = b
@@ -107,7 +112,7 @@ async function renderMovie(preview, start = 0, report = null) {
     $('notice').textContent = preview ? 'Preparing 720p preview…' : 'Rendering 1080p movie…'
     let file = await post(preview ? 'preview' : 'render', JSON.stringify(order.slice(start)))
     if (preview) {
-      if (previewFiles.size >= 12) previewFiles.delete(previewFiles.keys().next().value)
+      if (previewFiles.size >= 12) previewFiles.delete(previewFiles.keys().next().value!)
       previewFiles.set(key, file)
     }
     return file
@@ -122,7 +127,7 @@ function initRender() {
     movie.pause()
     $('link').hidden = true
     try {
-      const report = { missing: new Set() }
+      const report = { missing: new Set<string>() }
       let file = await renderMovie(false, 0, report)
       $('link').href = apiRoot + file
       $('link').hidden = false

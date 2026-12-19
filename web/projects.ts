@@ -1,18 +1,19 @@
-import { $, editorState, post, msg, picture, movie, clips, clamp } from './core.js'
-import { recordEdit, projectState, setMovie, startHistory } from './history.js'
-import { lock, refresh } from './editor.js'
-import { stopMotion, showPane } from './clips.js'
-import { stopLive, pauseLive } from './live-preview.js'
-import { previewFiles } from './render.js'
+import type { Project } from './types'
+import { $, editorState, post, msg, picture, movie, clips, clamp } from './core'
+import { recordEdit, projectState, setMovie, startHistory } from './history'
+import { lock, refresh } from './editor'
+import { stopMotion, showPane } from './clips'
+import { stopLive, pauseLive } from './live-preview'
+import { previewFiles } from './render'
 
-let project = null
+let project: Pick<Project, 'id' | 'revision'> | null = null
 let savedState = ''
-let pendingSave = null
+let pendingSave: Promise<boolean> | null = null
 let dirty = false
-let saveTimer
+let saveTimer: number
 let conflict = false
 
-function localStatus(text, failed = false) {
+function localStatus(text: string, failed = false) {
   $('saveState').textContent = text
   $('saveState').classList.toggle('failed', failed)
   $('saveNow').textContent = conflict ? 'Save a copy' : failed ? 'Retry save' : 'Save'
@@ -43,7 +44,7 @@ function changed() {
   saveTimer = setTimeout(() => flush(), 240)
 }
 
-async function flush(force = false) {
+async function flush(force = false): Promise<boolean> {
   clearTimeout(saveTimer)
   if (!editorState.ready || !project || conflict) return false
   if (pendingSave) {
@@ -69,6 +70,7 @@ async function flush(force = false) {
         msg('Another tab saved newer changes. Save a copy to keep your version.')
         return false
       }
+      if (!project) return false
       project.revision = r.revision
       history.replaceState(null, '', '#' + project.id)
       savedState = state
@@ -94,7 +96,7 @@ function editName() {
   changed()
 }
 
-async function switchTo(id) {
+async function switchTo(id?: string | null) {
   if (editorState.busy) return
   lock(true)
   try {
@@ -117,7 +119,7 @@ async function switchTo(id) {
     const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
     setMovie(opts)
     startHistory(doc, [...restored, ...archived])
-    $('projectName').value = doc?.name || 'Untitled trip'
+    $('projectName').value = String(doc?.name || 'Untitled trip')
     project = doc ? { id: doc.id, revision: doc.revision } : newInfo()
     history.replaceState(null, '', doc ? '#' + doc.id : location.pathname)
     conflict = false
@@ -153,12 +155,12 @@ async function saveCopy() {
     if (pendingSave) await pendingSave
     project = newInfo()
     conflict = false
-    $('projectName').value = oldName.slice(0, 94) + ' copy'
+    $('projectName').value = String(oldName.slice(0, 94) + ' copy')
     if (await flush(true)) msg('Editing a separate copy. The previous project is unchanged.')
     else {
       project = old
       conflict = wasConflict
-      $('projectName').value = oldName
+      $('projectName').value = String(oldName)
       localStatus('Copy failed', true)
     }
   } finally {
@@ -186,7 +188,7 @@ function initProjects() {
   $('projectName').oninput = changed
   $('projectName').onchange = editName
   $('projectName').onkeydown = (e) => {
-    if (e.key === 'Enter') e.target.blur()
+    if (e.key === 'Enter') $('projectName').blur()
   }
   window.addEventListener('beforeunload', (e) => {
     if (dirty || pendingSave) {
