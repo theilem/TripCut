@@ -68,8 +68,11 @@ async function togglePreview(start: number) {
     let file
     try {
       file = await renderMovie(true, start)
-    } catch {
-      $('notice').textContent = 'Preview failed. Check free space and try again.'
+    } catch (error) {
+      $('notice').textContent =
+        error instanceof Error && error.message === 'photos-unavailable'
+          ? 'Linked clip unavailable. Check Photos access and iCloud.'
+          : 'Preview failed. Check free space and try again.'
       return
     }
     ++editorState.version

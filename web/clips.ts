@@ -38,6 +38,7 @@ function configureClip(c: Clip) {
   if (!c) return
   $('clipDuration').textContent =
     'In movie · ' + two(durationOf(c)) + ' s' + (c.video ? ' of ' + two(c.duration) + ' s source' : '')
+  if (c.photosId) $('clipDuration').textContent += ' · Linked to Photos'
   $('videoTools').hidden = !c.video
   $('photoTools').hidden = c.video
   $('fill').checked = !!c.fill
@@ -54,9 +55,10 @@ function configureClip(c: Clip) {
     for (const k of edges) $(edgeId(k)).value = String(c[k] || 0)
   } else {
     const live = playsLive(c)
-    $('liveOption').hidden = $('liveOption').disabled = !c.live
-    $('findLive').hidden = $('attachLive').hidden = !!c.live
-    $('liveHint').hidden = !c.live
+    const hasLive = !!(c.live || c.linkedLive)
+    $('liveOption').hidden = $('liveOption').disabled = !hasLive
+    $('findLive').hidden = $('attachLive').hidden = hasLive
+    $('liveHint').hidden = !hasLive
     $('liveHint').textContent = live
       ? 'Plays once at original speed' + (c.live?.audio ? ' with sound.' : '.')
       : 'Choose Play Live Photo to use the original recording.'
@@ -214,7 +216,12 @@ function initClips() {
   for (const k of edges)
     $(edgeId(k)).onchange = (e) => changeClip(k, clamp(+(e.target as HTMLInputElement).value, 0, 45))
   $('fill').onchange = (e) => changeClip('fill', (e.target as HTMLInputElement).checked)
-  $('motion').onchange = () => changeClip('motion', $('motion').value)
+  $('motion').onchange = () => {
+    const photo = clips[editorState.current]
+    if ($('motion').value === 'live' && photo.linkedLive && !photo.live) {
+      attachLive(photo)
+    } else changeClip('motion', $('motion').value)
+  }
   $('findLive').onclick = () => attachLive(clips[editorState.current])
   $('attachLive').onclick = () => {
     const photo = clips[editorState.current]

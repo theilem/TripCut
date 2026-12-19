@@ -1,13 +1,16 @@
 import AppKit
 import Photos
+import AVFoundation
 import CoreLocation
 
-// Each invocation handles one page or one selected asset. No library index
+// Each invocation handles a page, a batch of references or a requested resource. No library index
 // persists outside Photos, and browsing never exports an original.
 struct BrowserRequest: Decodable {
     let action: String
     var album, filter, from, through, asset: String?
-    var offset: Int?
+    var offset, pixels: Int?
+    var assets: [String]?
+    var kind: String?
     var includeAlbums: Bool?
 
     private func collections(_ source: PHFetchResult<PHCollection>) -> [[String: Any]] {
@@ -22,25 +25,81 @@ struct BrowserRequest: Decodable {
         return result
     }
 
-    private func thumbnail(_ asset: PHAsset) -> String {
+    private func preview(_ asset: PHAsset, size: Int, grid: Bool) -> Data? {
         let options = PHImageRequestOptions()
         options.isSynchronous = true
-        options.deliveryMode = .fastFormat
-        options.resizeMode = .fast
-        var jpeg = ""
-        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 256, height: 256),
-            contentMode: .aspectFill, options: options) { image, _ in
-            guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-            jpeg = NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: 0.78])?.base64EncodedString() ?? ""
+        options.isNetworkAccessAllowed = false
+        let target = CGSize(width: size, height: size)
+        var jpeg: Data?
+        // Prefer a sharp local rendition. An iCloud-only asset may only have
+        // a smaller cached thumbnail while offline.
+        for highQuality in [true, false] {
+            options.deliveryMode = highQuality ? .highQualityFormat : .fastFormat
+            options.resizeMode = highQuality ? .exact : .fast
+            PHImageManager.default().requestImage(for: asset, targetSize: target,
+                contentMode: grid ? .aspectFill : .aspectFit, options: options) { image, _ in
+                guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+                jpeg = NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: 0.91])
+            }
+            if jpeg != nil { break }
         }
         return jpeg
+    }
+
+    private func batch(_ ids: [String], _ format: DateFormatter) -> Never {
+        guard ids.count <= 256 else { finish("invalid") }
+        var rows = [String: Any]()
+        let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+        result.enumerateObjects { item, _, _ in
+            autoreleasepool {
+                guard !item.isHidden, let index = ids.firstIndex(of: item.localIdentifier) else { return }
+                var row: [String: Any] = ["date": item.creationDate.map(format.string(from:)) ?? ""]
+                if let point = item.location?.coordinate { row["gps"] = [point.latitude, point.longitude] }
+                if action == "link" {
+                    guard let jpeg = preview(item, size: 1280, grid: false),
+                          (try? jpeg.write(to: file("\(index).jpg"))) != nil else { return }
+                    let video = item.mediaType == .video
+                    row["video"] = video
+                    row["duration"] = item.duration
+                    row["linkedLive"] = item.mediaSubtypes.contains(.photoLive)
+                    row["name"] = PHAssetResource.assetResources(for: item).first {
+                        $0.type == (video ? .video : .photo)
+                    }?.originalFilename ?? (video ? "Video" : "Photo")
+                }
+                rows[String(index)] = row
+            }
+        }
+        finish("ok", rows)
+    }
+
+    private func videoPreview(_ item: PHAsset) -> Never {
+        let done = DispatchSemaphore(value: 0)
+        var success = false
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .mediumQualityFormat
+        PHImageManager.default().requestExportSession(forVideo: item, options: options,
+            exportPreset: AVAssetExportPreset1280x720) { session, _ in
+            guard let session else { done.signal(); return }
+            session.outputURL = file("media.mov")
+            session.outputFileType = .mov
+            session.exportAsynchronously {
+                success = session.status == .completed
+                done.signal()
+            }
+        }
+        finish(done.wait(timeout: .now() + 270) == .success && success ? "ok" : "unavailable")
     }
 
     func run() -> Never {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd"
-        if action == "import", let id = asset {
+        if (action == "link" || action == "metadata"), let ids = assets {
+            format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+            batch(ids, format)
+        }
+        if (action == "import" || action == "resolve"), let id = asset {
             format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
             exportAsset(id, format)
         }
@@ -78,7 +137,7 @@ struct BrowserRequest: Decodable {
                 let item = assets.object(at: index)
                 rows.append(["id": item.localIdentifier, "date": item.creationDate.map(format.string(from:)) ?? "",
                              "favorite": item.isFavorite, "live": item.mediaSubtypes.contains(.photoLive),
-                             "duration": item.duration, "thumbnail": thumbnail(item)])
+                             "duration": item.duration, "thumbnail": preview(item, size: min(768, max(384, pixels ?? 512)), grid: true)?.base64EncodedString() ?? ""])
             }
         }
         var page: [String: Any] = ["rows": rows, "total": assets.count, "next": end]
@@ -92,10 +151,18 @@ struct BrowserRequest: Decodable {
         guard let item = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject,
               !item.isHidden, item.mediaType == .image || item.mediaType == .video else { finish("missing") }
         let video = item.mediaType == .video
+        if action == "resolve" {
+            if kind == "live" {
+                finish(copyRecording(item, to: file("media.mov")) ? "ok" : "unavailable")
+            }
+            if kind == "proxy" && video { videoPreview(item) }
+            guard kind == (video ? "video" : "photo") else { finish("missing") }
+        }
         let resources = PHAssetResource.assetResources(for: item)
         let types: [PHAssetResourceType] = video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
         guard let resource = types.compactMap({ type in resources.first { $0.type == type } }).first,
               copyResource(resource, to: file("media.input")) else { finish("unavailable") }
+        if action == "resolve" { finish("ok") }
         let live = item.mediaSubtypes.contains(.photoLive)
         var row: [String: Any] = ["name": resource.originalFilename, "video": video, "live": live,
                                   "date": item.creationDate.map(format.string(from:)) ?? ""]

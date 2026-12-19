@@ -7,6 +7,8 @@ interface Controls {
   selectPage: HTMLButtonElement
   clearPhotos: HTMLButtonElement
   importPhotos: HTMLButtonElement
+  copyOriginals: HTMLInputElement
+  gpsOnly: HTMLButtonElement
   closePhotos: HTMLButtonElement
   morePhotos: HTMLButtonElement
   projectName: HTMLInputElement
@@ -84,6 +86,7 @@ function $(id: string) {
 }
 const ctx = $('screen').getContext('2d')!
 const clips: Clip[] = []
+export const routeFixes: import('./types').RouteFix[] = []
 
 const msg = (t: string) => ($('status').textContent = t)
 // The slider is logarithmic so its midpoint is the original 1× framing.
@@ -100,6 +103,7 @@ interface Responses {
   'save-project': { conflict: true } | { conflict?: false; revision: number }
   video: Source
   photo: Source
+  [live: `linked-live/${string}`]: { duration: number; audio: boolean }
   'pair-live': Source
   'photos-live': { status: string; matches: Record<string, Source> }
   preview: string
@@ -110,6 +114,7 @@ interface Responses {
 }
 async function post<K extends keyof Responses>(op: K, body: BodyInit = ''): Promise<Responses[K]> {
   let r = await fetch(apiRoot + op, { method: 'POST', headers: { 'X-Trip': '1' }, body })
+  if (r.status === 424) throw Error('photos-unavailable')
   if (!r.ok) throw Error(op)
   return r.json()
 }

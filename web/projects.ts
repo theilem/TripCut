@@ -131,7 +131,11 @@ async function switchTo(id?: string | null) {
     localStatus(doc ? '✓ Saved locally' : 'Autosave on')
     msg(
       doc
-        ? 'Opened ' + doc.name + ' · Changes save automatically on this Mac.'
+        ? 'Opened ' +
+            doc.name +
+            (clips.some((c) => c.photosId)
+              ? ' · Linked clips need Photos access for playback or export.'
+              : ' · Changes save automatically on this Mac.')
         : 'Add photos and videos to start. Changes save automatically on this Mac.'
     )
     if (!doc) {

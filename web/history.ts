@@ -1,5 +1,5 @@
 import type { Clip, Source, Edit, ClipSettings, HistoryEntry, Project, Movie, Gesture } from './types'
-import { autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
+import { routeFixes, autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
 
@@ -38,6 +38,8 @@ function rememberMedia(c: Source & { img: HTMLImageElement }) {
   const { id, img, video, date, gps, audio, duration, convertedOnly, contentId, live } = c
   assets.set(id, {
     id,
+    photosId: c.photosId,
+    linkedLive: c.linkedLive,
     img,
     date,
     gps,
@@ -52,6 +54,7 @@ function rememberMedia(c: Source & { img: HTMLImageElement }) {
 function editData(): Edit {
   return {
     movie: {
+      routeFixes: routeFixes.slice(),
       seconds: secs(),
       dates: $('dates').checked,
       progress: $('progress').checked,
@@ -117,6 +120,7 @@ function recordEdit() {
     else if (before.clips.some((c, i) => c.id !== data.clips[i].id)) label = 'clip order'
     else if (JSON.stringify(data.movie) !== JSON.stringify(before.movie)) {
       pane =
+        JSON.stringify(before.movie.routeFixes) !== JSON.stringify(data.movie.routeFixes) ||
         before.movie.mode !== data.movie.mode ||
         before.movie.curve !== data.movie.curve ||
         before.movie.autoZoomFactor !== data.movie.autoZoomFactor
@@ -137,6 +141,7 @@ function recordEdit() {
 }
 
 function setMovie(opts: Movie) {
+  routeFixes.splice(0, routeFixes.length, ...(opts.routeFixes ?? []))
   $('autoZoom').value = String(Math.log2(opts.autoZoomFactor ?? 1))
   $('seconds').value = String(opts.seconds)
   $('locationMode').selectedIndex = opts.mode

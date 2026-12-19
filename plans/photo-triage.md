@@ -1,6 +1,6 @@
 # Photo triage and route selection
 
-**Status** — Proposal for TripCut. No editor behavior has changed. This builds on the [integrated Photos browser](photos-browser.md).
+**Status** — Review and comparisons are proposed. Linked imports and GPS-only route points are available from Browse Photos. This builds on the [integrated Photos browser](photos-browser.md).
 
 ## The trip we want to tell
 
@@ -13,7 +13,7 @@ Let the user make two independent choices. **Which pictures belong in the movie?
 1. **Browse Photos.** Select a broad set from an album or date range. Choose **Review selection** beside the existing **Add to timeline** shortcut. The review includes the selected items across pages and albums, never the rest of the library.
 2. **Review moments.** Show a chronological contact sheet grouped by day and moment. Pick clear favorites directly. Open **Compare** only for close calls. A single item gets a quick keep or skip decision.
 3. **Review the cut.** See the chosen shots in order, the estimated running time and a route preview. Switch between the full selection and the picks to spot missing parts of the trip.
-4. **Add picks to timeline.** Copy only the chosen media, preserve chronological insertion and existing edits, and make the import and its route changes one undoable action.
+4. **Add picks to timeline.** Link only the chosen media by default, preserve chronological insertion and existing edits, and make the import and its route changes one undoable action.
 
 ### Review screen
 
@@ -71,12 +71,25 @@ Start with **Picks only** to preserve current behavior. Offer **All reviewed loc
 - Rebuild spans after insertion or deletion. If clips are manually reordered across time, fall back to a direct connection for ambiguous spans and show a warning. Keep the saved points available if chronological order is restored.
 - Apply existing missing-GPS interpolation along the enriched route. Verify hidden maps, identical coordinates, dateline crossings and multiple consecutive unlocated picks.
 
+## Import performance
+
+Reuse the [linked and GPS-only import paths](../README.md#browse-photos) for triage. The copy-originals option remains available for offline projects.
+
+| Step | What TripCut needs |
+| --- | --- |
+| Browse | Small thumbnails and basic metadata for the visible page |
+| Review | Capture times, GPS and identifiers for the selected batch. Request larger previews only for shots under inspection. |
+| Use GPS only | Time and coordinates. No original, paired video, FFmpeg pass or project media entry. |
+| Keep in movie | Link to Photos and save an editing preview. Fetch originals at export unless the user chooses to copy them up front. |
+
+Measure time to the first review screen separately from time to a fully saved project. Test a mixed batch of local and iCloud-only assets. Check that the number of original requests follows the number of picks and that GPS-only operations make zero resource requests. Never fetch an original just to fill in missing GPS.
+
 ## Implementation sequence
 
-1. **Review draft and contact sheet.** Extend [PhotosBrowser.swift](../PhotosBrowser.swift) with a batched metadata lookup for selected IDs, including full capture timestamps and optional GPS. The current browser rows only include day-level dates. Request larger previews on demand. In [web/photos.ts](../web/photos.ts), hand the selection to a separate review module before import. Autosave a local draft keyed by project and Photos identifiers, including groups, decisions, exclusions and current position. Resume after reopening, flag unavailable assets, and offer discard. Keep draft history separate from timeline undo.
+1. **Review draft and contact sheet.** Reuse the batched lookup in [PhotosBrowser.swift](../PhotosBrowser.swift), returning IDs and times even for candidates without GPS. The current browser rows only include day-level dates. Request larger previews on demand. In [web/photos.ts](../web/photos.ts), hand the selection to a separate review module before import. Autosave a local draft keyed by project and Photos identifiers, including groups, decisions, exclusions and current position. Resume after reopening, flag unavailable assets, and offer discard. Keep draft history separate from timeline undo.
 2. **Pairwise comparison.** Implement the comparison queue as a testable state transition. Add keyboard controls, undo, a filmstrip of alternatives and a summary. Run a small trial with one burst, a mixed moment and a long day. Check decision count, accidental skips and whether the user can recover a runner-up. Reuse the [browser preview work](photos-browser.md) when available.
-3. **Route without extra clips.** Add optional project route data and include it in [history](../web/history.ts) and [project storage](../projects.py). Older projects default to their current routes. In [web/map.ts](../web/map.ts), keep one camera per visible stop and build each connecting line from all fixes in that span. Keep route-only points out of the numbered stop list. Include route changes in [preview cache keys](../web/render.ts). Use the same geometry for review, live playback and export.
-4. **Commit and recover.** Reuse [timeline import](../web/editor.ts). On interruption or iCloud failure, keep pending choices available for retry without duplicating successful imports. Clear a completed draft after the project saves. Confirm that completed projects still play without Photos access.
+3. **Route without extra clips.** Reuse the saved GPS points in [history](../web/history.ts) and [project storage](../projects.py). Older projects default to their current routes. In [web/map.ts](../web/map.ts), keep one camera per visible stop and build each connecting line from all fixes in that span. Keep route-only points out of the numbered stop list. Include route changes in [preview cache keys](../web/render.ts). Use the same geometry for review, live playback and export.
+4. **Commit and recover.** Reuse [timeline import](../web/editor.ts). On interruption or iCloud failure, keep pending choices available for retry without duplicating successful imports. Clear a completed draft after the project saves. Test both linked and self-contained projects with Photos access revoked.
 
 ## Acceptance checks
 

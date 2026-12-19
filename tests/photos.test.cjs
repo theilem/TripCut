@@ -23,3 +23,10 @@ test('selection survives changing albums and supports backwards ranges and toggl
   selectPhoto(selection, ['e', 'b'], 1, -1, false)
   assert.deepEqual(selection, new Set(['other', 'a', 'c']))
 })
+
+test('GPS-only points are deduplicated and sorted before saving', () => {
+  const { mergeFixes } = require('../build/photos')
+  const a = { date: '2026-01-02T00:00:00', gps: [60, 9] }
+  const b = { date: '2026-01-03T00:00:00', gps: [61, 8] }
+  assert.deepEqual(mergeFixes([b], [a, b]), [a, b])
+})

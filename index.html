@@ -170,6 +170,10 @@
           </select></label
         >
         <label id="curveRow" hidden><input type="checkbox" id="curve" checked /> Smooth route</label>
+        <div id="extraRoute" class="row" hidden>
+          <small id="routeCount"></small>
+          <button class="light push" id="clearRoute">Clear GPS points</button>
+        </div>
         <div id="autoZoomRow" hidden>
           <div class="row">
             <label for="autoZoom">Trip auto zoom</label>
@@ -307,8 +311,10 @@
   <div class="photoToolbar">
     <strong id="photoCount" aria-live="polite"></strong>
     <button class="light" id="clearPhotos">Deselect all</button>
-    <small id="photoHint">Click to select · Shift-click for a range</small>
-    <button class="push" id="importPhotos" disabled>Add to timeline</button>
+    <label><input id="copyOriginals" type="checkbox" /> Copy originals now</label>
+    <button class="push light" id="gpsOnly" title="Save dates and locations without adding clips" disabled>Use GPS only</button>
+    <button id="importPhotos" disabled>Add to timeline</button>
+    <small id="photoHint" role="status"></small>
   </div>
 </dialog>
 <dialog id="library" aria-labelledby="libraryTitle">

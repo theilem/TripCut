@@ -1,5 +1,5 @@
 import type { Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
-import { autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
+import { routeFixes, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
 import { sheet } from './snapshots'
 
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -26,10 +26,11 @@ function atlas(end = false): Atlas | null {
       gap = xs[i] - xs[i - 1]
       start = xs[i]
     }
-  const raw = fixes.map<Point>(({ gps: [lat, lon] }) => {
+  function projectGPS([lat, lon]: GPS): Point {
     let x = (lon + 180) / 360
     return [x < start ? x + 1 : x, (1 - Math.asinh(Math.tan(clamp(lat, -85, 85) * rad)) / Math.PI) / 2]
-  })
+  }
+  const raw = fixes.map((c) => projectGPS(c.gps))
   const box = bounds(raw),
     floor = 1 / (40075017 * Math.max(0.08, Math.cos(fixes[0].gps[0] * rad)))
   const unit = Math.min(1 / 480, Math.max(box.w / 358, box.h / 226, 10 * floor))
@@ -55,7 +56,12 @@ function atlas(end = false): Atlas | null {
     const base = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
     return clamp(base * factor, min, max)
   })
-  const { stops, positions, lines, zooms } = interpolateStops(fixes, points, defaults, min, max)
+  const paths = routePaths(fixes, points, ([lat, lon], anchor) => {
+    const [x, y] = projectGPS([lat, lon])
+    const dx = x - box.x
+    return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
+  })
+  const { stops, positions, lines, zooms } = interpolateStops(fixes, points, defaults, min, max, paths)
   const cameras = positions.map((p, i) => {
     const auto = zooms[i]
     const c = stops[i],
@@ -88,10 +94,52 @@ function atlas(end = false): Atlas | null {
   }
 }
 
+// Intermediate GPS samples bend the route without creating cameras, numbered
+// markers or cuts. Only use unambiguous chronological spans.
+function routePaths(fixes: Clip[], points: Point[], project: (gps: GPS, anchor: Point) => Point) {
+  const smooth = $('curve').checked
+  const paths = geometry(points, smooth)
+  if (!routeFixes.length) return paths
+  let latest = ''
+  for (let i = 0; i < paths.length; i++) {
+    const start = fixes[i].date,
+      end = fixes[i + 1].date
+    if (start > latest) latest = start
+    if (!start || !end || start < latest || start >= end) continue
+    const via = [points[i]]
+    let lo = 0,
+      hi = routeFixes.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (routeFixes[mid].date <= start) lo = mid + 1
+      else hi = mid
+    }
+    for (let j = lo; j < routeFixes.length && routeFixes[j].date < end; j++) {
+      const point = project(routeFixes[j].gps, via.at(-1)!)
+      if (distance(via.at(-1)!, point) > 0.001) via.push(point)
+    }
+    if (via.length === 1) continue
+    via.push(points[i + 1])
+    const joined: Route = [{ p: points[i], s: 0 }]
+    for (const section of geometry(via, smooth, smooth ? 12 : 1)) {
+      const offset = joined.at(-1)!.s
+      for (const sample of section.slice(1)) joined.push({ p: sample.p, s: sample.s + offset })
+    }
+    paths[i] = joined
+  }
+  return paths
+}
+
 // Split the existing projected route rather than fitting a new spline through
 // estimated locations. This preserves bends, dateline crossings and real stops.
-function interpolateStops(fixes: Clip[], points: Point[], defaults: number[], min: number, max: number) {
-  const paths = geometry(points, $('curve').checked)
+function interpolateStops(
+  fixes: Clip[],
+  points: Point[],
+  defaults: number[],
+  min: number,
+  max: number,
+  paths: Route[]
+) {
   if (fixes.length === clips.length)
     return { stops: fixes, positions: points, lines: paths, zooms: defaults }
 
@@ -137,7 +185,7 @@ function interpolateStops(fixes: Clip[], points: Point[], defaults: number[], mi
   return { stops, positions, lines, zooms }
 }
 
-function geometry(points: Point[], smooth: boolean) {
+function geometry(points: Point[], smooth: boolean, steps = 128) {
   function control(i: number, j: number) {
     const a = points[i],
       b = points[j],
@@ -150,14 +198,14 @@ function geometry(points: Point[], smooth: boolean) {
   }
   return points
     .slice(1)
-    .map((end, i) => segment(points[i], control(i, i + 1), control(i + 1, i), end, smooth))
+    .map((end, i) => segment(points[i], control(i, i + 1), control(i + 1, i), end, smooth, steps))
 }
 
 // Sample the same cubic used for the map, then move by distance along it.
-function segment(a: Point, b: Point, c: Point, d: Point, smooth: boolean) {
+function segment(a: Point, b: Point, c: Point, d: Point, smooth: boolean, steps: number) {
   const samples = [{ p: a, s: 0 }]
-  for (let k = 1; k <= 128; k++) {
-    const t = k / 128,
+  for (let k = 1; k <= steps; k++) {
+    const t = k / steps,
       u = 1 - t
     const p = a.map((v, j) =>
       smooth

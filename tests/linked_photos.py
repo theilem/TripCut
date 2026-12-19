@@ -1,0 +1,90 @@
+"""Simulate PhotoKit with local fixtures. Never request library access."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import server
+from projects import Projects
+
+
+def check():
+    requests = []
+    server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x48',
+               '-frames:v', '1', 'poster.jpg')
+    server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=640x480',
+               '-frames:v', '1', 'original.jpg')
+    server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=30',
+               '-t', '1', '-c:v', 'libx264', 'video.mov')
+    poster, original, video = [(server.root/name).read_bytes() for name in ('poster.jpg', 'original.jpg', 'video.mov')]
+    fix = dict(date='2026-05-01T10:00:00', gps=[60, 10])
+
+    def helper(work):
+        req = json.loads((work/'request.json').read_text())
+        requests.append(req.get('kind', req['action']))
+        if req['action'] == 'metadata':
+            return dict(status='ok', matches={'0': fix, '1': {'date': ''}})
+        if req['action'] == 'link':
+            rows = {}
+            for n, asset in enumerate(req['assets']):
+                (work/f'{n}.jpg').write_bytes(poster)
+                rows[str(n)] = dict(fix, video=asset == 'video', name=asset, linkedLive=asset == 'live', duration=1)
+            return dict(status='ok', matches=rows)
+        assert req['action'] == 'resolve'
+        kind = req['kind']
+        path = 'media.mov' if kind in ('live', 'proxy') else 'media.input'
+        (work/path).write_bytes(original if kind == 'photo' else video)
+        return dict(status='ok')
+
+    with patch.object(server, 'photos_helper', side_effect=helper):
+        fixes = server.browse_photos(dict(action='metadata', assets=['a','b']))['rows']
+        assert fixes == [fix] and not server.items
+        rows = server.browse_photos(dict(action='link', assets=['photo','video','live']))['rows']
+        assert requests == ['metadata', 'link']
+        clips = [dict(id=r['source']['id'], name=r['name']) for r in rows]
+        photo, movie, live = [c['id'] for c in clips]
+        pid = '9'*16
+        home = server.root/'projects'
+        doc = dict(id=pid, name='test', revision=0, clips=clips, movie=dict(routeFixes=fixes))
+        Projects(home, server.root, server.items).save(doc)
+        assert not list((home/pid/'Media').iterdir())
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, 'root', Path(folder)):
+            server.items.clear()
+            library = Projects(home, server.root, server.items)
+            assert library.load(pid)['movie']['routeFixes'] == fixes
+            assert server.items[live]['linkedLive']
+            assert requests == ['metadata','link']
+            server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=black@0:s=2x2,format=rgba',
+                       '-frames:v', '1', photo+'.png')
+            def pixel(preview):
+                file = server.render([dict(id=photo, seconds=0.5)], preview)
+                return server.run('ffmpeg','-v','error','-i',file,'-frames:v','1','-vf','scale=1:1',
+                                  '-pix_fmt','rgb24','-f','rawvideo','-')
+            assert pixel(True)[0] > 120
+            assert requests == ['metadata', 'link']
+            with patch.object(server, 'photos_helper', return_value=dict(status='missing')):
+                try:
+                    pixel(False)
+                    raise AssertionError('export used a poster in place of a missing original')
+                except server.PhotosUnavailable:
+                    pass
+            if (server.base/'Media').is_file():
+                assert pixel(False)[2] > 120
+                assert requests.pop() == 'photo'
+            assert server.video_source(movie,True) == movie+'.proxy.mov'
+            server.video_source(movie,True)
+            server.video_source(movie,False)
+            server.resolve_photos(live,'live')
+            assert requests == ['metadata','link','proxy','video','live']
+            assert server.items[live]['live']['duration'] == 1
+            doc['revision'] = 1
+            library.save(doc)
+            assert not list((home/pid/'Media').iterdir())
+            assert (server.root/(photo+'.jpg')).read_bytes() == poster
+    print('GPS-only reads, linked project reopening, media cache and export checks passed')
+
+
+if __name__ == '__main__':
+    check()

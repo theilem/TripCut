@@ -188,8 +188,9 @@ function finishImport(imported: Clip[], bad: string[], notice: string) {
   }
   flush()
   msg(
-    notice + (bad.length ? 'Skipped ' + bad.join(', ') + '. ' : '') +
-      (imported.some((c) => c.live)
+    notice +
+      (bad.length ? 'Skipped ' + bad.join(', ') + '. ' : '') +
+      (imported.some((c) => c.live || c.linkedLive)
         ? 'Live Photo paired. Choose Play Live Photo under Photo motion. '
         : '') +
       clips.filter((x) => !x.date).length +
@@ -206,7 +207,11 @@ async function attachLive(photo: Clip, file?: File) {
   lock(true)
   try {
     let paired: Clip
-    if (file) {
+    if (photo.linkedLive && !file) {
+      msg('Loading Live Photo recording from Photos…')
+      const live = await post(`linked-live/${photo.id}`)
+      paired = { ...photo, live }
+    } else if (file) {
       paired = await pairPhoto(photo, (await post('video', file)).id)
     } else {
       const { imported, notice } = await findLivePhotos([photo])
@@ -219,7 +224,12 @@ async function attachLive(photo: Clip, file?: File) {
     refresh()
     msg('Live Photo attached. Choose a pan, zoom or still to return to the photo.')
   } catch {
-    msg('Could not attach this movie. Choose the matching MOV exported with the original photo.')
+    refresh()
+    msg(
+      photo.linkedLive
+        ? 'Recording unavailable. Check Photos access and iCloud, then try again.'
+        : 'Could not attach this movie. Choose the matching MOV exported with the original photo.'
+    )
   } finally {
     lock(false)
   }

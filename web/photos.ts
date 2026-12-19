@@ -1,6 +1,6 @@
-import { $, editorState, picture, post } from './core'
-import { edit, finishImport, lock } from './editor'
-import type { Clip, Source } from './types'
+import { $, editorState, picture, post, routeFixes, msg } from './core'
+import { edit, finishImport, lock, refresh } from './editor'
+import type { Clip, Source, RouteFix } from './types'
 
 interface Album {
   id: string
@@ -16,6 +16,8 @@ interface Asset {
   thumbnail: string
 }
 export type PhotoResponse =
+  | { status: 'ok'; action: 'link'; rows: { name: string; source: Source }[] }
+  | { status: 'ok'; action: 'metadata'; rows: RouteFix[] }
   | { status: 'ok'; albums?: Album[]; rows: Asset[]; total: number; next: number }
   | { status: 'ok'; name: string; source: Source; missingRecording: boolean }
   | { status: 'denied' | 'missing' | 'unavailable' | 'invalid' }
@@ -50,7 +52,18 @@ export function selectPhoto(
 }
 
 const filters = { all: 'All Photos', favorites: 'Favorites', videos: 'Videos', live: 'Live Photos' }
-const hint = 'Click to select · Shift-click for a range'
+export function mergeFixes(existing: RouteFix[], additions: RouteFix[]) {
+  const unique = new Map<string, RouteFix>()
+  for (const point of [...existing, ...additions])
+    unique.set(JSON.stringify([point.date, point.gps]), point)
+  return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+function hint() {
+  $('photoHint').textContent = $('copyOriginals').checked
+    ? 'Timeline clips include originals. GPS only saves locations and times without adding clips.'
+    : 'Timeline clips link to Photos for playback and export. GPS only saves locations and times without adding clips.'
+}
 function button(title: string, click: (event: MouseEvent) => void) {
   const el = document.createElement('button')
   el.textContent = title
@@ -76,7 +89,10 @@ export function initPhotos() {
 
   function update() {
     $('photoCount').textContent = selected.size + ' selected'
-    $('clearPhotos').disabled = $('importPhotos').disabled = !selected.size || importing
+    $('gpsOnly').disabled =
+      $('clearPhotos').disabled =
+      $('importPhotos').disabled =
+        !selected.size || importing
     $('selectPage').disabled = !tiles.size
     tiles.forEach((tile, id) => tile.setAttribute('aria-pressed', String(selected.has(id))))
   }
@@ -181,10 +197,19 @@ export function initPhotos() {
     try {
       const page = await post(
         'photos-browser',
-        JSON.stringify({ action: 'page', filter, album, from, through, offset, includeAlbums: !albums })
+        JSON.stringify({
+          action: 'page',
+          filter,
+          album,
+          from,
+          through,
+          offset,
+          includeAlbums: !albums,
+          pixels: Math.ceil(210 * window.devicePixelRatio)
+        })
       )
       if (request !== version) return
-      if (page.status !== 'ok' || !('rows' in page)) {
+      if (page.status !== 'ok' || !('total' in page)) {
         return showError(
           page.status === 'denied'
             ? 'Allow TripCut Photos in System Settings → Privacy & Security → Photos, then retry.'
@@ -203,11 +228,12 @@ export function initPhotos() {
       more.hidden = offset >= page.total
       update()
     } catch {
-      if (request === version) showError('Could not open Photos. Check the TripCut Photos helper and retry.')
+      if (request === version)
+        showError('Could not open Photos. Check the TripCut Photos helper and retry.')
     }
   }
 
-  async function importSelection() {
+  async function importSelection(gpsOnly: boolean) {
     if (importing || !selected.size) return
     importing = true
     stop = false
@@ -217,32 +243,91 @@ export function initPhotos() {
     $('photoNav').inert = $('photoScroll').inert = true
     $('photoFrom').disabled = $('photoThrough').disabled = true
     $('photoReset').hidden = true
-    $('closePhotos').textContent = 'Stop after this item'
+    const action = gpsOnly ? 'metadata' : $('copyOriginals').checked ? 'import' : 'link'
+    $('copyOriginals').disabled = true
+    $('closePhotos').textContent = action === 'import' ? 'Stop after this item' : 'Stop after batch'
     update()
     const batch: Clip[] = []
+    const points: RouteFix[] = []
     let failed = 0,
-      stills = 0
+      stills = 0,
+      missing = 0
     const ids = [...selected]
-    for (const [index, asset] of ids.entries()) {
-      if (stop) break
+    const size = gpsOnly ? 256 : action === 'link' ? 16 : 1
+    for (let index = 0; index < ids.length && !stop; index += size) {
+      const assets = ids.slice(index, index + size)
       $('photoHint').textContent =
-        'Importing ' + (index + 1) + ' of ' + ids.length + ' · iCloud downloads may take a moment'
+        (gpsOnly ? 'Reading locations' : action === 'link' ? 'Linking previews' : 'Copying originals') +
+        ' · ' +
+        index +
+        ' of ' +
+        ids.length +
+        ' complete'
       try {
-        const result = await post('photos-browser', JSON.stringify({ action: 'import', asset }))
-        if (result.status !== 'ok' || !('source' in result)) throw Error('Unavailable')
-        batch.push({
-          ...result.source,
-          name: result.name,
-          img: await picture(result.source.id + '.jpg')
-        })
-        if (result.missingRecording) stills++
+        const result = await post(
+          'photos-browser',
+          JSON.stringify(action === 'import' ? { action, asset: assets[0] } : { action, assets })
+        )
+        if (result.status !== 'ok' || 'total' in result) throw Error('Unavailable')
+        if ('action' in result && result.action === 'metadata') {
+          points.push(...result.rows)
+          missing += assets.length - result.rows.length
+          continue
+        }
+        const rows = 'source' in result ? [result] : result.rows
+        if ('source' in result && result.missingRecording) stills++
+        const decoded = await Promise.allSettled(
+          rows.map(
+            async ({ source, name }): Promise<Clip> => ({
+              ...source,
+              name,
+              img: await picture(source.id + '.jpg')
+            })
+          )
+        )
+        failed += assets.length - rows.length
+        for (const row of decoded) {
+          if (row.status === 'fulfilled') batch.push(row.value)
+          else failed++
+        }
       } catch {
-        failed++
+        failed += assets.length
       }
     }
     importing = false
-    dialog.close()
+    $('copyOriginals').disabled = false
+    if (!points.length && !batch.length) {
+      lock(false)
+      editorState.gesture = null
+      $('photoNav').inert = $('photoScroll').inert = false
+      $('photoFrom').disabled = $('photoThrough').disabled = false
+      $('photoReset').hidden = false
+      $('closePhotos').textContent = 'Close'
+      update()
+      $('photoHint').textContent = failed
+        ? 'No items added. Check Photos access and retry.'
+        : 'No locations with capture times found in this selection.'
+      return
+    }
+    close()
+    if (gpsOnly) {
+      const total = mergeFixes(routeFixes, points)
+      const added = total.length - routeFixes.length
+      routeFixes.splice(0, routeFixes.length, ...total)
+      editorState.gesture = null
+      lock(false)
+      refresh()
+      msg(
+        (stop ? 'Stopped. ' : '') +
+          added +
+          ' route points added. ' +
+          (failed + missing) +
+          ' unavailable or missing GPS or time. Points appear between dated map stops. No media copied.'
+      )
+      return
+    }
     const notice =
+      (action === 'link' ? batch.length + ' linked to Photos. ' : '') +
       (stop ? 'Import stopped. ' : '') +
       (failed ? failed + ' could not be imported. ' : '') +
       (stills ? stills + ' imported without Live Photo motion. ' : '')
@@ -270,25 +355,28 @@ export function initPhotos() {
     anchor = -1
     update()
   }
-  $('importPhotos').onclick = importSelection
+  $('copyOriginals').onchange = hint
+  $('importPhotos').onclick = () => importSelection(false)
+  $('gpsOnly').onclick = () => importSelection(true)
   function close() {
     if (importing) {
       stop = true
       $('closePhotos').textContent = 'Stopping…'
-    } else dialog.close()
-  }
-  $('closePhotos').onclick = close
-  dialog.oncancel = (e) => {
-    e.preventDefault()
-    close()
-  }
-  dialog.onclose = () => {
+      return
+    }
+    // Clear synchronously so a quick reopen cannot reuse the previous selection.
+    dialog.close()
     version++
     selected.clear()
     tiles.clear()
     albums = undefined
     grid.replaceChildren()
     $('photoAlbums').replaceChildren()
+  }
+  $('closePhotos').onclick = close
+  dialog.oncancel = (e) => {
+    e.preventDefault()
+    close()
   }
   $('browsePhotos').onclick = () => {
     if (!editorState.ready || editorState.busy) return
@@ -297,7 +385,7 @@ export function initPhotos() {
     $('photoFrom').disabled = $('photoThrough').disabled = false
     $('photoReset').hidden = false
     $('closePhotos').textContent = 'Close'
-    $('photoHint').textContent = hint
+    hint()
     $('albumSearch').value = ''
     dialog.showModal()
     choose('all', '', filters.all)

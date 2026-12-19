@@ -201,7 +201,13 @@ async function loadLive(p: Player, i: number, pos: number) {
     displayLive(p, pos)
     runLive(p)
   } catch (e) {
-    if (valid()) liveError(p, 'Clip unavailable. Retry or use Rendered preview.')
+    if (valid())
+      liveError(
+        p,
+        c.photosId
+          ? 'Linked clip unavailable. Check Photos access and iCloud, then retry.'
+          : 'Clip unavailable. Retry or use Rendered preview.'
+      )
   }
 }
 

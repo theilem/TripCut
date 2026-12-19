@@ -1,5 +1,5 @@
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
-import { hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
+import { routeFixes, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
 import { configureClip, stopMotion, drawSource, showPane } from './clips'
 import { atlas, paintMap } from './map'
 import { refresh, changeClip } from './editor'
@@ -22,6 +22,8 @@ function zoomLabel(z: number) {
 
 function configure(c: Clip) {
   configureClip(c)
+  $('extraRoute').hidden = !routeFixes.length
+  $('routeCount').textContent = routeFixes.length + ' GPS-only points'
   $('autoZoomRow').hidden = !mode()
   const factor = autoZoomFactor()
   const label = Number(factor.toFixed(2)) + '×'
@@ -199,6 +201,10 @@ function cancelMapDrag() {
 }
 
 function initMapControls() {
+  $('clearRoute').onclick = () => {
+    routeFixes.length = 0
+    refresh()
+  }
   $('mapStart').onclick = () => {
     editorState.endClip = null
     refresh()

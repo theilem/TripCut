@@ -1,7 +1,19 @@
 import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
-import { autoZoomFactor, ease, editorState, clips, mode, $, post, movie, apiRoot, msg } from './core'
+import {
+  routeFixes,
+  autoZoomFactor,
+  ease,
+  editorState,
+  clips,
+  mode,
+  $,
+  post,
+  movie,
+  apiRoot,
+  msg
+} from './core'
 import { stopMotion } from './clips'
 import { settings, sideFrames, durationOf } from './clip-settings'
 import { lock, edit } from './editor'
@@ -51,6 +63,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     clips.map((c) => [c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds]),
     mode(),
     autoZoomFactor(),
+    routeFixes,
     $('curve').checked,
     $('dates').checked,
     $('progress').checked
@@ -138,8 +151,12 @@ function initRender() {
           : 'Movie ready. Download before ending the session.'
       )
       $('link').click()
-    } catch {
-      msg('Export failed. Check free disk space and the launcher window for details.')
+    } catch (error) {
+      msg(
+        error instanceof Error && error.message === 'photos-unavailable'
+          ? 'Export stopped. A linked original is unavailable. Check Photos access, library and iCloud, then retry.'
+          : 'Export failed. Check free disk space and the launcher window for details.'
+      )
     } finally {
       if (movie.hidden) edit()
       else previewTime()

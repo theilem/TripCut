@@ -212,3 +212,23 @@ test('estimates cross the dateline and stop at the first and last known position
   clips[2].gps = null
   assert.equal(atlas(), null)
 })
+
+test('GPS-only fixes shape the trajectory without adding clips, camera stops or changing zoom', (t) => {
+  const { routeFixes } = require('../build/core')
+  const { setMovie, projectState } = require('../build/history')
+  const { element } = require('./editor.cjs')
+  element('projectName').value = 'Test trip'
+  t.after(() => { routeFixes.length = 0 })
+  const before = atlas()
+  routeFixes.push({ date: '2026-01-02T00:00:00', gps: [60.2, 8.5] })
+  const movie = JSON.parse(projectState()).movie
+  routeFixes.length = 0
+  setMovie(movie)
+  const after = atlas()
+  assert.deepEqual(after.stops, before.stops)
+  assert.deepEqual(after.cameras, before.cameras)
+  assert.ok(after.lines[0].some(({ p }) => p[1] < -1))
+  assert.deepEqual(after.lines[1], before.lines[1])
+  clips[1].gps = null
+  assert.ok(atlas().points[1][1] < -1)
+})

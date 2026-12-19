@@ -18,3 +18,4 @@ node "$root/node_modules/typescript/bin/tsc" --noEmit false --module commonjs \
     --moduleResolution node --outDir "$tmp/build"
 node --test "$tmp"/tests/*.test.cjs
 python3 -B tests/video_orientation.py
+python3 -B tests/linked_photos.py

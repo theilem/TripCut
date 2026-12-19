@@ -1,3 +1,4 @@
+import threading
 import http.client,errno,os,subprocess as sp,json,re,tempfile,secrets,shutil,mimetypes,datetime
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -41,7 +42,7 @@ def pair_live(photo_id,movie_id):
   try:os.link(root/src,root/dst)
   except OSError:shutil.copyfile(root/src,root/dst)
  link(photo_id+'.jpg',i+'.jpg')
- if not photo.get('convertedOnly'):link(photo_id+'.input',i+'.input')
+ if not photo.get('convertedOnly') and not photo.get('photosId'):link(photo_id+'.input',i+'.input')
  link(movie_id+'.input',i+'.mov')
  items[i]=dict(photo,id=i,live=dict(duration=movie['duration'],audio=movie.get('audio',False)))
  return items[i]
@@ -54,14 +55,35 @@ def photos_helper(work):
  return json.loads((work/'result.json').read_text())
 
 def browse_photos(request):
- if request.get('action') not in ('page','import'):raise ValueError()
+ action=request.get('action')
+ if action not in ('page','import','link','metadata'):raise ValueError()
+ if action in ('link','metadata'):
+  ids=request['assets']
+  if not isinstance(ids,list) or len(ids)>256 or not all(isinstance(a,str) for a in ids):raise ValueError()
  with tempfile.TemporaryDirectory(dir=root) as folder:
   work=Path(folder)
   (work/'request.json').write_text(json.dumps(request))
   response=photos_helper(work)
   if response['status']!='ok':return dict(status=response['status'])
   data=response['matches']
-  if request['action']=='page':return dict(data,status='ok')
+  if action=='page':return dict(data,status='ok')
+  if action in ('link','metadata'):
+   rows=[]
+   for index,asset in enumerate(ids):
+    row=data.get(str(index))
+    if not row:continue
+    if action=='metadata':
+     if row.get('gps') and row.get('date'):rows.append(dict(date=row['date'],gps=row['gps']))
+     continue
+    i=secrets.token_hex(8)
+    if row['video'] and row['duration']<=0:continue
+    os.replace(work/(str(index)+'.jpg'),root/(i+'.jpg'))
+    info=dict(id=i,photosId=asset,video=row['video'],date=row['date'],gps=row.get('gps'),
+              linkedLive=row['linkedLive'])
+    if row['video']:info['duration']=row['duration']
+    items[i]=info
+    rows.append(dict(name=row['name'],source=info))
+   return dict(status='ok',rows=rows,action=action)
   i=secrets.token_hex(8)
   os.replace(work/'media.input',root/(i+'.input'))
   source=ingest(i,data['video'])
@@ -79,6 +101,48 @@ def browse_photos(request):
     items.pop(i)
     for ext in ('.input','.jpg'):(root/(i+ext)).unlink(missing_ok=True)
   return dict(status='ok',name=data['name'],source=source,missingRecording=data['live'] and not source.get('live'))
+
+class PhotosUnavailable(Exception):
+ pass
+
+# Coalesce overlapping playback, scrub and export requests. Only complete,
+# validated resources are published in this launch's temporary directory.
+photos_lock=threading.Lock()
+resolved_info={}
+def resolve_photos(i,kind):
+ item=items[i]
+ suffix={'video':'.input','proxy':'.proxy.mov','photo':'.export.jpg','live':'.mov'}[kind]
+ target=root/(i+suffix)
+ with photos_lock:
+  if target.exists():
+   item.update(resolved_info.get(target,{}))
+   return target.name
+  with tempfile.TemporaryDirectory(dir=root) as folder:
+   work=Path(folder)
+   request=dict(action='resolve',asset=item['photosId'],kind=kind)
+   (work/'request.json').write_text(json.dumps(request))
+   try:
+    if photos_helper(work)['status']!='ok':raise PhotosUnavailable()
+    src=work/('media.mov' if kind in ('proxy','live') else 'media.input')
+    if kind=='photo':
+     # Use the same oriented, export-resolution conversion as file imports.
+     run(base/'Media','photo',src,work/'full.jpg')
+     src=work/'full.jpg'
+    else:
+     probe=json.loads(run('ffprobe','-v','error','-show_format','-show_streams','-of','json',src))
+     audio=any(s['codec_type']=='audio' for s in probe['streams'])
+     if not any(s['codec_type']=='video' for s in probe['streams']):raise PhotosUnavailable()
+     details={'live':dict(duration=float(probe['format']['duration']),audio=audio)} if kind=='live' else {kind+'Audio':audio}
+     resolved_info[target]=details
+     item.update(details)
+    os.replace(src,target)
+   except (OSError,ValueError,KeyError,sp.SubprocessError) as error:
+    raise PhotosUnavailable() from error
+ return target.name
+
+def video_source(i,preview):
+ if not items[i].get('photosId'):return i+'.input'
+ return resolve_photos(i,'proxy' if preview else 'video')
 
 def attach_recording(i,path):
  movie=secrets.token_hex(8)
@@ -145,9 +209,15 @@ def render(order,preview=False):
  for k,row in enumerate(order):
   i=row['id']; item=items[i]
   live=not item['video'] and row.get('motion')=='live'
-  if live:item=item['live']
   v=live or item['video']
-  source=i+('.mov' if live else '.input' if v else '.jpg')
+  if live:
+   source=resolve_photos(i,'live') if item.get('linkedLive') else i+'.mov'
+   item=item['live']
+  elif v:
+   source=video_source(i,preview)
+   if item.get('photosId'):item=dict(item,audio=item.get('proxyAudio' if preview else 'videoAudio',True))
+  else:
+   source=resolve_photos(i,'photo') if item.get('photosId') and not preview else i+'.jpg'
   speed=bounded(row.get('speed',1),.25,4) if v else 1
   start=bounded(row.get('start',0),0,max(0,item['duration']-.1)) if v else 0
   stop=bounded(row.get('end',item.get('duration',0)),start+.1,item['duration']) if v else 0
@@ -301,10 +371,13 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(ingest(i,op=='video'))
    if op in ('render','preview'):return self.reply(render(json.loads(self.rfile.read(n)),op=='preview'))
    i=op.split('/')[-1];item=items[i]
+   if op=='linked-live/'+i and item.get('linkedLive'):
+    resolve_photos(i,'live')
+    return self.reply(item['live'])
    if op=='frame/'+i and item['video']:
     time=bounded(self.rfile.read(n),0,max(0,item['duration']-.08))
     name=secrets.token_hex(8)+'.jpg'
-    run('ffmpeg','-loglevel','error','-ss',str(time),'-i',i+'.input','-frames:v','1','-vf','scale=1280:720:force_original_aspect_ratio=decrease',name)
+    run('ffmpeg','-loglevel','error','-ss',str(time),'-i',video_source(i,True),'-frames:v','1','-vf','scale=1280:720:force_original_aspect_ratio=decrease',name)
     if not (root/name).exists():raise ValueError()
     return self.reply(name)
    if op in ('incoming/'+i,'outgoing/'+i):
@@ -312,6 +385,8 @@ class Handler(BaseHTTPRequestHandler):
    if op=='overlay/'+i:
     (root/(i+'.png')).write_bytes(self.rfile.read(n));return self.reply(True)
    self.send_error(404)
+  except PhotosUnavailable:
+   self.send_error(424,'Photos resource unavailable')
   except Exception as e:
    print(type(e).__name__,getattr(e,'stderr',b'')[-500:]);self.send_error(422)
 HOST,PORT='127.0.0.1',8747

@@ -21,6 +21,8 @@ export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   transitionSeconds?: number | null
 }
 export interface Media {
+  photosId?: string
+  linkedLive?: boolean
   id: string
   date: string
   gps?: GPS | null
@@ -36,7 +38,12 @@ export type Clip = Source &
     frame?: HTMLImageElement
     head?: number
   }
+export interface RouteFix {
+  date: string
+  gps: GPS
+}
 export interface Movie {
+  routeFixes?: RouteFix[]
   seconds: number
   dates: boolean
   progress: boolean

@@ -41,7 +41,14 @@ Run `python3 -B tests/live_photo_media.py` on macOS after launching once to chec
 
 Choose **Browse Photos** and grant TripCut Photos access if prompted. Search album names, expand nested folders, or choose All Photos, Favorites, Videos or Live Photos. Both date boundaries are inclusive in your Mac’s time zone. The browser loads 48 items at a time, newest first. It uses local thumbnails, so some iCloud items may show **No preview**.
 
-Click to toggle items or Shift-click to select a range. **Select loaded** includes all loaded pages in the current view. Selections persist across albums and filters until you close the dialog. **Add to timeline** copies the selected items into the project in capture order. **Stop after this item** keeps completed imports. Imports can download media from iCloud. Live Photos use the selected library item’s own recording when available.
+Click to toggle items or Shift-click to select a range. **Select loaded** includes all loaded pages in the current view. Selections persist across albums and filters until you close the dialog. The browser requests higher-quality thumbnails sized for the display. iCloud-only media may have a smaller local preview or none.
+
+- **Add to timeline** links the selection to Photos by default. TripCut saves editing previews and identifiers in batches of 16. The project reopens with those previews. Keep the originals in the same Photos library. Playback and scrubbing can fetch video previews, and selecting Play Live Photo retrieves its recording. Export requests full-quality sources from Photos and fails if a required source is missing. Fetches may need iCloud. The export cache lasts for the current session.
+- **Copy originals now** uses the self-contained import path for the selected items. Choose this before adding media if the project needs to travel or work independently of Photos. Existing copied assets stay unchanged.
+- **Use GPS only** reads selected coordinates and capture times in batches of 256. It saves no image, video or Photos identifier. These points shape the line between chronologically ordered, dated GPS stops without adding clips, numbered markers or time. Missing fixes or dates are skipped. The Map tab shows the saved count and lets you clear these points. Undo and redo cover these changes. GPS points can remain in undo history.
+- **Stop after batch** keeps completed batches. Copied originals can be stopped after the current item.
+
+Linked clips and GPS-only imports use Photos capture times in the Mac’s time zone. Media imported from other sources can contain local camera times instead. Check the sequence if mixing time zones.
 
 The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. The helper reads the library without modifying it. Use **Add media** for file import without Photos access.
 
@@ -53,10 +60,10 @@ Safari can supply just a still. For drops of unpaired photos (including Finder d
 
 For manual pairing, in Photos, choose **File → Export → Export Unmodified Original**. Import the original image and its MOV together. TripCut pairs them by Apple content identifier. When identifiers are missing it accepts a unique matching filename stem and a MOV up to five seconds long. Import files separately to keep them as independent clips.
 
-Choose **Clip → Photo motion → Play Live Photo** to play the recording once with its original sound and duration. Returning to a still, pan or zoom restores the photo duration. If the photo is already in your project, select **Attach Live Photo MOV** and choose its matching movie. Both originals are saved in the project.
+Choose **Clip → Photo motion → Play Live Photo** to play the recording once with its original sound and duration. Returning to a still, pan or zoom restores the photo duration. If the photo is already in your project, select **Attach Live Photo MOV** and choose its matching movie. Manually attached recordings are saved in the project. Linked Live Photos still depend on Photos.
 
 ## Media and privacy
 
 Drag in photos and videos from Finder or Photos. Export unmodified originals from Photos to preserve capture times and GPS. Apple Maps uses online map imagery. Choose Offline route to display the route without fetching map backgrounds.
 
-TripCut autosaves edits and media under `Projects/`. This folder is excluded from Git. Back it up separately to preserve your trips.
+TripCut autosaves edits and media under `Projects/`. This folder is excluded from Git. Back it up separately and keep a backup of your Photos library for linked originals.
