@@ -354,7 +354,7 @@ function paintMap(
     h.fillStyle = color
     h.fill()
   }
-  let active = i !== j && t > 0 && t < 1 ? -1 : i
+  const active = i === j || t <= 0 ? i : t >= 1 ? j : -1
   for (const k of [...pts.keys()].sort((a, b) => Number(a === active) - Number(b === active))) {
     const v = pts[k]
     if (v[0] < -24 || v[0] > 504 || v[1] < -24 || v[1] > 364) continue

@@ -23,9 +23,17 @@ The launcher installs locked web dependencies on first use and builds the editor
 
 ## Development
 
-Run `npm ci` after cloning. Use `npm run check` for strict type checking and `npm run build` for a checked production build. Launch TripCut normally, then use `npm run dev` in another terminal for watched builds and reload the bookmarked page after changes. The watcher writes to `dist/` so local media and project requests always go through the Python server. Run the separate type check before committing.
+Run `npm ci` after cloning. Use `npm run check` for strict type checking and `npm run build` for a checked production build. Launch TripCut normally, then use `npm run dev` in another terminal for watched builds and reload the bookmarked page after changes. The watcher writes to `dist/` so local media and project requests always go through the Python server. Run `npm test` before committing.
 
 Shared data contracts live in `web/types.ts`. Build output, dependencies, and the optional local Node runtime are excluded from Git.
+
+## Regression tests
+
+Run `npm test` or `bash tests/run.sh` after installing dependencies. The shell command also works with a local Node installation in `.toolchain/bin`. The suite type-checks the editor, compiles into a temporary directory, and runs Node’s built-in test runner.
+
+Enable the pre-push check once per clone with `git config --local core.hooksPath .githooks`. Git runs the suite against the commit at the tip of each branch being pushed, using the installed TypeScript compiler. A failure stops the push. Uncommitted edits stay out of these checks.
+
+The tests use synthetic media, a controlled playback clock and recorded canvas drawing commands. They cover route animation, map coverage, timeline timing, seeking and agreement between live and rendered overlays. They run offline without opening saved trips. Use Safari and a sample export to check decoding, sound, Apple Maps imagery and FFmpeg output after changes to those integrations.
 
 ## Media and privacy
 

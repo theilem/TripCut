@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+while read -r local_ref local_sha remote_ref remote_sha; do
+    # Deleting a ref sends no code.
+    [[ "$local_ref" == "(delete)" ]] && continue
+    echo "Checking TripCut at $local_sha before pushing $remote_ref"
+    bash tests/run.sh "$local_sha" </dev/null
+done

@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+export PATH="$root/.toolchain/bin:$PATH"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/tripcut-tests.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+# Keep compiled CommonJS files away from Vite's TypeScript import resolution.
+cd "$root"
+if [[ $# -eq 1 ]]; then
+    git archive "$1" web tests tsconfig.json | tar -xf - -C "$tmp"
+    cd "$tmp"
+else
+    cp -R tests "$tmp/"
+fi
+node "$root/node_modules/typescript/bin/tsc" --noEmit false --module commonjs \
+    --moduleResolution node --outDir "$tmp/build"
+node --test "$tmp"/tests/*.test.cjs

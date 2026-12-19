@@ -1,0 +1,67 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { Context, element, clips, editorState, near } = require('./editor.cjs')
+const { drawTime, follow } = require('../build/timeline')
+const { sideFrames } = require('../build/clip-settings')
+
+function axis(a, b, t) {
+  const g = new Context()
+  drawTime(g, { c: clips[a] }, { c: clips[b] }, t)
+  return g.arcs.map((dot) => dot.x)
+}
+
+function cursor(time) {
+  follow(time)
+  const pointer = element('cursor')
+  return pointer.hidden ? null : (parseFloat(pointer.style.left) - 56) / 1000
+}
+
+test('capture gaps determine overlay spacing, independent of clip length or order', () => {
+  clips[0].length = 10
+  assert.deepEqual(axis(0, 1, 0.5), [100, 530, 1820, 315])
+  clips.reverse()
+  assert.deepEqual(axis(0, 1, 0.5), [1820, 530, 100, 1175])
+})
+
+test('the cursor lingers, eases through the cut and never reverses', () => {
+  clips[0].transitionSeconds = 2
+  near(cursor(1.99), 0)
+  near(cursor(2.5), 0.25 * 0.15625)
+  near(cursor(3), 0.125)
+  near(cursor(4.01), 0.25)
+  near(cursor(5.4), 0.25)
+  let previous = 0
+  for (let frame = 0; frame <= 270; frame++) {
+    const position = cursor(frame / 30)
+    assert.ok(position >= previous && position - previous < 0.04, 'jump at frame ' + frame)
+    previous = position
+  }
+  near(previous, 1)
+})
+
+test('starting on clip two includes the incoming half of the same cut', () => {
+  const full = [3, 3.25, 3.5, 6, 9].map(cursor)
+  editorState.previewStart = 1
+  assert.deepEqual([0, 0.25, 0.5, 3, 6].map(cursor), full)
+})
+
+test('instant cuts, very short clips and long requested transitions stay within frame budgets', () => {
+  clips[0].transitionSeconds = 0
+  near(cursor(2.999), 0)
+  near(cursor(3), 0.25)
+  clips[0].transitionSeconds = clips[1].transitionSeconds = 10
+  clips[1].length = 0.5
+  assert.equal(sideFrames(0), 6)
+  assert.equal(sideFrames(1), 6)
+  assert.ok(sideFrames(0) + sideFrames(1) < 15)
+})
+
+test('identical timestamps center the cursor and undated clips hide it', () => {
+  clips[1].date = clips[0].date
+  clips[2].date = ''
+  assert.deepEqual(axis(0, 1, 0.5), [960, 960, 960])
+  near(cursor(1), 0.5)
+  assert.equal(cursor(8), null)
+  for (const c of clips) c.date = ''
+  assert.deepEqual(axis(0, 1, 0.5), [])
+})

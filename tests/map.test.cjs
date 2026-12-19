@@ -1,0 +1,114 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { Context, clips, near } = require('./editor.cjs')
+const { atlas, sceneLayout, paintMap } = require('../build/map')
+
+function paint(a, b, t) {
+  const screen = new Context()
+  paintMap(screen, a, b, t)
+  const layer = screen.images[0]
+  return layer && { map: layer.source.getContext('2d'), alpha: layer.alpha }
+}
+
+test('only the moving marker is highlighted between stops', () => {
+  const model = atlas()
+  const a = sceneLayout(0, model),
+    b = sceneLayout(1, model)
+  for (const t of [0, 0.1, 0.49, 0.5, 0.51, 0.9, 1]) {
+    const { map } = paint(a, b, t)
+    const moving = t > 0 && t < 1
+    const dots = map.arcs.filter((dot) => dot.color === '#ffb44c' || dot.color === '#ff991f')
+    assert.equal(dots.length, 1)
+    assert.equal(dots[0].color, moving ? '#ff991f' : '#ffb44c')
+    near(dots[0].x, 240)
+    near(dots[0].y, 170)
+    // The projected route moves under the centered pin at constant speed.
+    near(map.paths[0][0][0], 240 - t * 179)
+  }
+})
+
+test('in-clip zoom doubles at halfway from 1× to 4× and holds the chosen offset', () => {
+  clips[0].mapOffset = [30, -10]
+  clips[0].mapEnd = { zoom: 4, mapOffset: [30, -10] }
+  const a = sceneLayout(0, atlas()),
+    b = sceneLayout(0, atlas(true))
+  for (const [t, scale] of [
+    [0, 1],
+    [0.5, 2],
+    [1, 4]
+  ]) {
+    const { map } = paint(a, b, t)
+    const path = map.paths[0]
+    near(path[0][0], 270)
+    near(path[0][1], 160)
+    near(path.at(-1)[0] - path[0][0], 358 * scale)
+  }
+})
+
+test('map fades to hidden and handles a missing GPS fix without jumping', () => {
+  clips[0].opacity = 0.8
+  clips[1].visible = false
+  clips[2].gps = null
+  const model = atlas()
+  const [a, b, c] = clips.map((_, i) => sceneLayout(i, model))
+  near(paint(a, b, 0.5).alpha, 0.4)
+  assert.equal(paint(b, b, 0), undefined)
+  assert.equal(paint(c, c, 0), undefined)
+  near(paint(a, c, 0.75).alpha, 0.2)
+  assert.deepEqual(paint(a, c, 0.75).map.paths[0], paint(a, a, 0).map.paths[0])
+})
+
+test('a curved route takes the short way across the dateline and tolerates repeated stops', () => {
+  clips[0].gps = [0, 179.9]
+  clips[1].gps = clips[2].gps = [0, -179.9]
+  const model = atlas()
+  near(model.box.w, 0.2 / 360)
+  const [a, b, c] = clips.map((_, i) => sceneLayout(i, model))
+  assert.ok(paint(a, b, 0.5).map.paths[0][0][0] < 240)
+  for (const t of [0, 0.5, 1]) {
+    const path = paint(b, c, t).map.paths[0]
+    assert.ok(path.flat().every(Number.isFinite))
+    near(path.at(-1)[0], 240)
+  }
+})
+
+test('equal-zoom panning keeps both overlapping snapshots visible', () => {
+  const model = atlas()
+  const [a, b] = [0, 1].map((i) => sceneLayout(i, model))
+  for (const scene of [a, b]) {
+    scene.sheets.push({ ...scene.cam, img: scene.i, loaded: 0 })
+  }
+  const screen = new Context()
+  paintMap(screen, a, b, 0.5, { started: 0 })
+  const { images } = screen.images[0].source.getContext('2d')
+  assert.deepEqual(
+    images.map((image) => image.source),
+    [0, 1]
+  )
+  assert.ok(images[0].args[0] <= 0)
+  assert.ok(images[0].args[0] + images[0].args[2] >= images[1].args[0])
+  assert.ok(images[1].args[0] + images[1].args[2] >= 480)
+})
+
+test('the marker follows the drawn spline around a bend without skipping a stop', () => {
+  clips[1].gps = [60.4, 9]
+  const model = atlas()
+  const [a, b, c] = clips.map((_, i) => sceneLayout(i, model))
+  for (const [from, to] of [
+    [a, b],
+    [b, c]
+  ]) {
+    let last = -1
+    for (let frame = 0; frame <= 30; frame++) {
+      const { map } = paint(from, to, frame / 30)
+      const route = map.paths[0]
+      const distances = route.map(([x, y]) => Math.hypot(x - 240, y - 170))
+      const nearest = Math.min(...distances)
+      assert.ok(nearest < 2, 'the centered marker left the sampled curve')
+      const at = distances.indexOf(nearest)
+      assert.ok(at >= last, 'marker reversed along the curve')
+      last = at
+    }
+  }
+  assert.deepEqual(paint(a, b, 1).map.paths[0], paint(b, c, 0).map.paths[0])
+})

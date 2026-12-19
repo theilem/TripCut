@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "bash tests/run.sh",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
     "dev": "vite build --watch"
