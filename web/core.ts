@@ -50,6 +50,8 @@ interface Controls {
   progress: HTMLInputElement
   locationMode: HTMLSelectElement
   curve: HTMLInputElement
+  autoZoom: HTMLInputElement
+  resetAutoZoom: HTMLButtonElement
   auto: HTMLButtonElement
   visibleMap: HTMLInputElement
   animateMap: HTMLInputElement
@@ -84,6 +86,8 @@ const ctx = $('screen').getContext('2d')!
 const clips: Clip[] = []
 
 const msg = (t: string) => ($('status').textContent = t)
+// The slider is logarithmic so its midpoint is the original 1× framing.
+export const autoZoomFactor = () => 2 ** Number($('autoZoom').value || 0)
 const mode = () => $('locationMode').selectedIndex
 const secs = () => Math.min(120, Math.max(0.5, +$('seconds').value || 3))
 

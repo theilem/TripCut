@@ -132,3 +132,38 @@ test('widely spaced stops use a closer default without changing manual zoom', ()
   near(cameras[0].z, 1.5)
   near(cameras[1].z, 0.8)
 })
+
+test('trip zoom scales automatic start and end views independently of manual zoom', (t) => {
+  const { element } = require('./editor.cjs')
+  const slider = element('autoZoom')
+  t.after(() => { slider.value = '0' })
+  delete clips[0].zoom
+  clips[0].mapEnd = { zoom: 4 }
+  clips[1].mapEnd = { zoom: null }
+  clips[2].gps = [60, 9.02]
+  const before = atlas()
+  slider.value = '1'
+  const start = atlas()
+  const end = atlas(true)
+  near(start.cameras[0].z, before.cameras[0].z * 2)
+  near(start.cameras[1].z, 1)
+  near(end.cameras[0].z, 4)
+  near(end.cameras[1].z, before.cameras[1].auto * 2)
+  slider.value = '-2'
+  near(atlas().cameras[0].z, before.cameras[0].z / 4)
+})
+
+test('trip zoom round trips with movie settings and defaults to 1× for older projects', () => {
+  const { element } = require('./editor.cjs')
+  const { projectState, setMovie } = require('../build/history')
+  element('projectName').value = 'Test trip'
+  delete clips[0].zoom
+  const legacy = { seconds: 3, dates: true, progress: true, mode: 1, curve: true }
+  setMovie({ ...legacy, autoZoomFactor: 0.5 })
+  const saved = JSON.parse(projectState()).movie
+  setMovie(legacy)
+  near(atlas().cameras[0].z, 1.5)
+  setMovie(saved)
+  near(atlas().cameras[0].z, 0.75)
+  setMovie(legacy)
+})

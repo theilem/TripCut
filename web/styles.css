@@ -282,12 +282,21 @@ h2 {
 #curveRow {
   margin: 8px 0;
 }
+#autoZoomRow label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+#autoZoomRow .row { gap: 6px; }
+#resetAutoZoom { padding: 6px 9px; }
+#autoZoomRow small { font-size: 12px; }
 #clipConfig {
   padding: 14px;
   background: #eff5f1;
   border-radius: 12px;
   margin: 12px 0 6px;
 }
+#autoZoom,
 #clipConfig input[type='range'] {
   width: 100%;
   margin: 8px 0 0;
@@ -296,6 +305,7 @@ h2 {
   font-size: 13px;
   margin: 10px 0 0;
 }
+#autoZoomValue,
 #clipConfig output {
   float: right;
   font-weight: 600;

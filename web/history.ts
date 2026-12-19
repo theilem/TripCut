@@ -1,5 +1,5 @@
 import type { Clip, Source, Edit, ClipSettings, HistoryEntry, Project, Movie, Gesture } from './types'
-import { secs, $, mode, clips, editorState, msg, clamp } from './core'
+import { autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
 
@@ -56,6 +56,7 @@ function editData(): Edit {
       dates: $('dates').checked,
       progress: $('progress').checked,
       mode: mode(),
+      autoZoomFactor: autoZoomFactor(),
       curve: $('curve').checked
     },
     clips: clips.map((c) => ({
@@ -116,7 +117,9 @@ function recordEdit() {
     else if (before.clips.some((c, i) => c.id !== data.clips[i].id)) label = 'clip order'
     else if (JSON.stringify(data.movie) !== JSON.stringify(before.movie)) {
       pane =
-        before.movie.mode !== data.movie.mode || before.movie.curve !== data.movie.curve
+        before.movie.mode !== data.movie.mode ||
+        before.movie.curve !== data.movie.curve ||
+        before.movie.autoZoomFactor !== data.movie.autoZoomFactor
           ? 'map'
           : 'global'
       label = pane === 'map' ? 'map settings' : 'movie settings'
@@ -134,6 +137,7 @@ function recordEdit() {
 }
 
 function setMovie(opts: Movie) {
+  $('autoZoom').value = String(Math.log2(opts.autoZoomFactor ?? 1))
   $('seconds').value = String(opts.seconds)
   $('locationMode').selectedIndex = opts.mode
   for (const key of ['dates', 'progress', 'curve'] as const) $(key).checked = !!opts[key]

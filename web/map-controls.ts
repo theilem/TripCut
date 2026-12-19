@@ -1,5 +1,5 @@
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
-import { editorState, $, mode, clips, movie, clamp, ctx } from './core'
+import { autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
 import { configureClip, stopMotion, drawSource, showPane } from './clips'
 import { atlas, paintMap } from './map'
 import { refresh, changeClip } from './editor'
@@ -22,6 +22,12 @@ function zoomLabel(z: number) {
 
 function configure(c: Clip) {
   configureClip(c)
+  $('autoZoomRow').hidden = !mode()
+  const factor = autoZoomFactor()
+  const label = Number(factor.toFixed(2)) + '×'
+  $('autoZoomValue').textContent = label
+  $('autoZoom').setAttribute('aria-valuetext', label)
+  $('resetAutoZoom').disabled = factor === 1
   const view = viewFor(c),
     m = atlas(editingEnd(c)),
     cam = m?.cameras[m.stops.indexOf(c)]
@@ -208,14 +214,20 @@ function initMapControls() {
       : null
     refresh()
   }
-  $('zoom').oninput = (e) => {
+  function adjustZoom(apply: () => void) {
     clearTimeout(editorState.zoomTimer)
     editorState.adjustingZoom = true
-    changeClip('zoom', 2 ** +(e.target as HTMLInputElement).value)
+    apply()
     editorState.zoomTimer = setTimeout(() => {
       editorState.adjustingZoom = false
       if (movie.hidden && !editorState.busy) refresh(editorState.editScene)
     }, 260)
+  }
+  $('zoom').oninput = () => adjustZoom(() => changeClip('zoom', 2 ** +$('zoom').value))
+  $('autoZoom').oninput = () => adjustZoom(() => refresh(editorState.editScene))
+  $('resetAutoZoom').onclick = () => {
+    $('autoZoom').value = '0'
+    refresh(editorState.editScene)
   }
   $('opacity').oninput = (e) => changeClip('opacity', +(e.target as HTMLInputElement).value / 100)
   $('visibleMap').onchange = (e) => changeClip('visible', (e.target as HTMLInputElement).checked)

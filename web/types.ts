@@ -42,6 +42,7 @@ export interface Movie {
   progress: boolean
   mode: number
   curve: boolean
+  autoZoomFactor?: number
 }
 export interface Edit {
   movie: Movie

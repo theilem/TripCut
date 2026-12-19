@@ -1,5 +1,5 @@
 import type { Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
-import { clips, mode, clamp, $, mix, editorState, ease } from './core'
+import { autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
 import { sheet } from './snapshots'
 
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -38,6 +38,7 @@ function atlas(end = false): Atlas | null {
   const min = Math.min(1, unit * 1440)
   const max = Math.min(2048, (unit / floor) * 2),
     full = { x: 0, y: 0, z: 1 }
+  const factor = autoZoomFactor()
   const cameras = points.map((p, i) => {
     // Frame only the adjacent nearby stops. A chain of short hops can
     // otherwise pull the camera back far enough to show the entire trip.
@@ -51,7 +52,8 @@ function atlas(end = false): Atlas | null {
       localZoom = Math.min(localZoom, 190 / dx, 125 / dy)
     }
     const fallback = points.length > 1 ? 1.5 : 1
-    const auto = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
+    const base = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
+    const auto = clamp(base * factor, min, max)
     const c = stops[i],
       view = (end && c.mapEnd) || c,
       z = clamp(view.zoom ?? auto, min, max)
