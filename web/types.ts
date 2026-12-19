@@ -61,6 +61,7 @@ export interface HistoryEntry extends Edit {
   pane: string
 }
 export interface Project {
+  review?: import('./triage').Draft
   id: string
   revision: number
   name: string
@@ -146,6 +147,7 @@ export interface ZoomEdit {
 }
 export type Gesture = ZoomEdit | { pointer: number } | { importing: true }
 export interface EditorState {
+  review?: import('./triage').Draft
   current: number
   busy: boolean
   version: number

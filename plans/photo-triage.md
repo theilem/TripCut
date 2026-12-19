@@ -1,6 +1,6 @@
 # Photo triage and route selection
 
-**Status** — Review and comparisons are proposed. Linked imports and GPS-only route points are available from Browse Photos. This builds on the [integrated Photos browser](photos-browser.md).
+**Status** — Stage 1 is implemented. See [Review before importing](../README.md#review-before-importing). Pairwise comparisons and a dedicated route preview remain planned. This builds on the [integrated Photos browser](photos-browser.md).
 
 ## The trip we want to tell
 
@@ -86,7 +86,7 @@ Measure time to the first review screen separately from time to a fully saved pr
 
 ## Implementation sequence
 
-1. **Review draft and contact sheet.** Reuse the batched lookup in [PhotosBrowser.swift](../PhotosBrowser.swift), returning IDs and times even for candidates without GPS. The current browser rows only include day-level dates. Request larger previews on demand. In [web/photos.ts](../web/photos.ts), hand the selection to a separate review module before import. Autosave a local draft keyed by project and Photos identifiers, including groups, decisions, exclusions and current position. Resume after reopening, flag unavailable assets, and offer discard. Keep draft history separate from timeline undo.
+1. **Review draft and contact sheet (implemented).** Reuse the batched lookup in [PhotosBrowser.swift](../PhotosBrowser.swift), returning IDs and times even for candidates without GPS. The review lookup supplies full timestamps separately from the browser grid. Request larger previews on demand. In [web/photos.ts](../web/photos.ts), hand the selection to a separate review module before import. Autosave a local draft keyed by project and Photos identifiers, including groups, decisions, exclusions and current position. Resume after reopening, flag unavailable assets, and offer discard. Keep draft history separate from timeline undo.
 2. **Pairwise comparison.** Implement the comparison queue as a testable state transition. Add keyboard controls, undo, a filmstrip of alternatives and a summary. Run a small trial with one burst, a mixed moment and a long day. Check decision count, accidental skips and whether the user can recover a runner-up. Reuse the [browser preview work](photos-browser.md) when available.
 3. **Route without extra clips.** Reuse the saved GPS points in [history](../web/history.ts) and [project storage](../projects.py). Older projects default to their current routes. In [web/map.ts](../web/map.ts), keep one camera per visible stop and build each connecting line from all fixes in that span. Keep route-only points out of the numbered stop list. Include route changes in [preview cache keys](../web/render.ts). Use the same geometry for review, live playback and export.
 4. **Commit and recover.** Reuse [timeline import](../web/editor.ts). On interruption or iCloud failure, keep pending choices available for retry without duplicating successful imports. Clear a completed draft after the project saves. Test both linked and self-contained projects with Photos access revoked.
@@ -100,4 +100,4 @@ Measure time to the first review screen separately from time to a fully saved pr
 - [ ] Undo, redo, save and reopen restore picks and route geometry together. A skipped original never appears in the project media folder.
 - [ ] Test with synthetic fixtures first, then a real trip in Safari. Keep personal photos, identifiers and GPS out of the repository.
 
-**First decision for a prototype** — Start with a grid and optional comparisons. Try the ferry example early with a synthetic route preview so the two choices are understandable before building the full import flow.
+**Where to resume** — Build stage 2 on [review controls](../web/review.ts) and [grouping and decisions](../web/triage.ts). Use the existing review undo stack and preserve explicit picks.

@@ -116,6 +116,7 @@ class Projects:
    doc=dict(version=1,id=pid,name=data['name'].strip()[:100] or 'Untitled trip',
             revision=revision+1,modified=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             movie=data['movie'],current=data.get('current',0),clips=rows,edits=edits,archive=archive)
+   if data.get('review'):doc['review']=data['review']
    raw=json.dumps(doc,ensure_ascii=False,allow_nan=False,indent=2).encode()
    if path.exists():
     previous=path.read_bytes()

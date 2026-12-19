@@ -287,6 +287,7 @@
 <dialog id="photos" aria-labelledby="photosTitle">
   <div class="photoToolbar">
     <h2 id="photosTitle">Photos</h2>
+    <button id="resumeReview" hidden>Resume review</button>
     <label>From <input type="date" id="photoFrom" /></label>
     <label>Through <input type="date" id="photoThrough" /></label>
     <button class="light" id="photoReset">Clear dates</button>
@@ -313,8 +314,46 @@
     <button class="light" id="clearPhotos">Deselect all</button>
     <label><input id="copyOriginals" type="checkbox" /> Copy originals now</label>
     <button class="push light" id="gpsOnly" title="Save dates and locations without adding clips" disabled>Use GPS only</button>
-    <button id="importPhotos" disabled>Add to timeline</button>
+    <button id="importPhotos" class="light" disabled>Add to timeline</button>
+    <button id="reviewSelection" disabled>Review selection</button>
     <small id="photoHint" role="status"></small>
+  </div>
+</dialog>
+<dialog id="review" aria-labelledby="reviewTitle">
+  <div class="photoToolbar">
+    <button id="reviewBack" class="light">‹ Photos</button>
+    <h2 id="reviewTitle">Review selection</h2>
+    <small id="reviewStatus" role="status"></small>
+    <button id="reviewUndo" class="push light" disabled>↶ Undo</button>
+    <button id="reviewRedo" class="light" disabled>↷ Redo</button>
+    <button id="reviewClose" class="light">Save &amp; close</button>
+  </div>
+  <div class="photoBody">
+    <nav id="moments" aria-label="Moments"></nav>
+    <div id="reviewMain">
+      <div id="reviewFilters" aria-label="Filter decisions"></div>
+      <div id="reviewGrid"></div>
+      <div id="reviewInspect" hidden>
+        <button id="inspectBack" class="light">Back to grid</button>
+        <img id="inspectPhoto" alt="Selected shot" />
+        <small id="inspectCaption"></small>
+      </div>
+      <div id="reviewActions">
+        <button id="reviewKeep">Keep <kbd>K</kbd></button>
+        <button id="reviewRoute" class="light">GPS only <kbd>R</kbd></button>
+        <button id="reviewSkip" class="light">Skip <kbd>S</kbd></button>
+        <button id="reviewClear" class="light">Undecided <kbd>U</kbd></button>
+        <button id="reviewGroup" class="light"></button>
+        <small id="reviewKeys">← → Move · Space to enlarge · ⌘Z Undo</small>
+      </div>
+    </div>
+  </div>
+  <div class="photoToolbar">
+    <button id="reviewDiscard" class="light">Discard draft</button>
+    <strong id="reviewCount"></strong>
+    <label class="push" id="reviewOptions"><input id="reviewCopy" type="checkbox" /> Copy originals now</label>
+    <button id="reviewApply" disabled>Add picks to timeline</button>
+    <small id="reviewHint">Only kept items become clips. GPS only saves time and location. Skipping leaves Photos untouched.</small>
   </div>
 </dialog>
 <dialog id="library" aria-labelledby="libraryTitle">

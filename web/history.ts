@@ -72,6 +72,7 @@ function editData(): Edit {
 
 function projectState() {
   return JSON.stringify({
+    review: editorState.review,
     name: $('projectName').value.trim() || 'Untitled trip',
     ...editData(),
     edits: { past, future }

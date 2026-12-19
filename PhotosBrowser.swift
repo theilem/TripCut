@@ -55,6 +55,16 @@ struct BrowserRequest: Decodable {
                 guard !item.isHidden, let index = ids.firstIndex(of: item.localIdentifier) else { return }
                 var row: [String: Any] = ["date": item.creationDate.map(format.string(from:)) ?? ""]
                 if let point = item.location?.coordinate { row["gps"] = [point.latitude, point.longitude] }
+                if action == "review" {
+                    row["video"] = item.mediaType == .video
+                    row["duration"] = item.duration
+                    row["live"] = item.mediaSubtypes.contains(.photoLive)
+                    row["favorite"] = item.isFavorite
+                }
+                if action == "contact" {
+                    let size = ids.count == 1 ? min(1800, pixels ?? 512) : 512
+                    row["thumbnail"] = preview(item, size: max(256, size), grid: false)?.base64EncodedString() ?? ""
+                }
                 if action == "link" {
                     guard let jpeg = preview(item, size: 1280, grid: false),
                           (try? jpeg.write(to: file("\(index).jpg"))) != nil else { return }
@@ -95,7 +105,7 @@ struct BrowserRequest: Decodable {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd"
-        if (action == "link" || action == "metadata"), let ids = assets {
+        if ["link", "metadata", "review", "contact"].contains(action), let ids = assets {
             format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
             batch(ids, format)
         }

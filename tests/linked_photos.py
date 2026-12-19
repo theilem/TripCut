@@ -24,6 +24,10 @@ def check():
     def helper(work):
         req = json.loads((work/'request.json').read_text())
         requests.append(req.get('kind', req['action']))
+        if req['action'] == 'review':
+            return dict(status='ok', matches={'0': fix, '1': dict(date='', live=True)})
+        if req['action'] == 'contact':
+            return dict(status='ok', matches={'0': dict(thumbnail='small')})
         if req['action'] == 'metadata':
             return dict(status='ok', matches={'0': fix, '1': {'date': ''}})
         if req['action'] == 'link':
@@ -39,6 +43,12 @@ def check():
         return dict(status='ok')
 
     with patch.object(server, 'photos_helper', side_effect=helper):
+        candidates = server.browse_photos(dict(action='review', assets=['a','b','missing']))['rows']
+        assert candidates == [dict(fix,id='a'), dict(id='b',date='',live=True)]
+        images = server.browse_photos(dict(action='contact', assets=['a']))['rows']
+        assert images == [dict(id='a',thumbnail='small')]
+        assert requests == ['review','contact'] and not server.items
+        requests.clear()
         fixes = server.browse_photos(dict(action='metadata', assets=['a','b']))['rows']
         assert fixes == [fix] and not server.items
         rows = server.browse_photos(dict(action='link', assets=['photo','video','live']))['rows']
@@ -48,12 +58,16 @@ def check():
         pid = '9'*16
         home = server.root/'projects'
         doc = dict(id=pid, name='test', revision=0, clips=clips, movie=dict(routeFixes=fixes))
+        draft = dict(shots=candidates, current='b', filter='all', copy=False)
+        doc['review'] = draft
         Projects(home, server.root, server.items).save(doc)
         assert not list((home/pid/'Media').iterdir())
         with tempfile.TemporaryDirectory() as folder, patch.object(server, 'root', Path(folder)):
             server.items.clear()
             library = Projects(home, server.root, server.items)
-            assert library.load(pid)['movie']['routeFixes'] == fixes
+            saved = library.load(pid)
+            assert saved['movie']['routeFixes'] == fixes and saved['review'] == draft
+            del doc['review']
             assert server.items[live]['linkedLive']
             assert requests == ['metadata','link']
             server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=black@0:s=2x2,format=rgba',
@@ -81,6 +95,7 @@ def check():
             assert server.items[live]['live']['duration'] == 1
             doc['revision'] = 1
             library.save(doc)
+            assert 'review' not in library.read(pid)
             assert not list((home/pid/'Media').iterdir())
             assert (server.root/(photo+'.jpg')).read_bytes() == poster
     print('GPS-only reads, linked project reopening, media cache and export checks passed')

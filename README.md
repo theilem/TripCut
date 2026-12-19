@@ -52,6 +52,15 @@ Linked clips and GPS-only imports use Photos capture times in the Mac’s time z
 
 The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. The helper reads the library without modifying it. Use **Add media** for file import without Photos access.
 
+## Review before importing
+
+In **Browse Photos**, select candidates across albums or pages, then choose **Review selection**. The grid groups photos from the same day within two minutes and 100 metres of each group's first shot. Without GPS it uses 30 seconds. Videos and undated items start separately. In the All filter, select a photo to split its group or merge it with the preceding group.
+
+- **K** keeps a clip. **S** skips it. **R** uses only its location and capture time, when available. **U** returns it to undecided. These choices never change the Photos library.
+- Use the arrow keys to navigate, Space to enlarge the current preview, and Cmd+Z or Cmd+Shift+Z to undo or redo decisions within the open review. Videos and Live Photos have still previews during this stage.
+- **Save & close** leaves one resumable draft in the project. Open **Browse Photos → Resume review** to return to the last shot. The draft includes Photos identifiers, dates, locations and decisions. Images are requested as needed. Discarding clears the current draft. The previous project backup may retain a prior revision.
+- **Add picks to timeline** imports kept shots and GPS-only points as one movie edit. Review the undecided count first. If some imports fail, resume to retry the remaining picks. You can also use direct import or **Use GPS only** without a review.
+
 ## Live Photos
 
 Drag a Live Photo from Photos into TripCut. Choose **Play Live Photo** under **Photo motion** to use the recording. To retry or update an existing still, choose **Find Live Photo in Photos**.

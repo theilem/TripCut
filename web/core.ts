@@ -1,5 +1,15 @@
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
+  review: HTMLDialogElement
+  reviewSelection: HTMLButtonElement
+  resumeReview: HTMLButtonElement
+  reviewApply: HTMLButtonElement
+  reviewUndo: HTMLButtonElement
+  reviewRedo: HTMLButtonElement
+  reviewRoute: HTMLButtonElement
+  reviewKeep: HTMLButtonElement
+  reviewCopy: HTMLInputElement
+  reviewGroup: HTMLButtonElement
   photos: HTMLDialogElement
   photoFrom: HTMLInputElement
   photoThrough: HTMLInputElement

@@ -118,6 +118,7 @@ async function switchTo(id?: string | null) {
     editorState.current = clamp(doc?.current || 0, 0, Math.max(0, clips.length - 1))
     const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
     setMovie(opts)
+    editorState.review = doc?.review
     startHistory(doc, [...restored, ...archived])
     $('projectName').value = String(doc?.name || 'Untitled trip')
     project = doc ? { id: doc.id, revision: doc.revision } : newInfo()

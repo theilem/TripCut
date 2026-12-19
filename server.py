@@ -56,8 +56,9 @@ def photos_helper(work):
 
 def browse_photos(request):
  action=request.get('action')
- if action not in ('page','import','link','metadata'):raise ValueError()
- if action in ('link','metadata'):
+ batches=('link','metadata','review','contact')
+ if action not in ('page','import')+batches:raise ValueError()
+ if action in batches:
   ids=request['assets']
   if not isinstance(ids,list) or len(ids)>256 or not all(isinstance(a,str) for a in ids):raise ValueError()
  with tempfile.TemporaryDirectory(dir=root) as folder:
@@ -67,11 +68,14 @@ def browse_photos(request):
   if response['status']!='ok':return dict(status=response['status'])
   data=response['matches']
   if action=='page':return dict(data,status='ok')
-  if action in ('link','metadata'):
+  if action in batches:
    rows=[]
    for index,asset in enumerate(ids):
     row=data.get(str(index))
     if not row:continue
+    if action in ('review','contact'):
+     rows.append(dict(row,id=asset))
+     continue
     if action=='metadata':
      if row.get('gps') and row.get('date'):rows.append(dict(date=row['date'],gps=row['gps']))
      continue
@@ -82,7 +86,7 @@ def browse_photos(request):
               linkedLive=row['linkedLive'])
     if row['video']:info['duration']=row['duration']
     items[i]=info
-    rows.append(dict(name=row['name'],source=info))
+    rows.append(dict(name=row['name'],source=info,asset=asset))
    return dict(status='ok',rows=rows,action=action)
   i=secrets.token_hex(8)
   os.replace(work/'media.input',root/(i+'.input'))

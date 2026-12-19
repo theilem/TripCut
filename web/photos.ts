@@ -1,3 +1,5 @@
+import { initReview } from './review'
+import { remainingDraft, reviewSummary, type Candidate, type Draft } from './triage'
 import { $, editorState, picture, post, routeFixes, msg } from './core'
 import { edit, finishImport, lock, refresh } from './editor'
 import type { Clip, Source, RouteFix } from './types'
@@ -16,7 +18,9 @@ interface Asset {
   thumbnail: string
 }
 export type PhotoResponse =
-  | { status: 'ok'; action: 'link'; rows: { name: string; source: Source }[] }
+  | { status: 'ok'; action: 'review'; rows: Candidate[] }
+  | { status: 'ok'; action: 'contact'; rows: { id: string; thumbnail: string }[] }
+  | { status: 'ok'; action: 'link'; rows: { name: string; source: Source; asset: string }[] }
   | { status: 'ok'; action: 'metadata'; rows: RouteFix[] }
   | { status: 'ok'; albums?: Album[]; rows: Asset[]; total: number; next: number }
   | { status: 'ok'; name: string; source: Source; missingRecording: boolean }
@@ -88,6 +92,9 @@ export function initPhotos() {
     stop = false
 
   function update() {
+    $('resumeReview').hidden = !editorState.review || importing
+    $('reviewSelection').hidden = !!editorState.review
+    $('reviewSelection').disabled = !selected.size || importing
     $('photoCount').textContent = selected.size + ' selected'
     $('gpsOnly').disabled =
       $('clearPhotos').disabled =
@@ -233,8 +240,29 @@ export function initPhotos() {
     }
   }
 
-  async function importSelection(gpsOnly: boolean) {
-    if (importing || !selected.size) return
+  const openReview = initReview(
+    (exit) => {
+      update()
+      if (exit) close()
+    },
+    (draft) => importSelection(false, draft)
+  )
+  $('reviewSelection').onclick = () => openReview([...selected], $('copyOriginals').checked)
+  $('resumeReview').onclick = () => {
+    const draft = editorState.review
+    if (draft)
+      openReview(
+        draft.shots.map((s) => s.id),
+        draft.copy,
+        draft
+      )
+  }
+
+  async function importSelection(gpsOnly: boolean, draft?: Draft) {
+    if (importing || (!draft && !selected.size)) return
+    const review = draft && reviewSummary(draft.shots, 0)
+    const completed = new Set<string>()
+    if (draft) $('copyOriginals').checked = draft.copy
     importing = true
     stop = false
     version++
@@ -248,11 +276,11 @@ export function initPhotos() {
     $('closePhotos').textContent = action === 'import' ? 'Stop after this item' : 'Stop after batch'
     update()
     const batch: Clip[] = []
-    const points: RouteFix[] = []
+    const points: RouteFix[] = review?.points ?? []
     let failed = 0,
       stills = 0,
       missing = 0
-    const ids = [...selected]
+    const ids = review?.picks ?? [...selected]
     const size = gpsOnly ? 256 : action === 'link' ? 16 : 1
     for (let index = 0; index < ids.length && !stop; index += size) {
       const assets = ids.slice(index, index + size)
@@ -274,7 +302,8 @@ export function initPhotos() {
           missing += assets.length - result.rows.length
           continue
         }
-        const rows = 'source' in result ? [result] : result.rows
+        if ('action' in result && result.action !== 'link') throw Error('Unexpected response')
+        const rows = 'source' in result ? [{ ...result, asset: assets[0] }] : result.rows
         if ('source' in result && result.missingRecording) stills++
         const decoded = await Promise.allSettled(
           rows.map(
@@ -286,10 +315,12 @@ export function initPhotos() {
           )
         )
         failed += assets.length - rows.length
-        for (const row of decoded) {
-          if (row.status === 'fulfilled') batch.push(row.value)
-          else failed++
-        }
+        decoded.forEach((row, i) => {
+          if (row.status === 'fulfilled') {
+            batch.push(row.value)
+            completed.add(rows[i].asset)
+          } else failed++
+        })
       } catch {
         failed += assets.length
       }
@@ -309,7 +340,25 @@ export function initPhotos() {
         : 'No locations with capture times found in this selection.'
       return
     }
+    if (draft) {
+      editorState.review = remainingDraft(draft, completed)
+      if (points.length) {
+        const merged = mergeFixes(routeFixes, points)
+        routeFixes.splice(0, routeFixes.length, ...merged)
+      }
+    }
     close()
+    if (draft && !batch.length) {
+      editorState.gesture = null
+      lock(false)
+      refresh()
+      msg(
+        points.length +
+          ' GPS-only points reviewed. ' +
+          (editorState.review ? 'Resume review to retry remaining picks.' : 'No clips added.')
+      )
+      return
+    }
     if (gpsOnly) {
       const total = mergeFixes(routeFixes, points)
       const added = total.length - routeFixes.length
@@ -327,6 +376,8 @@ export function initPhotos() {
       return
     }
     const notice =
+      (draft && editorState.review ? 'Resume review to retry remaining picks. ' : '') +
+      (points.length ? points.length + ' GPS-only points reviewed. ' : '') +
       (action === 'link' ? batch.length + ' linked to Photos. ' : '') +
       (stop ? 'Import stopped. ' : '') +
       (failed ? failed + ' could not be imported. ' : '') +
