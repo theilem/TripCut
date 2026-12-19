@@ -170,16 +170,11 @@ class Handler(BaseHTTPRequestHandler):
     except Conflict:return self.reply(dict(conflict=True))
    if op=='route':
     request=json.loads(self.rfile.read(n))
-    if isinstance(request,list):
-     coords=[items[i]['gps'] for i in request];camera=[]
-    else:
-     coords=[items[i]['gps'] for i in request['ids']]
-     x,y,u=map(float,request['view'])
-     if not (0<=x<=1 and 0<=y<=1 and 0<u<=1/480):raise ValueError()
-     camera=[str(x),str(y),str(u)]
+    x,y,u=map(float,request['view'])
+    if not (0<=x<=1 and 0<=y<=1 and 0<u<=1/480):raise ValueError()
     name=secrets.token_hex(8)+'.map.png'
-    points=json.loads(sp.check_output([base/'Media','route',name,*camera],cwd=root,input=json.dumps(coords).encode(),timeout=18,stderr=sp.PIPE))
-    return self.reply(dict(file=name,points=points))
+    run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
+    return self.reply(dict(file=name))
    if op in ('photo','video'):
     i=secrets.token_hex(8)
     with (root/(i+'.input')).open('wb') as f:
@@ -200,10 +195,6 @@ class Handler(BaseHTTPRequestHandler):
     (root/(i+'.'+op.split('/')[0])).write_bytes(self.rfile.read(n));return self.reply(True)
    if op=='overlay/'+i:
     (root/(i+'.png')).write_bytes(self.rfile.read(n));return self.reply(True)
-   if op=='map/'+i:
-    name=i+'.map.png'
-    if not (root/name).exists():run(base/'Media','map',*map(str,item['gps']),name,timeout=12)
-    return self.reply(name)
    self.send_error(404)
   except Exception as e:
    print(type(e).__name__,getattr(e,'stderr',b'')[-500:]);self.send_error(422)

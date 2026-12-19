@@ -4,14 +4,16 @@ A local macOS trip video editor with photo motion, video trimming, animated rout
 
 ## First launch
 
-Install the Xcode Command Line Tools, Python 3 and FFmpeg (including ffprobe). From the repository directory, build the native helper and start the editor.
+Install the Xcode Command Line Tools, Python 3 and FFmpeg (including ffprobe). Double-click **Start TripCut.command** and keep its Terminal window open while editing. Bookmark [TripCut](http://127.0.0.1:8747/) in Safari.
 
-```sh
-swiftc Media.swift -o Media
-./"Start TripCut.command"
-```
+The launcher compiles `Media.swift` on first use and after source changes. The first launch can take a little longer. The generated `Media` executable stays local.
 
-Open [TripCut](http://127.0.0.1:8747/) in Safari. Keep the launcher window open while editing. For later launches, double-click **Start TripCut.command**. Rebuild the helper after changes to Media.swift.
+## How it works
+
+- `index.html` contains the browser editor, live preview, map animation and timeline.
+- `server.py` runs the local HTTP server and uses FFmpeg for video processing and MP4 export.
+- `projects.py` saves project settings, media and undo history.
+- `Media.swift` uses macOS ImageIO to read photo timestamps and GPS coordinates and create oriented JPEG previews. MapKit supplies Apple Maps snapshots for the editor and export.
 
 ## Media and privacy
 
