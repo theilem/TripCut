@@ -19,6 +19,8 @@ def ingest(i,video):
   date=tags.get('com.apple.quicktime.creationdate') or tags.get('creation_time','')
   m=re.match(r'([+-]\d+\.?\d*)([+-]\d+\.?\d*)',tags.get('com.apple.quicktime.location.ISO6709') or tags.get('location',''))
   info=dict(date=date,gps=list(map(float,m.groups())) if m else None,duration=float(data['format']['duration']),audio=any(s['codec_type']=='audio' for s in data['streams']))
+  if tags.get('com.apple.quicktime.content.identifier'):
+   info['contentId']=tags['com.apple.quicktime.content.identifier']
   run('ffmpeg','-loglevel','error','-i',src,'-frames:v','1','-vf','scale=1280:720:force_original_aspect_ratio=decrease',i+'.jpg')
  else:
   info=json.loads(run(base/'Media','photo',src,i+'.jpg'))
@@ -28,6 +30,22 @@ def ingest(i,video):
  info.update(id=i,video=video)
  items[i]=info
  return info
+def pair_live(photo_id,movie_id):
+ photo,movie=items[photo_id],items[movie_id]
+ if photo['video'] or not movie['video'] or not movie['duration']:raise ValueError()
+ if photo.get('contentId') and movie.get('contentId') and photo['contentId'].lower()!=movie['contentId'].lower():
+  raise ValueError('Live Photo identifiers differ')
+ # A new immutable asset lets history restore the original unpaired still.
+ i=secrets.token_hex(8)
+ def link(src,dst):
+  try:os.link(root/src,root/dst)
+  except OSError:shutil.copyfile(root/src,root/dst)
+ link(photo_id+'.jpg',i+'.jpg')
+ if not photo.get('convertedOnly'):link(photo_id+'.input',i+'.input')
+ link(movie_id+'.input',i+'.mov')
+ items[i]=dict(photo,id=i,live=dict(duration=movie['duration'],audio=movie.get('audio',False)))
+ return items[i]
+
 def bounded(n,lo,hi):
  return min(hi,max(lo,float(n)))
 def photo_motion(row,frames):
@@ -51,14 +69,18 @@ def render(order,preview=False):
  job=secrets.token_hex(8)
  files=[]
  for k,row in enumerate(order):
-  i=row['id']; item=items[i]; v=item['video']
+  i=row['id']; item=items[i]
+  live=not item['video'] and row.get('motion')=='live'
+  if live:item=item['live']
+  v=live or item['video']
+  source=i+('.mov' if live else '.input' if v else '.jpg')
   speed=bounded(row.get('speed',1),.25,4) if v else 1
   start=bounded(row.get('start',0),0,max(0,item['duration']-.1)) if v else 0
   stop=bounded(row.get('end',item.get('duration',0)),start+.1,item['duration']) if v else 0
   seconds=(stop-start)/speed if v else bounded(row['seconds'],.5,120)
   frames=max(1,int(seconds*30+.5));duration=str(frames/30)
   name=job+str(k)+'.mp4'
-  cmd=['ffmpeg','-loglevel','error']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',i+('.input' if v else '.jpg'),'-i',i+'.png']
+  cmd=['ffmpeg','-loglevel','error']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',i+'.png']
   audio='asetpts=PTS-STARTPTS,'
   if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
   audio+='apad'
@@ -70,7 +92,7 @@ def render(order,preview=False):
   framing=f'crop={size}:(iw-ow)/2:(ih-oh)/2' if row.get('fill') else f'pad={size}:(ow-iw)/2:(oh-ih)/2'
   drift='' if v else photo_motion(row,frames)
   if item.get('audio'):
-   run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',i+'.input','-map','0:a:0','-af',audio+',atrim=duration='+duration,'-ar','48000','-ac','2',name+'.wav')
+   run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',source,'-map','0:a:0','-af',audio+',atrim=duration='+duration,'-ar','48000','-ac','2',name+'.wav')
    cmd+=['-i',name+'.wav']
    audio='apad'
   else: cmd+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
@@ -188,6 +210,9 @@ class Handler(BaseHTTPRequestHandler):
     name=secrets.token_hex(8)+'.map.png'
     run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
     return self.reply(dict(file=name))
+   if op=='pair-live':
+    pair=json.loads(self.rfile.read(n))
+    return self.reply(pair_live(pair['photo'],pair['movie']))
    if op in ('photo','video'):
     i=secrets.token_hex(8)
     with (root/(i+'.input')).open('wb') as f:

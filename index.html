@@ -37,7 +37,7 @@
             <span style="font-size: 34px; color: #edbc75">✦</span>
             <h1>Drop your trip here</h1>
             <small
-              >Drag photos and videos from Photos or Finder<br />or use Add media to choose files.</small
+              >Drag photos and videos from Photos or Finder<br />or use Add media to choose files.<br />For Live Photos, add the original still and MOV together.</small
             >
           </div>
         </div>
@@ -122,6 +122,7 @@
             <label
               >Photo motion<select id="motion">
                 <option value="still">Still</option>
+                <option id="liveOption" value="live">Play Live Photo</option>
                 <option value="right">Pan right</option>
                 <option value="left">Pan left</option>
                 <option value="up">Pan up</option>
@@ -130,6 +131,9 @@
                 <option value="out">Zoom out</option>
               </select></label
             >
+            <button type="button" class="light" id="attachLive">Attach Live Photo MOV</button>
+            <input type="file" id="liveFile" accept=".mov,video/quicktime" hidden />
+            <small id="liveHint" hidden></small>
             <label id="amountRow"
               >Movement <output style="float: right" id="amt"></output
               ><input type="range" aria-label="Movement" min="1" max="35" step="1" id="amount"

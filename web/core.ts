@@ -31,6 +31,8 @@ interface Controls {
   cropBottom: HTMLInputElement
   length: HTMLInputElement
   motion: HTMLSelectElement
+  liveFile: HTMLInputElement
+  liveOption: HTMLOptionElement
   amount: HTMLInputElement
   tryPhoto: HTMLButtonElement
   fill: HTMLInputElement
@@ -88,6 +90,7 @@ interface Responses {
   'save-project': { conflict: true } | { conflict?: false; revision: number }
   video: Source
   photo: Source
+  'pair-live': Source
   preview: string
   render: string
   route: { file: string }

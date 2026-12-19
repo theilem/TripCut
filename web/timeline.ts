@@ -1,7 +1,7 @@
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { chooseClip } from './editor'
-import { durationOf, sideFrames } from './clip-settings'
+import { playsVideo, durationOf, sideFrames } from './clip-settings'
 
 const ms = (c?: Clip) => (c?.date ? Date.parse(c.date + 'Z') : NaN)
 
@@ -179,7 +179,7 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }) {
   tile.title = c.name + ' · ' + stamp(c)
   tile.setAttribute('aria-label', 'Clip ' + (i + 1) + ' · ' + c.name + ' · ' + stamp(c))
   const badge = document.createElement('b')
-  badge.textContent = i + 1 + (c.video ? ' ▶' : '')
+  badge.textContent = i + 1 + (playsVideo(c) ? ' ▶' : '')
   const time = document.createElement('span')
   time.textContent = c.date ? hhmm(v) : 'No date'
   tile.append(c.img, badge, time)

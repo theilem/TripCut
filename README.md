@@ -35,6 +35,14 @@ Enable the pre-push check once per clone with `git config --local core.hooksPath
 
 The tests use synthetic media, a controlled playback clock and recorded canvas drawing commands. They cover route animation, map coverage, timeline timing, seeking and agreement between live and rendered overlays. They run offline without opening saved trips. Use Safari and a sample export to check decoding, sound, Apple Maps imagery and FFmpeg output after changes to those integrations.
 
+Run `python3 -B tests/live_photo_media.py` on macOS after launching once to check Live Photo storage, reopening, video frames and audio with FFmpeg and the compiled photo helper.
+
+## Live Photos
+
+In Photos, choose **File → Export → Export Unmodified Original**. Import the original image and its MOV together. TripCut pairs them by Apple content identifier. When identifiers are missing it accepts a unique matching filename stem and a MOV up to five seconds long. Import files separately to keep them as independent clips.
+
+Choose **Clip → Photo motion → Play Live Photo** to play the recording once with its original sound and duration. Returning to a still, pan or zoom restores the photo duration. If the photo is already in your project, select **Attach Live Photo MOV** and choose its matching movie. Both originals are saved in the project.
+
 ## Media and privacy
 
 Drag in photos and videos from Finder or Photos. Export unmodified originals from Photos to preserve capture times and GPS. Apple Maps uses online map imagery. Choose Offline route to display the route without fetching map backgrounds.

@@ -5,15 +5,22 @@ const edges = ['left', 'right', 'top', 'bottom'] as const
 
 const edgeId = (k: Edge) => ('crop' + k[0].toUpperCase() + k.slice(1)) as `crop${Capitalize<Edge>}`
 
+const playsLive = (c: Clip) => !c.video && !!c.live && c.motion === 'live'
+const playsVideo = (c: Clip) => c.video || playsLive(c)
+
 const durationOf = (c: Clip) =>
   Math.max(
     1,
     Math.round(
-      (c.video ? ((c.end ?? c.duration) - (c.start || 0)) / (c.speed || 1) : (c.length ?? secs())) * 30
+      (c.video
+        ? ((c.end ?? c.duration) - (c.start || 0)) / (c.speed || 1)
+        : playsLive(c)
+          ? c.live!.duration
+          : (c.length ?? secs())) * 30
     )
   ) / 30
 
-const motionOf = (c: Clip) => c.motion ?? 'right'
+const motionOf = (c: Clip) => (c.motion === 'live' && !c.live ? 'still' : (c.motion ?? 'right'))
 
 const settings = (c: Clip) => ({
   id: c.id,
@@ -49,4 +56,15 @@ function transitionLimit(i: number) {
   return Math.max(0, Math.min(150, 3 * Math.floor((Math.round(shorter * 30) - 2) / 6)))
 }
 
-export { two, durationOf, edges, edgeId, motionOf, sideFrames, transitionLimit, settings }
+export {
+  playsLive,
+  playsVideo,
+  two,
+  durationOf,
+  edges,
+  edgeId,
+  motionOf,
+  sideFrames,
+  transitionLimit,
+  settings
+}

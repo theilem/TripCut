@@ -32,6 +32,7 @@ def files(row):
  name=re.sub(r'[:/\x00-\x1f]','_',name).strip('. ') or ('video.mov' if row['video'] else 'photo.jpg')
  while len(name.encode())>210:name=name[1:]
  yield i+'.jpg','Previews/'+i+'.jpg'
+ if row.get('live'):yield i+'.mov','Media/'+i+'.mov'
  if row['video'] or not row.get('convertedOnly'):
   yield i+'.input','Media/'+i+'-'+name
  else:
@@ -76,7 +77,7 @@ class Projects:
      try:os.link(source,target)
      except FileExistsError:pass
      except OSError:copy_file(source,target)
-   self.items[row['id']]={k:row[k] for k in ('id','video','date','gps','audio','duration','convertedOnly') if k in row}
+   self.items[row['id']]={k:row[k] for k in ('id','video','date','gps','audio','duration','convertedOnly','contentId','live') if k in row}
   return doc
 
  def save(self,data):

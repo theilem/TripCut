@@ -35,7 +35,7 @@ let priorSelection = 0
 let lastGesture: Gesture | null = null
 
 function rememberMedia(c: Source & { img: HTMLImageElement }) {
-  const { id, img, video, date, gps, audio, duration, convertedOnly } = c
+  const { id, img, video, date, gps, audio, duration, convertedOnly, contentId, live } = c
   assets.set(id, {
     id,
     img,
@@ -43,6 +43,8 @@ function rememberMedia(c: Source & { img: HTMLImageElement }) {
     gps,
     audio,
     convertedOnly,
+    contentId,
+    live,
     ...(video ? { video, duration } : { video })
   })
 }

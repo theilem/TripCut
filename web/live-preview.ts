@@ -1,5 +1,5 @@
 import type { Clip, Player, Pair } from './types'
-import { settings, durationOf, sideFrames } from './clip-settings'
+import { playsVideo, settings, durationOf, sideFrames } from './clip-settings'
 import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, transport } from './core'
 import { png } from './render'
 import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
@@ -30,7 +30,7 @@ function warmVideo(p: Player, i: number) {
   // Keep the following video ready even when two videos are adjacent.
   let remaining = 2
   for (let k = i; k < clips.length && remaining; k++) {
-    if (!clips[k].video) continue
+    if (!playsVideo(clips[k])) continue
     if (!p.warmed.has(k)) {
       p.warmed.add(k)
       prepareVideo(clips[k])
@@ -85,7 +85,7 @@ function displayLive(p: Player, time: number) {
   const n = Math.min(Math.round(total * 30) - 1, Math.floor(p.pos * 30))
   if (p.frame === n) return
   p.frame = n
-  if (c.video) ctx.drawImage(movie, 0, 0, 1920, 1080)
+  if (playsVideo(c)) ctx.drawImage(movie, 0, 0, 1920, 1080)
   else drawSource(c, n / Math.max(1, Math.round(total * 30) - 1))
   const first = sideFrames(i - 1),
     out = sideFrames(i),
@@ -110,7 +110,7 @@ function displayLive(p: Player, time: number) {
 function liveTick() {
   const p = editorState.live
   if (!p?.playing || !p.ready) return
-  const video = clips[p.i].video
+  const video = playsVideo(clips[p.i])
   const time = video ? movie.currentTime : (performance.now() - p.epoch) / 1000
   if (video && movie.seeking) {
     editorState.painting = requestAnimationFrame(liveTick)
@@ -132,7 +132,7 @@ function runLive(p: Player) {
   if (!p.ready || !p.playing) return
   cancelAnimationFrame(editorState.painting)
   p.epoch = performance.now() - 1000 * p.pos
-  if (clips[p.i].video) {
+  if (playsVideo(clips[p.i])) {
     const token = p.token
     movie.play().catch((e) => {
       if (token === p.token && e.name !== 'AbortError')
@@ -164,7 +164,7 @@ async function loadLive(p: Player, i: number, pos: number) {
   $('notice').textContent = 'Loading clip ' + (i + 1) + '…'
   try {
     warmVideo(p, i)
-    const video = c.video ? prepareVideo(c) : null
+    const video = playsVideo(c) ? prepareVideo(c) : null
     const pair = liveScene(p, i)
     if (i + 1 < clips.length) {
       const following = liveScene(p, i + 1)
@@ -277,4 +277,4 @@ function toggleLive(start: number) {
   else runLive(p)
 }
 
-export { seekLive, stopLive, toggleLive, loadLive, pauseLive }
+export { prepareVideo, seekLive, stopLive, toggleLive, loadLive, pauseLive }

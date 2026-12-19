@@ -26,6 +26,8 @@ export interface Media {
   gps?: GPS | null
   audio?: boolean
   convertedOnly?: boolean
+  contentId?: string
+  live?: { duration: number; audio: boolean }
 }
 export type Source = Media & ({ video: true; duration: number } | { video: false; duration?: never })
 export type Clip = Source &

@@ -23,6 +23,7 @@ import { durationOf } from './clip-settings'
 import { rail, drawTime } from './timeline'
 import { atlas, paintMap, progressiveScene } from './map'
 import { rememberMedia } from './history'
+import { combineLivePhotos, pairPhoto } from './live-photo'
 import { previewTime } from './preview'
 
 function changeClip<K extends keyof ClipSettings>(field: K, value: ClipSettings[K]) {
@@ -83,7 +84,10 @@ async function refresh(previousMap: Scene | null = null) {
   $('right').disabled = editorState.current >= clips.length - 1
   $('remove').disabled = !c
   $('count').textContent =
-    clips.length + ' clips  ·  ' + Math.round(clips.reduce((a, x) => a + durationOf(x), 0)) + ' s'
+    clips.length +
+    (clips.length === 1 ? ' clip  ·  ' : ' clips  ·  ') +
+    Math.round(clips.reduce((a, x) => a + durationOf(x), 0)) +
+    ' s'
   configure(c)
   rail()
   $('live').hidden = !c
@@ -141,8 +145,8 @@ async function add(files: File[]) {
   edit()
   lock(true)
   editorState.gesture = { importing: true }
-  let bad = [],
-    added = false
+  const bad: string[] = []
+  const batch: Clip[] = []
   for (let f of files) {
     msg('Reading ' + f.name + '…')
     try {
@@ -151,15 +155,19 @@ async function add(files: File[]) {
         f
       )
       const c: Clip = { ...source, name: f.name, img: await picture(source.id + '.jpg') }
-      rememberMedia(c)
-      insertByDate(c)
-      editorState.current = clips.indexOf(c)
-      added = true
-      changed()
+      batch.push(c)
     } catch {
       bad.push(f.name)
     }
   }
+  const imported = await combineLivePhotos(batch)
+  const added = imported.length > 0
+  for (const c of imported) {
+    rememberMedia(c)
+    insertByDate(c)
+    editorState.current = clips.indexOf(c)
+  }
+  if (added) changed()
   editorState.gesture = null
   lock(false)
   if (added) showPane('clip')
@@ -171,12 +179,34 @@ async function add(files: File[]) {
   flush()
   msg(
     (bad.length ? 'Skipped ' + bad.join(', ') + '. ' : '') +
+      (imported.some((c) => c.live)
+        ? 'Live Photo paired. Choose Play Live Photo under Photo motion. '
+        : '') +
       clips.filter((x) => !x.date).length +
       ' missing dates · ' +
       clips.filter((x) => !x.gps).length +
       ' missing GPS. ' +
       'New clips placed by capture date. Undated clips go last.'
   )
+}
+
+async function attachLive(photo: Clip, file: File) {
+  if (editorState.busy || clips[editorState.current] !== photo || photo.video) return
+  stopMotion()
+  lock(true)
+  try {
+    const movie = await post('video', file)
+    const paired = await pairPhoto(photo, movie.id)
+    paired.motion = 'live'
+    rememberMedia(paired)
+    clips[editorState.current] = paired
+    refresh()
+    msg('Live Photo attached. Choose a pan, zoom or still to return to the photo.')
+  } catch {
+    msg('Could not attach this movie. Choose the matching MOV exported with the original photo.')
+  } finally {
+    lock(false)
+  }
 }
 
 function move(d: number) {
@@ -260,6 +290,7 @@ function initEditor() {
 }
 
 export {
+  attachLive,
   refresh,
   changeClip,
   chooseClip,

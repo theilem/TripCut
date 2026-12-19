@@ -1,11 +1,26 @@
 import type { Clip } from './types'
-import { $, movie, editorState, secs, ctx, clips, clamp, ease, picture, post, msg } from './core'
-import { refresh, changeClip } from './editor'
-import { two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings'
+import {
+  apiRoot,
+  $,
+  movie,
+  editorState,
+  secs,
+  ctx,
+  clips,
+  clamp,
+  ease,
+  picture,
+  post,
+  msg
+} from './core'
+import { prepareVideo } from './live-preview'
+import { attachLive, refresh, changeClip } from './editor'
+import { playsLive, two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings'
 import { scene, atlas, mapMove } from './map'
 import { canvasFrame, drawFrame } from './render'
 
 let photoRAF = 0
+let motionVideo: HTMLVideoElement | null = null
 
 function showPane(name: string) {
   for (let button of document.querySelectorAll<HTMLButtonElement>('#tabs button')) {
@@ -18,7 +33,7 @@ function showPane(name: string) {
 function configureClip(c: Clip) {
   $('clipTools').hidden = $('resetClip').hidden = !c
   $('clipName').textContent = c
-    ? 'Clip ' + (editorState.current + 1) + ' · ' + (c.video ? 'Video' : 'Photo')
+    ? 'Clip ' + (editorState.current + 1) + ' · ' + (c.video ? 'Video' : c.live ? 'Live Photo' : 'Photo')
     : 'Select a clip'
   if (!c) return
   $('clipDuration').textContent =
@@ -38,11 +53,20 @@ function configureClip(c: Clip) {
     $('readout').textContent = two(+$('scrub').value) + ' s'
     for (const k of edges) $(edgeId(k)).value = String(c[k] || 0)
   } else {
-    $('length').value = String(c.length ?? secs())
+    const live = playsLive(c)
+    $('liveOption').hidden = $('liveOption').disabled = !c.live
+    $('attachLive').hidden = !!c.live
+    $('liveHint').hidden = !c.live
+    $('liveHint').textContent = live
+      ? 'Plays once at original speed' + (c.live?.audio ? ' with sound.' : '.')
+      : 'Choose Play Live Photo to use the original recording.'
+    $('length').disabled = live
+    $('length').value = String(live ? durationOf(c) : (c.length ?? secs()))
     $('motion').value = String(motionOf(c))
     $('amount').value = String(c.amount ?? 8)
     $('amt').textContent = $('amount').value + '%'
-    $('amountRow').hidden = $('tryPhoto').hidden = motionOf(c) === 'still'
+    $('amountRow').hidden = live || motionOf(c) === 'still'
+    $('tryPhoto').hidden = motionOf(c) === 'still'
   }
 }
 
@@ -63,7 +87,7 @@ function drawSource(c: Clip, t = 0) {
   const scale = (c.fill ? Math.max : Math.min)(1920 / sw, 1080 / sh),
     dw = sw * scale,
     dh = sh * scale
-  if (!c.video && motionOf(c) !== 'still') {
+  if (!c.video && !playsLive(c) && motionOf(c) !== 'still') {
     const dir = motionOf(c),
       u = 0.5 - 0.5 * Math.cos(t * Math.PI)
     let amount = (c.amount ?? 8) / 100
@@ -80,6 +104,8 @@ function drawSource(c: Clip, t = 0) {
 
 function stopMotion() {
   cancelAnimationFrame(photoRAF)
+  motionVideo?.pause()
+  motionVideo = null
   editorState.photoRunning = false
   $('tryPhoto').textContent = 'Preview motion'
   $('tryMap').textContent = 'Preview'
@@ -140,6 +166,23 @@ function initClips() {
       a = await scene(i, atlas()),
       b = await mapMove(a, atlas(true))
     if (v !== editorState.version || !editorState.photoRunning) return
+    let video: HTMLVideoElement | null = null
+    if (playsLive(c)) {
+      try {
+        const file = await prepareVideo(c)
+        if (v !== editorState.version || !editorState.photoRunning) return
+        video = motionVideo = document.createElement('video')
+        video.playsInline = true
+        video.src = apiRoot + file
+        await video.play()
+      } catch {
+        if (v === editorState.version) {
+          stopMotion()
+          msg('Could not preview the Live Photo. Try Play from here.')
+        }
+        return
+      }
+    }
     const o = canvasFrame(),
       start = performance.now()
     const frames = Math.round(durationOf(c) * 30),
@@ -147,9 +190,11 @@ function initClips() {
       last = frames - sideFrames(i) - 1
     function animate(now: number) {
       if (v !== editorState.version || !editorState.photoRunning) return
-      let t = clamp((now - start) / 1000 / durationOf(c), 0, 1)
+      const elapsed = video ? video.currentTime : (now - start) / 1000
+      const t = video?.ended ? 1 : clamp(elapsed / durationOf(c), 0, 1)
       drawFrame(o, a, b, ease(clamp((t * frames - first) / Math.max(1, last - first), 0, 1)))
-      drawSource(c, t)
+      if (video) ctx.drawImage(video, 0, 0, 1920, 1080)
+      else drawSource(c, t)
       ctx.drawImage(o, 0, 0)
       if (t < 1) photoRAF = requestAnimationFrame(animate)
       else if (c.mapEnd) {
@@ -169,7 +214,17 @@ function initClips() {
   for (const k of edges)
     $(edgeId(k)).onchange = (e) => changeClip(k, clamp(+(e.target as HTMLInputElement).value, 0, 45))
   $('fill').onchange = (e) => changeClip('fill', (e.target as HTMLInputElement).checked)
-  $('motion').onchange = (e) => changeClip('motion', (e.target as HTMLInputElement).value)
+  $('motion').onchange = () => changeClip('motion', $('motion').value)
+  $('attachLive').onclick = () => {
+    const photo = clips[editorState.current]
+    const picker = $('liveFile')
+    picker.value = ''
+    picker.onchange = () => {
+      const file = picker.files?.[0]
+      if (file) attachLive(photo, file)
+    }
+    picker.click()
+  }
   $('amount').oninput = (e) => changeClip('amount', +(e.target as HTMLInputElement).value)
   $('length').onchange = (e) =>
     changeClip(
