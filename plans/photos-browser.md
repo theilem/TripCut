@@ -12,6 +12,8 @@ Selected items go through the existing chronological import, undo, and autosave 
 
 The initial browser test used synthetic media. When resuming, first check Safari against a real Mac Photos library, including permissions, a nested album, an iCloud item, and Live Photo playback after reopening a project.
 
+For the proposed step between selection and import, see [Photo triage and route selection](photo-triage.md). It covers side-by-side comparisons and using skipped shots to trace the trip.
+
 ## Stage 2 · Find and review media for the current trip
 
 Suggested order, with each item independently shippable.
