@@ -63,6 +63,16 @@ In **Browse Photos**, select candidates across albums or pages, then choose **Re
 - **Save & close** leaves one resumable draft in the project. Open **Browse Photos → Resume review** to return to the last shot. The draft includes Photos identifiers, dates, locations and decisions. Images are requested as needed. Discarding clears the current draft. The previous project backup may retain a prior revision.
 - **Add picks to timeline** imports kept shots and GPS-only points as one movie edit. Review the undecided count first. If some imports fail, resume to retry the remaining picks. You can also use direct import or **Use GPS only** without a review.
 
+### Resume an interrupted review import
+
+**Add picks to timeline** saves the full review and prepares media inside the project's hidden `.import` folder. Progress is saved after every batch of up to 16 linked items or each copied original. Choose **Pause after batch** or **Pause after this item** to stop. If TripCut closes unexpectedly, only work since the last saved checkpoint may need repeating.
+
+Reopen the project and choose **Browse Photos → Resume import**. The counter shows how many picks are ready. **Resume review** lets you inspect pending picks, skip unavailable items, or change the route first. If you change between links and copied originals, TripCut prepares the picks in the new format. A copied Live Photo with a missing recording stays pending.
+
+Prepared files survive a restart and are reused by Photos identifier. Restoring Photos access may be necessary for pending items. Already prepared clips can be added without Photos access. Linked projects still need access to the originals for export.
+
+The timeline, route, undo history and draft completion are saved together. If the last save fails, reopen the project to check the saved state. A successful import is one undoable edit. Discarding an interrupted draft releases its temporary files. This recovery workflow applies to reviewed selections. Direct imports keep their existing behavior.
+
 ### Preview the route
 
 After choosing shots, open **Preview route**. The map includes existing timeline clips and previously saved GPS points. Numbered circles are clip stops and gold diamonds are extra locations. Hover over a location in the list to find it on the map.

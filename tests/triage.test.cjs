@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { newDraft, moments, reviewSummary, remainingDraft } = require('../build/triage')
+const { newDraft, moments, reviewSummary, importPlan } = require('../build/triage')
 
 function shot(n, gps = [60, 10]) {
   return {
@@ -58,8 +58,36 @@ test('only kept items count toward length and only valid route choices add GPS',
     skipped: 1
   })
   const draft = { shots, current: '0', filter: 'all', copy: false }
-  assert.deepEqual(remainingDraft(draft, new Set(['0'])).shots, [shots[1]])
-  assert.equal(remainingDraft(draft, new Set(['0', '1'])), undefined)
+  assert.deepEqual(importPlan(draft).pending, ['0','1'])
+})
+
+test('paused import retains all decisions and retries just missing picks in either storage mode', () => {
+  const shots = Array.from({length: 80}, (_,i) => shot(i))
+  shots.forEach(s => { s.decision = 'keep' })
+  shots[3].decision = 'skip'
+  shots[4].decision = 'route'
+  shots[5].excludeGPS = true
+  const prepared = shots.slice(0, 18).filter(s=>s.decision==='keep').map(s=>({
+    asset:s.id, name:'same.jpg', source:{id:'local-'+s.id, photosId:s.id}
+  }))
+  const draft = {shots,prepared,allLocations:true,tails:true,copy:false,current:'52',filter:'all'}
+  const restored = JSON.parse(JSON.stringify(draft))
+  const plan = importPlan(restored)
+  assert.equal(plan.ready.size,16)
+  assert.equal(plan.pending.length,62)
+  assert.equal(plan.pending[0],'18')
+  assert.deepEqual(restored,draft)
+  restored.copy = true
+  assert.equal(importPlan(restored).ready.size,0)
+  for(const entry of restored.prepared) delete entry.source.photosId
+  assert.deepEqual(importPlan(restored).pending,plan.pending)
+  restored.shots[0].decision='skip'
+  restored.shots[3].decision='keep'
+  restored.prepared.push(restored.prepared[1])
+  const changed = importPlan(restored)
+  assert.equal(changed.ready.size,15)
+  assert.equal(changed.pending[0],'3')
+  assert.ok(!changed.picks.includes('0'))
 })
 
 const { startRound, advance } = require('../build/comparison')

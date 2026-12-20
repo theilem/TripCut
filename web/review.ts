@@ -2,9 +2,9 @@ import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
 import { advance, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
-import { $, editorState, post, secs } from './core'
+import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
-import { moments, newDraft, reviewSummary } from './triage'
+import { importPlan, moments, newDraft, reviewSummary } from './triage'
 import type { Candidate, Decision, Draft, Shot } from './triage'
 
 const labels = { all: 'All', undecided: 'Undecided', keep: 'Picks', route: 'GPS only', skip: 'Skipped' }
@@ -217,12 +217,14 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       btn.setAttribute('aria-pressed', String(selected))
       if (selected) btn.scrollIntoView({ block: 'nearest' })
     }
+    const progress = draft.prepared && importPlan(draft)
     for (const shot of visible) {
       const card = cards.get(shot.id)!
       card.setAttribute('aria-current', String(shot === current))
       card.dataset.choice = shot.decision
       card.dataset.selected = String(subset.has(shot.id))
-      card.lastElementChild!.textContent = shot.decision === 'keep' ? '✓ Keep' : labels[shot.decision]
+      const pick = progress ? (progress.ready.has(shot.id) ? '✓ Ready' : 'Keep · Pending') : '✓ Keep'
+      card.lastElementChild!.textContent = shot.decision === 'keep' ? pick : labels[shot.decision]
     }
     $('compareSelected').disabled = subset.size < 2
     $('compareSelected').textContent = subset.size ? 'Compare selected (' + subset.size + ')' : 'Compare selected'
@@ -248,7 +250,8 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       ? 'Skipped and undecided shots can contribute GPS. Only picks become clips.'
       : 'Only kept items become clips. Preview the route to include locations from skipped shots.'
     $('reviewApply').disabled = !picks.length && !additions.length
-    $('reviewApply').textContent = picks.length ? 'Add picks to timeline' : 'Add route points'
+    $('reviewApply').textContent = !picks.length ? 'Add route points' :
+      progress ? 'Resume import · ' + progress.ready.size + '/' + picks.length : 'Add picks to timeline'
     $('reviewCount').textContent =
       picks.length +
       (picks.length === 1 ? ' pick' : ' picks') +
@@ -512,6 +515,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   $('inspectBack').onclick = showGrid
   $('reviewCopy').onchange = () => {
     draft.copy = $('reviewCopy').checked
+    update()
     save()
   }
   dialog.onkeydown = (e) => {
@@ -641,6 +645,12 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     unavailable.clear()
     $('reviewCount').textContent = ''
     dialog.showModal()
+    const useSavedPreviews = () => {
+      for (const row of existing?.prepared ?? []) {
+        if (!unavailable.delete(row.asset)) continue
+        previews.set(row.asset, apiRoot + row.source.id + '.jpg')
+      }
+    }
     try {
       const rows: Candidate[] = []
       for (let i = 0; i < ids.length; i += 256) {
@@ -655,6 +665,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       }
       const found = new Set(rows.map((s) => s.id))
       ids.filter((id) => !found.has(id)).forEach((id) => unavailable.add(id))
+      useSavedPreviews()
       draft = existing ?? newDraft(ids, rows, copy)
       $('reviewCopy').checked = draft.copy
       setLoading(false)
@@ -667,6 +678,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
         draft = existing
         draft.round = undefined
         ids.forEach((id) => unavailable.add(id))
+        useSavedPreviews()
         $('reviewCopy').checked = draft.copy
         setLoading(false)
         render()

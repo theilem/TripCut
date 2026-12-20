@@ -11,6 +11,7 @@ interface Controls {
   review: HTMLDialogElement
   reviewSelection: HTMLButtonElement
   resumeReview: HTMLButtonElement
+  resumeImport: HTMLButtonElement
   reviewApply: HTMLButtonElement
   reviewUndo: HTMLButtonElement
   reviewRedo: HTMLButtonElement

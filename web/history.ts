@@ -52,10 +52,10 @@ function rememberMedia(c: Source & { img: HTMLImageElement }) {
   })
 }
 
-function editData(): Edit {
+function editData(timeline = clips, fixes = routeFixes): Edit {
   return {
     movie: {
-      routeFixes: routeFixes.slice(),
+      routeFixes: fixes.slice(),
       seconds: secs(),
       dates: $('dates').checked,
       progress: $('progress').checked,
@@ -63,7 +63,7 @@ function editData(): Edit {
       autoZoomFactor: autoZoomFactor(),
       curve: $('curve').checked
     },
-    clips: clips.map((c) => ({
+    clips: timeline.map((c) => ({
       id: c.id,
       name: c.name,
       ...Object.fromEntries(projectFields.filter((k) => c[k] != null).map((k) => [k, c[k]]))
@@ -78,6 +78,33 @@ function projectState() {
     ...editData(),
     edits: { past, future }
   })
+}
+
+// Build the proposed revision off-screen. A rejected or interrupted save
+// must leave the current movie, undo stacks and resumable draft untouched.
+export function reviewedEdit(timeline: Clip[], fixes: Movie['routeFixes'], added: Clip[]) {
+  const before = editData()
+  const next = editData(timeline, fixes)
+  const current = added.length ? timeline.indexOf(added.at(-1)!) : editorState.current
+  const entry = { ...before, current: editorState.current, pane: added.length ? 'clip' : 'map', label: 'import' }
+  const different = JSON.stringify(before) !== JSON.stringify(next)
+  const edits = different ? { past: [...past, entry].slice(-editLimit), future: [] } : { past, future }
+  const state = JSON.stringify({ name: $('projectName').value.trim() || 'Untitled trip', ...next, edits })
+  return {
+    state, current,
+    install() {
+      added.forEach(rememberMedia)
+      clips.splice(0, clips.length, ...timeline)
+      routeFixes.splice(0, routeFixes.length, ...(next.movie.routeFixes ?? []))
+      editorState.review = undefined
+      editorState.current = priorSelection = current
+      past = edits.past
+      future = edits.future
+      baseline = JSON.stringify(next)
+      lastGesture = null
+      historyButtons()
+    }
+  }
 }
 
 function historyButtons() {

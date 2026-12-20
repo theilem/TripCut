@@ -112,9 +112,48 @@ class Projects:
    if self.read(pid)['revision']!=revision:raise Conflict()
    move(folder)
 
+ def restore_import(self,folder,review):
+  # Missing checkpoint files invalidate just that pick. The full review
+  # still opens and the next retry can fetch it again from Photos.
+  if 'prepared' not in review:return
+  pending=folder/'.import'
+  ready=[]
+  for entry in review['prepared']:
+   info=entry['source']
+   i=check_id(info['id'])
+   names=[local for local,_ in files(dict(info,name=entry['name']))]
+   if pending.is_symlink() or any((pending/n).is_symlink() or not (pending/n).is_file() for n in names):continue
+   for name in names:
+    target=self.cache/name
+    if not target.exists():
+     try:os.link(pending/name,target)
+     except FileExistsError:pass
+     except OSError:copy_file(pending/name,target)
+   self.items[i]=info
+   ready.append(entry)
+  review['prepared']=ready
+
+ def stage_import(self,folder,review):
+  pending=folder/'.import'
+  if pending.is_symlink():raise ValueError()
+  keep=set()
+  if review.get('prepared'):pending.mkdir(exist_ok=True,mode=0o700)
+  for entry in review.get('prepared',[]):
+   info=self.items[check_id(entry['source']['id'])]
+   entry['source']=info
+   for local,_ in files(dict(info,name=entry['name'])):
+    keep.add(local)
+    target=pending/local
+    if target.is_symlink():raise ValueError()
+    if not target.exists():
+     try:os.link(self.cache/local,target)
+     except OSError:copy_file(self.cache/local,target)
+  return keep
+
  def load(self,pid):
   doc=self.read(pid)
   p=self.folder(pid)
+  self.restore_import(p,doc.get('review',{}))
   for row in doc['clips']+doc.get('archive',[]):
    for local,stored in files(row):
     source=p/stored
@@ -142,6 +181,7 @@ class Projects:
    for sub in ['Media','Previews']:
     if (folder/sub).is_symlink():raise ValueError()
     (folder/sub).mkdir(exist_ok=True)
+   staged=self.stage_import(folder,data.get('review',{}))
    rows=[]
    edits={key:data.get('edits',{}).get(key,[])[-50:] for key in ('past','future')}
    # Copy a source once, even when many undo steps reference it.
@@ -156,7 +196,12 @@ class Projects:
     for local,stored in files(row):
      source=self.cache/local
      if not source.is_file():raise FileNotFoundError(local)
-     if info.get('photosId') and stored.startswith('Previews/'):
+     # Promote a prepared file without making a second copy of a large video.
+     prepared=folder/'.import'/local
+     if prepared.is_file() and not prepared.is_symlink() and not (folder/stored).exists():
+      try:os.link(prepared,folder/stored)
+      except OSError:copy_file(source,folder/stored)
+     elif info.get('photosId') and stored.startswith('Previews/'):
       with self.previews:self.sync_preview(source,folder/stored)
      else:copy_file(source,folder/stored)
     if row['id'] in active:rows.append(row)
@@ -170,4 +215,12 @@ class Projects:
     previous=path.read_bytes()
     atomic(folder/'previous.json',lambda f:f.write(previous))
    atomic(path,lambda f:f.write(raw))
+   # Only retire generated checkpoints after the new manifest is durable.
+   pending=folder/'.import'
+   if pending.is_dir():
+    try:
+     for f in pending.iterdir():
+      if f.name not in staged and re.fullmatch(r'[0-9a-f]{16}[.](jpg|input|mov)',f.name):f.unlink()
+     if not staged:pending.rmdir()
+    except OSError:pass
    return dict(id=pid,revision=doc['revision'],modified=doc['modified'])

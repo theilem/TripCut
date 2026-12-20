@@ -1,9 +1,11 @@
-import { mergeFixes, routeAdditions } from './route-plan'
+import { mergeFixes } from './route-plan'
 export { mergeFixes } from './route-plan'
 import { initReview } from './review'
-import { remainingDraft, reviewSummary, type Candidate, type Draft } from './triage'
+import { importReview } from './review-import'
+import { showPane } from './clips'
+import { importPlan, type Candidate, type Draft } from './triage'
 import { $, editorState, picture, post, routeFixes, msg } from './core'
-import { edit, finishImport, lock, refresh } from './editor'
+import { edit, finishImport, lock, refresh, revealSelection } from './editor'
 import type { Clip, Source, RouteFix } from './types'
 
 interface Album {
@@ -87,6 +89,13 @@ export function initPhotos() {
     stop = false
 
   function update() {
+    const draft = editorState.review
+    $('resumeImport').hidden = !draft?.prepared || importing
+    if (draft?.prepared && !importing) {
+      const plan = importPlan(draft)
+      $('resumeImport').hidden = !plan.picks.length || !!draft.round
+      $('resumeImport').textContent = 'Resume import · ' + plan.ready.size + '/' + plan.picks.length
+    }
     $('resumeReview').hidden = !editorState.review || importing
     $('reviewSelection').hidden = !!editorState.review
     $('reviewSelection').disabled = !selected.size || importing
@@ -243,6 +252,10 @@ export function initPhotos() {
     (draft) => importSelection(false, draft)
   )
   $('reviewSelection').onclick = () => openReview([...selected], $('copyOriginals').checked)
+  $('resumeImport').onclick = () => {
+    const draft = editorState.review
+    if (draft?.prepared) importSelection(false, draft)
+  }
   $('resumeReview').onclick = () => {
     const draft = editorState.review
     if (draft)
@@ -255,8 +268,6 @@ export function initPhotos() {
 
   async function importSelection(gpsOnly: boolean, draft?: Draft) {
     if (importing || (!draft && !selected.size)) return
-    const review = draft && reviewSummary(draft.shots, 0)
-    const completed = new Set<string>()
     if (draft) $('copyOriginals').checked = draft.copy
     importing = true
     stop = false
@@ -268,15 +279,49 @@ export function initPhotos() {
     $('photoReset').hidden = true
     const action = gpsOnly ? 'metadata' : $('copyOriginals').checked ? 'import' : 'link'
     $('copyOriginals').disabled = true
-    $('closePhotos').textContent = action === 'import' ? 'Stop after this item' : 'Stop after batch'
+    const verb = draft ? 'Pause' : 'Stop'
+    $('closePhotos').textContent = verb + (action === 'import' ? ' after this item' : ' after batch')
     update()
+    if (draft) {
+      const { picks } = importPlan(draft)
+      selected.clear()
+      let paused: string | null
+      try {
+        paused = await importReview(draft, () => stop, (text, committing) => {
+          $('photoHint').textContent = text
+          if (committing) $('closePhotos').disabled = true
+        })
+      } catch {
+        paused = 'Import interrupted. Reopen the project to resume from the last saved batch.'
+      } finally {
+        importing = false
+        editorState.gesture = null
+        lock(false)
+        $('closePhotos').disabled = false
+        $('copyOriginals').disabled = false
+        $('photoNav').inert = $('photoScroll').inert = false
+        $('photoFrom').disabled = $('photoThrough').disabled = false
+        $('photoReset').hidden = false
+        $('closePhotos').textContent = 'Close'
+        update()
+      }
+      if (paused) {
+        $('photoHint').textContent = paused
+        return
+      }
+      close()
+      if (picks.length) showPane('clip')
+      refresh()
+      revealSelection()
+      msg(picks.length ? 'Import saved · ' + picks.length + ' picks added in capture order.' : 'Route saved. No clips added.')
+      return
+    }
     const batch: Clip[] = []
-    const points: RouteFix[] = draft ? routeAdditions(draft) : []
-    const excluded = new Set(draft?.shots.filter(s => s.excludeGPS).map(s => s.id))
+    const points: RouteFix[] = []
     let failed = 0,
       stills = 0,
       missing = 0
-    const ids = review?.picks ?? [...selected]
+    const ids = [...selected]
     const size = gpsOnly ? 256 : action === 'link' ? 16 : 1
     for (let index = 0; index < ids.length && !stop; index += size) {
       const assets = ids.slice(index, index + size)
@@ -290,7 +335,7 @@ export function initPhotos() {
       try {
         const result = await post(
           'photos-browser',
-          JSON.stringify(action === 'import' ? { action, asset: assets[0], reviewed: !!draft } : { action, assets })
+          JSON.stringify(action === 'import' ? { action, asset: assets[0] } : { action, assets })
         )
         if (result.status !== 'ok' || 'total' in result) throw Error('Unavailable')
         if ('action' in result && result.action === 'metadata') {
@@ -311,15 +356,9 @@ export function initPhotos() {
           )
         )
         failed += assets.length - rows.length
-        decoded.forEach((row, i) => {
-          if (row.status === 'fulfilled') {
-            if (excluded.has(rows[i].asset)) {
-              row.value.gps = null
-              row.value.omitGPS = true
-            }
-            batch.push(row.value)
-            completed.add(rows[i].asset)
-          } else failed++
+        decoded.forEach(row => {
+          if (row.status === 'fulfilled') batch.push(row.value)
+          else failed++
         })
       } catch {
         failed += assets.length
@@ -340,25 +379,7 @@ export function initPhotos() {
         : 'No locations with capture times found in this selection.'
       return
     }
-    if (draft) {
-      editorState.review = remainingDraft(draft, completed)
-      if (points.length) {
-        const merged = mergeFixes(routeFixes, points)
-        routeFixes.splice(0, routeFixes.length, ...merged)
-      }
-    }
     close()
-    if (draft && !batch.length) {
-      editorState.gesture = null
-      lock(false)
-      refresh()
-      msg(
-        points.length +
-          ' GPS-only points reviewed. ' +
-          (editorState.review ? 'Resume review to retry remaining picks.' : 'No clips added.')
-      )
-      return
-    }
     if (gpsOnly) {
       const total = mergeFixes(routeFixes, points)
       const added = total.length - routeFixes.length
@@ -376,8 +397,6 @@ export function initPhotos() {
       return
     }
     const notice =
-      (draft && editorState.review ? 'Resume review to retry remaining picks. ' : '') +
-      (points.length ? points.length + ' GPS-only points reviewed. ' : '') +
       (action === 'link' ? batch.length + ' linked to Photos. ' : '') +
       (stop ? 'Import stopped. ' : '') +
       (failed ? failed + ' could not be imported. ' : '') +

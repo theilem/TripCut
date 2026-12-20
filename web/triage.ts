@@ -1,4 +1,4 @@
-import type { GPS, RouteFix } from './types'
+import type { GPS, RouteFix, Source } from './types'
 
 export type Decision = 'undecided' | 'keep' | 'route' | 'skip'
 export interface Candidate {
@@ -15,7 +15,14 @@ export interface Shot extends Candidate {
   boundary?: boolean
   excludeGPS?: boolean
 }
+export interface Prepared {
+  asset: string
+  name: string
+  source: Source
+}
+
 export interface Draft {
+  prepared?: Prepared[]
   allLocations?: boolean
   tails?: boolean
   round?: import('./comparison').Round
@@ -97,9 +104,16 @@ export function reviewSummary(shots: Shot[], seconds: number) {
   return { picks, points, length: Math.round(length), undecided, skipped }
 }
 
-// Keep the draft and outstanding choices on a partial import. The project
-// saves the remaining work and imported clips in the same revision.
-export function remainingDraft(draft: Draft, completed: Set<string>): Draft | undefined {
-  const shots = draft.shots.filter((s) => s.decision === 'keep' && !completed.has(s.id))
-  if (shots.length) return { ...draft, round: undefined, shots, filter: 'all', current: shots[0].id }
+// A copied original has no photosId. Keep the Photos identity in the draft
+// until commit so both storage modes can resume by asset, never by filename.
+export function importPlan(draft: Draft) {
+  const picks = [...new Set(draft.shots.filter(s => s.decision === 'keep').map(s => s.id))]
+  const ready = new Map<string, Prepared>()
+  const wanted = new Set(picks)
+  for (const row of draft.prepared ?? []) {
+    if (!wanted.has(row.asset)) continue
+    if (draft.copy ? !row.source.photosId : row.source.photosId === row.asset)
+      ready.set(row.asset, row)
+  }
+  return { picks, ready, pending: picks.filter(id => !ready.has(id)) }
 }

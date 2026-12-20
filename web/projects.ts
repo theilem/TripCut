@@ -80,21 +80,21 @@ function changed() {
   saveTimer = setTimeout(() => flush(), 240)
 }
 
-async function flush(force = false): Promise<boolean> {
+async function flush(force = false, proposal?: { state: string; current: number; install(): void }): Promise<boolean> {
   clearTimeout(saveTimer)
   if (!editorState.ready || !project || conflict) return false
   if (pendingSave) {
     if (!(await pendingSave)) return false
-    return flush(force)
+    return flush(force, proposal)
   }
   if (!dirty && !force) return true
-  const state = projectState()
+  const state = proposal?.state ?? projectState()
   if (!force && state === savedState) {
     dirty = false
     localStatus('Saved locally')
     return true
   }
-  const payload = JSON.stringify({ ...JSON.parse(state), ...project, current: editorState.current })
+  const payload = JSON.stringify({ ...JSON.parse(state), ...project, current: proposal?.current ?? editorState.current })
   localStatus('Saving…')
   pendingSave = (async () => {
     try {
@@ -109,6 +109,7 @@ async function flush(force = false): Promise<boolean> {
       if (!project) return false
       project.revision = r.revision
       history.replaceState(null, '', '#' + project.id)
+      proposal?.install()
       savedState = state
       dirty = projectState() !== state
       if (!dirty) localStatus('✓ Saved locally')
@@ -172,9 +173,11 @@ async function switchTo(id?: string | null) {
       doc
         ? 'Opened ' +
             doc.name +
-            (clips.some((c) => c.photosId)
-              ? ' · Linked clips need Photos access for playback or export.'
-              : ' · Changes save automatically on this Mac.')
+            (doc.review?.prepared
+              ? ' · Import paused. Open Browse Photos to resume.'
+              : clips.some((c) => c.photosId)
+                ? ' · Linked clips need Photos access for playback or export.'
+                : ' · Changes save automatically on this Mac.')
         : 'Add photos and videos to start. Changes save automatically on this Mac.'
     )
     if (!doc) {

@@ -5,7 +5,7 @@ const { atlas, routeModel } = require('../build/map')
 const { routeFixes } = require('../build/core')
 const { insertDated, mergeFixes, routeAdditions, routeSpans } = require('../build/route-plan')
 const { previewModels } = require('../build/route-review')
-const { remainingDraft } = require('../build/triage')
+const { importPlan } = require('../build/triage')
 
 const shot = (day, decision, gps = [60, day]) => ({
   id: 'asset-' + day, date: '2026-01-0' + day + 'T12:00:00', gps, decision
@@ -46,9 +46,10 @@ test('explicit GPS, undecided, missing metadata and individual exclusions surviv
   const { enriched } = previewModels(restored,[],{})
   assert.equal(enriched.points.length,3)
   assert.equal(enriched.stops[1].gps,null)
-  const remaining = remainingDraft(restored,new Set(['asset-1','asset-7']))
-  assert.equal(remaining.shots[0].excludeGPS,true)
-  assert.deepEqual(routeAdditions(remaining),[])
+  restored.prepared = [1,7].map(n=>({asset:'asset-'+n,source:{photosId:'asset-'+n}}))
+  assert.deepEqual(importPlan(restored).pending,['asset-6'])
+  assert.equal(restored.shots[5].excludeGPS,true)
+  assert.deepEqual(routeAdditions(restored),routeAdditions(draft))
 })
 
 test('route tails are opt-in, static and independent of stop cameras', () => {
