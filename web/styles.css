@@ -409,11 +409,15 @@ h2 {
 .strip > * {
   position: absolute;
 }
-#track .tile {
-  width: 96px;
-  height: 85px;
+.strip > .tileSlot {
   top: 7px;
   transform: translateX(-50%);
+}
+#track .tile {
+  position: relative;
+  display: block;
+  width: 96px;
+  height: 85px;
   background: transparent;
   padding: 0;
   overflow: visible;
@@ -444,6 +448,20 @@ h2 {
   font-size: 11px;
   letter-spacing: 0;
 }
+#nextGap, .gapBadge {
+  background: #ffca76;
+  color: #482900;
+}
+.gapBadge {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font: 700 12px -apple-system, sans-serif;
+  box-shadow: 0 1px 3px #0005;
+}
+#nextGap:hover, .gapBadge:hover { background: #ffb13b; }
 .tile.active img,
 .tile:focus-visible img {
   outline: 3px solid #148064;
@@ -516,10 +534,8 @@ h2 {
   background: #f4f4f1;
   border-radius: 10px;
 }
-#track .unknown .tile {
+.unknown .tileSlot {
   position: relative;
-  transform: none;
-  top: 0;
 }
 #live {
   color: #0d654d;

@@ -65,3 +65,37 @@ test('identical timestamps center the cursor and undated clips hide it', () => {
   for (const c of clips) c.date = ''
   assert.deepEqual(axis(0, 1, 0.5), [])
 })
+
+test('hidden lines mark departing thumbnails and cycle in movie order', t => {
+  const { rail } = require('../build/timeline')
+  const editor = require('../build/editor')
+  const selected = []
+  t.mock.method(editor, 'chooseClip', i => { editorState.current = i; selected.push(i) })
+  element('routeLineRow').scrollIntoView = () => {}
+  const track = element('track')
+  track.clientWidth = 720
+  const markers = []
+  track.replaceChildren = () => { markers.length = 0 }
+  track.append = () => {}
+  t.mock.method(document, 'createElement', () => ({
+    style: {}, dataset: {}, classList: { add() {} }, setAttribute() {},
+    append(child) { if (child.className === 'gapBadge') markers.push(child) }
+  }))
+  clips[0].date = ''
+  clips[0].routeLine = false
+  clips[1].routeLine = false
+  rail()
+  assert.equal(markers.length, 2)
+  assert.match(markers[0].title, /clip 2 to 3/)
+  assert.match(markers[1].title, /clip 1 to 2/)
+  markers[1].onclick()
+  const next = element('nextGap')
+  assert.equal(next.hidden, false)
+  next.onclick()
+  next.onclick()
+  assert.deepEqual(selected, [0, 1, 0])
+  clips[0].routeLine = clips[1].routeLine = true
+  rail()
+  assert.equal(markers.length, 0)
+  assert.equal(next.hidden, true)
+})

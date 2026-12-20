@@ -1,5 +1,7 @@
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
+import { atlas } from './map'
+import { showPane } from './clips'
 import { chooseClip } from './editor'
 import { playsVideo, durationOf, sideFrames } from './clip-settings'
 
@@ -97,7 +99,24 @@ function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
   g.restore()
 }
 
-function rail() {
+function reviewGap(i: number) {
+  showPane('map')
+  chooseClip(i)
+  $('routeLineRow').scrollIntoView({ block: 'nearest' })
+}
+
+function rail(model = atlas()) {
+  const gaps = new Map<Clip, number>()
+  model?.links.forEach((link, i) => {
+    if (!link.visible) gaps.set(model.stops[i], link.km)
+  })
+  const next = $('nextGap')
+  next.hidden = !gaps.size
+  next.onclick = () => {
+    const i = clips.findIndex((c, i) => i > editorState.current && gaps.has(c))
+    const target = i < 0 ? clips.findIndex(c => gaps.has(c)) : i
+    if (target >= 0) reviewGap(target)
+  }
   const track = $('track')
   track.replaceChildren()
   const { min, max, pos } = timeScale()
@@ -157,7 +176,7 @@ function rail() {
       dot.title = stamp(item.c)
       dot.setAttribute('aria-label', 'Select clip ' + (item.i + 1))
       dot.onclick = () => chooseClip(item.i)
-      const tile = tileFor(item)
+      const tile = tileFor(item, gaps.get(item.c))
       tile.style.left = left + 'px'
       strip.append(tile)
     })
@@ -167,24 +186,37 @@ function rail() {
     u.className = 'unknown'
     u.textContent = 'Undated'
     track.append(u)
-    for (let item of unknown) u.append(tileFor(item))
+    for (let item of unknown) u.append(tileFor(item, gaps.get(item.c)))
   }
   cursorAt(ms(clips[editorState.current]))
 }
 
-function tileFor({ c, i, v }: { c: Clip; i: number; v: number }) {
+function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number) {
+  const slot = document.createElement('div')
+  slot.className = 'tileSlot'
   const tile = document.createElement('button')
   tile.className = 'tile' + (i === editorState.current ? ' active' : '')
   tile.dataset.index = String(i)
   tile.title = c.name + ' · ' + stamp(c)
-  tile.setAttribute('aria-label', 'Clip ' + (i + 1) + ' · ' + c.name + ' · ' + stamp(c))
+  tile.setAttribute('aria-label', 'Clip ' + (i + 1) + ' · ' + tile.title)
   const badge = document.createElement('b')
   badge.textContent = i + 1 + (playsVideo(c) ? ' ▶' : '')
   const time = document.createElement('span')
   time.textContent = c.date ? hhmm(v) : 'No date'
   tile.append(c.img, badge, time)
   tile.onclick = () => chooseClip(i)
-  return tile
+  slot.append(tile)
+  if (gap != null) {
+    const marker = document.createElement('button')
+    marker.className = 'gapBadge'
+    marker.textContent = 'Gap'
+    const distance = gap < 1 ? Math.round(gap * 1000) + ' m' : gap.toFixed(1) + ' km'
+    marker.title = 'Review hidden route line from clip ' + (i + 1) + ' to ' + (i + 2) + ' (' + distance + ')'
+    marker.setAttribute('aria-label', marker.title)
+    marker.onclick = () => reviewGap(i)
+    slot.append(marker)
+  }
+  return slot
 }
 
 function cursorAt(v: number) {

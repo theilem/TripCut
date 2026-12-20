@@ -100,7 +100,8 @@ async function refresh(previousMap: Scene | null = null) {
     Math.round(clips.reduce((a, x) => a + durationOf(x), 0)) +
     ' s'
   configure(c)
-  rail()
+  const m = atlas(editingEnd(c))
+  rail(m)
   $('live').hidden = !c
   $('detail').textContent = c ? [stamp(c), coords(c)].join(' · ') : 'No clip selected'
   $('detail').title = c?.name || ''
@@ -112,7 +113,6 @@ async function refresh(previousMap: Scene | null = null) {
   const delta = tile.getBoundingClientRect().left - strip.getBoundingClientRect().left
   if (delta < 0 || delta + tile.offsetWidth > strip.clientWidth)
     strip.scrollLeft += delta - strip.clientWidth / 2 + tile.offsetWidth / 2
-  const m = atlas(editingEnd(c))
   if (m) m.active = () => editorState.version === v
   const repaint = (a: Scene, finished = false) => {
     if (v !== editorState.version || editorState.mapDrag || !movie.hidden || editorState.photoRunning)
