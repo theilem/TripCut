@@ -4,8 +4,8 @@ import { importPlan, type Draft } from './triage'
 
 const errors = {
   denied: 'Allow TripCut Photos access in System Settings → Privacy & Security → Photos, then try again.',
-  missing: 'Some picks are no longer available in Photos. No album was created.',
-  invalid: 'Enter an album name and keep at least one item.',
+  missing: 'Some items are no longer available in Photos. No album was created.',
+  invalid: 'Enter an album name and include at least one item.',
   failed: 'Photos could not create the album. Check Photos access and try again.',
   unknown: 'TripCut could not confirm creation. Check Apple Photos before trying again to avoid a duplicate.'
 }
@@ -13,6 +13,15 @@ const errors = {
 export function openAlbum(draft: Draft, created: () => void, finish: () => void) {
   const { picks } = importPlan(draft)
   showAlbum(picks, 'Skipped, undecided and GPS-only items stay out.', created, finish)
+}
+
+export function openSkippedAlbum(draft: Draft, created: () => void, finish: () => void) {
+  const skipped = new Set(draft.shots.filter(s => s.decision === 'skip').map(s => s.id))
+  // An ambiguous duplicate in a saved draft must never put a pick in this album.
+  for (const shot of draft.shots) if (shot.decision !== 'skip') skipped.delete(shot.id)
+  const project = $('projectName').value.trim()
+  showAlbum([...skipped], 'Only items marked Skipped are included. Nothing will be deleted.',
+    created, finish, project ? project + ' – Skipped' : 'Skipped')
 }
 
 export function openTimelineAlbum(timeline: Clip[], created: () => void) {
@@ -26,7 +35,7 @@ export function openTimelineAlbum(timeline: Clip[], created: () => void) {
   let details = 'Each original appears once, without timeline edits or trims.'
   if (skipped) details += ' ' + skipped + (skipped === 1 ? ' clip has' : ' clips have') +
     ' no Photos identifier and will be skipped.'
-  showAlbum([...ids], details, created)
+  showAlbum([...ids], details, created, undefined, $('projectName').value.trim())
 }
 
 const key = (name: string) => name.trim().normalize().toLowerCase()
@@ -40,11 +49,11 @@ function suggestion(name: string, taken: Set<string>) {
   return base + ' (' + n + ')'
 }
 
-function showAlbum(picks: string[], details: string, created: () => void, finish?: () => void) {
-  if (!picks.length) return
+function showAlbum(assets: string[], details: string, created: () => void, finish?: () => void, initialName = '') {
+  if (!assets.length) return
   const dialog = $('albumDialog'), title = $('albumName'), submit = $('albumCreate')
   const cancel = $('albumCancel'), status = $('albumStatus')
-  const count = picks.length + (picks.length === 1 ? ' item' : ' items')
+  const count = assets.length + (assets.length === 1 ? ' item' : ' items')
   const use = $('albumSuggestion')
   let pending = false, complete = false, edited = false, ready = false
   let taken = new Set<string>()
@@ -54,7 +63,7 @@ function showAlbum(picks: string[], details: string, created: () => void, finish
   $('albumFinish').hidden = true
   status.textContent = 'Checking album names…'
   use.hidden = true
-  title.value = finish ? '' : $('projectName').value.trim()
+  title.value = initialName
   title.disabled = false
   submit.hidden = false
   submit.disabled = true
@@ -95,7 +104,7 @@ function showAlbum(picks: string[], details: string, created: () => void, finish
     pending = true
     cancel.disabled = submit.disabled = title.disabled = true
     status.textContent = 'Creating album in Apple Photos…'
-    const result = await post('create-album', JSON.stringify({ title: name, assets: picks }))
+    const result = await post('create-album', JSON.stringify({ title: name, assets }))
       .catch(() => ({ status: 'unknown' as const }))
     pending = false
     cancel.disabled = false
@@ -117,7 +126,7 @@ function showAlbum(picks: string[], details: string, created: () => void, finish
     $('albumHeading').textContent = 'Album created'
     $('albumDetails').textContent = '“' + name + '” contains ' + count + ' in Apple Photos.'
     status.textContent = finish
-      ? 'Finish review to clear this draft and return to Browse Photos. Go back to review to keep editing or add your picks to the timeline.'
+      ? 'Go back to review to create another album or add picks to the timeline. Finish review clears the draft and returns to Browse Photos.'
       : 'Later changes to the timeline won’t change this album.'
     $('albumFields').hidden = submit.hidden = true
     $('albumFinish').hidden = !finish

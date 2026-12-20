@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { element, clips } = require('./editor.cjs')
 const core = require('../build/core')
-const { openAlbum, openTimelineAlbum } = require('../build/review-album')
+const { openAlbum, openSkippedAlbum, openTimelineAlbum } = require('../build/review-album')
 
 function fixture() {
   const dialog = element('albumDialog')
@@ -198,4 +198,60 @@ test('a stale response or failed name lookup cannot authorize album creation', a
   assert.match(element('albumStatus').textContent,/Allow TripCut/)
   assert.equal(element('albumCreate').disabled,true)
   assert.equal(post.mock.callCount(),2)
+})
+
+test('skipped album includes only current skips across filters and leaves picks available', async t => {
+  const { dialog, draft, name, submit } = fixture()
+  element('projectName').value = 'Munich'
+  draft.filter = 'keep'
+  draft.shots[4].decision = draft.shots[5].decision = 'skip'
+  draft.shots.push(draft.shots[1], {id:'0',decision:'skip'})
+  const before = structuredClone(draft)
+  const requests = []
+  t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return {status:'ok',titles:['Munich – Skipped']}
+    assert.equal(op,'create-album')
+    requests.push(JSON.parse(body))
+    return {status:'ok'}
+  })
+  let created = 0
+  const createdAlbum = () => created++
+  const finish = () => assert.fail('Unexpected end of review')
+  openSkippedAlbum(draft,createdAlbum,finish)
+  await Promise.resolve()
+  assert.equal(name.value,'Munich – Skipped (2)')
+  assert.match(element('albumDetails').textContent,/3 items.*Skipped.*Nothing will be deleted/)
+  assert.deepEqual(requests,[])
+  await submit()
+  assert.deepEqual(requests,[{title:'Munich – Skipped (2)',assets:['1','4','5']}])
+  element('albumCancel').onclick()
+  assert.equal(dialog.open,false)
+  assert.deepEqual(draft,before)
+  openAlbum(draft,createdAlbum,finish)
+  await Promise.resolve()
+  name.value = 'Munich'
+  name.oninput()
+  await submit()
+  assert.deepEqual(requests[1],{title:'Munich',assets:['0']})
+  assert.equal(created,2)
+})
+
+test('skipped album works without picks and never includes a cleared decision', async t => {
+  const { dialog, draft, submit } = fixture()
+  element('projectName').value = ''
+  draft.shots = [{id:'a',decision:'undecided'}]
+  const calls = []
+  t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return {status:'ok',titles:[]}
+    calls.push(JSON.parse(body))
+    return {status:'ok'}
+  })
+  const open = () => openSkippedAlbum(draft,()=>{},()=>{})
+  open()
+  assert.equal(dialog.open,false)
+  draft.shots.push({id:'b',decision:'skip'})
+  open()
+  await Promise.resolve()
+  await submit()
+  assert.deepEqual(calls,[{title:'Skipped',assets:['b']}])
 })

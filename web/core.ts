@@ -21,6 +21,7 @@ interface Controls {
   compareZoom: HTMLInputElement
   compareSelected: HTMLButtonElement
   reviewAlbum: HTMLButtonElement
+  reviewSkippedAlbum: HTMLButtonElement
   albumDialog: HTMLDialogElement
   albumForm: HTMLFormElement
   albumName: HTMLInputElement
