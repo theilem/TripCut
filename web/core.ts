@@ -55,6 +55,7 @@ interface Controls {
   projects: HTMLButtonElement
   saveNow: HTMLButtonElement
   add: HTMLButtonElement
+  exportAlbum: HTMLButtonElement
   save: HTMLButtonElement
   files: HTMLInputElement
   movie: HTMLVideoElement

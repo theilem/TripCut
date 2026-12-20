@@ -6,6 +6,8 @@ export interface View {
   mapOffset?: Point | null
 }
 export interface ClipSettings extends View, Partial<Record<Edge, number>> {
+  // Album export only. Copied media still plays and renders from local files.
+  copiedPhotosId?: string
   captureOverride?: string
   captureZone?: string
   omitGPS?: boolean

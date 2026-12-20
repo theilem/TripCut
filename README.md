@@ -48,7 +48,9 @@ In **Browse Photos**, select candidates across albums or pages, then choose **Re
 
 ### Create an Apple Photos album
 
-After triage, choose **Create Photos album…** in the review grid before adding picks to the timeline. Check the count, enter a name and confirm with **Create album**. The new album includes each kept Photos item once across all review filters, including videos and Live Photos. Skipped, undecided and GPS-only items stay out. This uses the existing originals without copying them or changing their contents.
+From the timeline, choose **Export album…** beside **Export MP4**. Check the album name and item count, then choose **Create album**. Each Photos original appears once, without movie edits or trims. TripCut saves the Photos identifier for new **Copy originals now** imports so you can include them too. Files and older copies without a Photos identifier are skipped. The dialog shows how many clips will be skipped. The button is disabled if no clip has a Photos identifier.
+
+You can also create an album directly from triage. Choose **Create Photos album…** in the review grid before adding picks to the timeline. Check the count, enter a name and confirm with **Create album**. The new album includes each kept Photos item once across all review filters, including videos and Live Photos. Skipped, undecided and GPS-only items stay out. This uses the existing originals without copying them or changing their contents.
 
 Choose **Finish review** to clear the draft and return to Browse Photos without adding anything to the timeline. Choose **Back to review** to keep the draft or add the picks to your movie. The album is a snapshot of your picks. Manage it in Apple Photos, where it stays even if you undo decisions in TripCut.
 

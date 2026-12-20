@@ -94,6 +94,11 @@ async function refresh(previousMap: Scene | null = null) {
   $('link').hidden = true
   $('empty').hidden = !!c
   $('save').disabled = !c
+  const canExportAlbum = clips.some(clip => clip.photosId || clip.copiedPhotosId)
+  $('exportAlbum').disabled = !canExportAlbum
+  $('exportAlbum').title = canExportAlbum
+    ? 'Create a new Apple Photos album from the timeline'
+    : 'Add items from Browse Photos to export an album'
   $('remove').disabled = !c
   $('count').textContent =
     clips.length +

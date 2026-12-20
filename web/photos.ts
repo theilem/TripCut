@@ -1,11 +1,12 @@
 import { displayDate, parseDate, tripZone } from './dates'
 import { mergeFixes } from './route-plan'
 export { mergeFixes } from './route-plan'
+import { openTimelineAlbum } from './review-album'
 import { initReview } from './review'
 import { importReview } from './review-import'
 import { showPane } from './clips'
 import { importPlan, type Candidate, type Draft } from './triage'
-import { $, editorState, picture, post, routeFixes, msg } from './core'
+import { $, clips, editorState, picture, post, routeFixes, msg } from './core'
 import { edit, finishImport, lock, refresh, revealSelection } from './editor'
 import type { Clip, Source, RouteFix } from './types'
 
@@ -258,6 +259,8 @@ export function initPhotos() {
     }
   }
 
+  const albumCreated = () => { albums = undefined }
+  $('exportAlbum').onclick = () => openTimelineAlbum(clips, albumCreated)
   const openReview = initReview(
     (exit, finished) => {
       if (finished) selected.clear()
@@ -266,7 +269,7 @@ export function initPhotos() {
       else if (!albums) load()
     },
     (draft) => importSelection(false, draft),
-    () => { albums = undefined }
+    albumCreated
   )
   $('reviewSelection').onclick = () => openReview([...selected], $('copyOriginals').checked)
   $('resumeImport').onclick = () => {
@@ -363,8 +366,9 @@ export function initPhotos() {
         if ('source' in result && result.missingRecording) stills++
         const decoded = await Promise.allSettled(
           rows.map(
-            async ({ source, name }): Promise<Clip> => ({
+            async ({ source, name, asset }): Promise<Clip> => ({
               ...source,
+              copiedPhotosId: action === 'import' ? asset : undefined,
               name,
               img: await picture(source.id + '.jpg')
             })

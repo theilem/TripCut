@@ -62,6 +62,15 @@ button:disabled {
   background: #e2ebe4;
   color: #164537;
 }
+.exports {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+@media (max-width: 1350px) {
+  main > header { gap: 6px; }
+  main > header button { padding-inline: 10px; }
+}
 main > header {
   flex: none;
 }

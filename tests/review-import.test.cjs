@@ -67,6 +67,8 @@ for (const copy of [false, true]) {
     assert.equal(saved.review,undefined)
     assert.equal(saved.clips.length,before.length+19)
     assert.equal(new Set(saved.clips.map(c=>c.id)).size,saved.clips.length)
+    const first = saved.clips.find(c => c.id === 'local-0')
+    assert.equal(first.copiedPhotosId,copy ? '0' : undefined)
     assert.equal(saved.movie.routeFixes.length,1)
     assert.equal(saved.edits.past.length,1)
     assert.equal(saved.edits.past[0].clips.length,before.length)

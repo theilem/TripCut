@@ -9,6 +9,7 @@ const projectFields = [
   'id',
   'name',
   'length',
+  'copiedPhotosId',
   'captureOverride',
   'captureZone',
   'omitGPS',

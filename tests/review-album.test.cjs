@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { element, clips } = require('./editor.cjs')
 const core = require('../build/core')
-const { openAlbum } = require('../build/review-album')
+const { openAlbum, openTimelineAlbum } = require('../build/review-album')
 
 function fixture() {
   const dialog = element('albumDialog')
@@ -81,4 +81,38 @@ test('no picks, denied access, missing assets and uncertain results never finish
   assert.match(element('albumStatus').textContent,/Check Apple Photos/)
   assert.equal(post.mock.callCount(),4)
   assert.equal(JSON.stringify(draft),before)
+})
+
+test('timeline album uses unique Photos originals and reports local files before confirmation', async t => {
+  const { dialog, name, submit } = fixture()
+  name.select = () => {}
+  element('projectName').value = 'Day trip'
+  const timeline = [
+    {id:'linked', photosId:'b', video:true, start:1},
+    {id:'file', name:'a.jpg'},
+    {id:'copy', copiedPhotosId:'a'},
+    {id:'repeat', copiedPhotosId:'b'}
+  ]
+  const before = structuredClone(timeline)
+  const calls = []
+  t.mock.method(core,'post',async (op,body) => {
+    calls.push([op,JSON.parse(body)])
+    return {status:'ok'}
+  })
+  let created = 0
+  const refresh = () => created++
+  openTimelineAlbum([timeline[1]],refresh)
+  assert.equal(dialog.open,false)
+  openTimelineAlbum(timeline,refresh)
+  assert.equal(name.value,'Day trip')
+  assert.match(element('albumDetails').textContent,/2 items.*1 clip.*skipped/)
+  assert.deepEqual(calls,[])
+  await submit()
+  assert.deepEqual(calls,[['create-album',{title:'Day trip',assets:['b','a']}]])
+  assert.equal(created,1)
+  assert.equal(element('albumFinish').hidden,true)
+  assert.equal(element('albumCancel').textContent,'Done')
+  element('albumCancel').onclick()
+  assert.equal(dialog.open,false)
+  assert.deepEqual(timeline,before)
 })

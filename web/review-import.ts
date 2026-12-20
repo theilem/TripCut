@@ -72,6 +72,7 @@ export async function importReview(draft: Draft, stopped: () => boolean, report:
       return 'A preview could not be opened. Resume import to fetch it again.'
     }
     const clip: Clip = { ...source, name, img }
+    if (draft.copy) clip.copiedPhotosId = asset
     if (excluded.has(asset)) {
       clip.gps = null
       clip.omitGPS = true
