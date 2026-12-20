@@ -170,12 +170,12 @@ export function comparisonView(actions: Actions) {
     } else {
       const available = picks.filter(id => !missing.has(id))
       if (available.length > 1)
-        control('Round ' + (pass + 1) + ' · ' + available.length + ' picks · C', 'c', () => {
+        control('← Round ' + (pass + 1) + ' · ' + available.length + ' picks · C', 'ArrowLeft C', () => {
           fit()
           actions.repeat()
         })
-      control(next ? '↑ Keep all & next · N' : '↑ Keep all & return · Enter',
-        next ? 'ArrowUp K N' : 'ArrowUp K Enter', proceed, available.length > 1)
+      control(next ? 'Keep all & next · N →' : 'Keep all & return · Enter →',
+        next ? 'ArrowRight ArrowUp K N' : 'ArrowRight ArrowUp K Enter', proceed, available.length > 1)
       control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
         actions.skipAll(picks)
         proceed()

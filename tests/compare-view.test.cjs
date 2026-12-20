@@ -28,6 +28,9 @@ test('round summary confirms or skips only the remaining picks, including a sole
   const shots = ['keep', 'skip', 'keep', 'keep'].map((decision, id) => ({ id: String(id), decision, date: '' }))
   const draft = { shots, round: { pool: ['0','1','2'], ids: ['0','2'], pair: [], seen: 2 } }
   view.show(draft, false, false, new Set(), () => calls.push('next'))
+  press('ArrowLeft')
+  press('ArrowRight')
+  assert.deepEqual(calls.splice(0), ['repeat', 'next'])
   press('ArrowDown')
   press('ArrowUp')
   press('c')
@@ -35,6 +38,9 @@ test('round summary confirms or skips only the remaining picks, including a sole
 
   shots[2].decision = 'skip'
   view.show(draft, false, false, new Set())
+  press('ArrowLeft')
+  press('ArrowRight')
+  assert.deepEqual(calls.splice(4), [false])
   controls.find(b => b.textContent.includes('Skip all')).click()
   controls.find(b => b.textContent.includes('Keep all')).click()
   assert.deepEqual(calls.slice(4), [['0'], false, false])
