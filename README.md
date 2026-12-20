@@ -56,7 +56,7 @@ Choose **Projects → Delete** and confirm to move the entire saved project fold
 
 ## Review before importing
 
-In **Browse Photos**, select candidates across albums or pages, then choose **Review selection**. The grid groups photos from the same day within two minutes and 100 metres of each group's first shot. Without GPS it uses 30 seconds. Videos and undated items start separately. In the All filter, select a photo to split its group or merge it with the preceding group.
+In **Browse Photos**, select candidates across albums or pages, then choose **Review selection**. The grid groups photos from the same day within five minutes and 300 metres of each group's first shot. The first 30 seconds stay together even if GPS jumps. Without GPS the window is two minutes. Videos and undated items start separately. In the All filter, select a photo to split its group or merge it with the preceding group.
 
 - **K** keeps a clip. **S** skips it. **R** uses only its location and capture time, when available. **U** returns it to undecided. These choices never change the Photos library.
 - Use the arrow keys to navigate, Space to enlarge the current preview, and Cmd+Z or Cmd+Shift+Z to undo or redo decisions within the open review. For a video or Live Photo, enlarge the shot and choose Play to fetch its recording on demand. The grid shows local thumbnails first, then requests 512-pixel previews for nearby items. Space requests up to 1,800 pixels. Both can use iCloud.

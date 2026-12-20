@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { newDraft, moments, reviewSummary, importPlan } = require('../build/triage')
+const { newDraft, moments, reviewSummary, importPlan, upgradeGroups } = require('../build/triage')
 
 function shot(n, gps = [60, 10]) {
   return {
@@ -30,9 +30,9 @@ test('multiple pages and albums deduplicate and sort, including missing items', 
 
 test('moment boundaries use the first shot and do not chain through time or distance', () => {
   const sizes = (shots) => moments(shots).map((g) => g.length)
-  assert.deepEqual(sizes([shot(0), shot(120), shot(150)]), [2, 1])
-  assert.deepEqual(sizes([shot(0), shot(10, [60.0007, 10]), shot(20, [60.0014, 10])]), [2, 1])
-  assert.deepEqual(sizes([shot(0, null), shot(30, null), shot(31, null)]), [2, 1])
+  assert.deepEqual(sizes([shot(0), shot(300), shot(301)]), [2, 1])
+  assert.deepEqual(sizes([shot(0), shot(60, [60.002, 10]), shot(90, [60.004, 10])]), [2, 1])
+  assert.deepEqual(sizes([shot(0, null), shot(120, null), shot(121, null)]), [2, 1])
   assert.deepEqual(
     sizes([shot(0), { ...shot(1), video: true }, shot(2), { ...shot(3), date: '' }]),
     [1, 1, 1, 1]
@@ -41,6 +41,21 @@ test('moment boundaries use the first shot and do not chain through time or dist
     sizes([shot(0), { ...shot(1), boundary: true }, { ...shot(200), boundary: false }]),
     [1, 2]
   )
+})
+
+test('GPS outliers in a burst stay together and older manual splits survive upgrades', () => {
+  const pair = [shot(0), shot(3, [60.0085, 10])]
+  assert.equal(moments(pair).length, 1)
+  assert.equal(moments([shot(0), shot(31, [60.0085, 10])]).length, 2)
+  const old = { shots: pair.map(s => ({ ...s, boundary: true })) }
+  upgradeGroups(old)
+  assert.equal(moments(old.shots).length, 1)
+  old.shots[1].boundary = true
+  upgradeGroups(old)
+  assert.equal(moments(old.shots).length, 2)
+  const manual = { shots: [shot(0), shot(1)].map(s => ({ ...s, boundary: true })) }
+  upgradeGroups(manual)
+  assert.equal(moments(manual.shots).length, 2)
 })
 
 test('only kept items count toward length and only valid route choices add GPS', () => {

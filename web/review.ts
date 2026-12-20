@@ -5,7 +5,7 @@ import { advance, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
-import { importPlan, moments, newDraft, reviewSummary } from './triage'
+import { importPlan, moments, newDraft, reviewSummary, upgradeGroups } from './triage'
 import type { Candidate, Decision, Draft, Shot } from './triage'
 
 const labels = { all: 'All', undecided: 'Undecided', keep: 'Picks', route: 'GPS only', skip: 'Skipped' }
@@ -665,6 +665,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       ids.filter((id) => !found.has(id)).forEach((id) => unavailable.add(id))
       useSavedPreviews()
       draft = existing ?? newDraft(ids, rows, copy)
+      upgradeGroups(draft)
       $('reviewCopy').checked = draft.copy
       setLoading(false)
       render()
