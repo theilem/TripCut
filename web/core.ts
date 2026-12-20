@@ -1,3 +1,4 @@
+import { anchors, clipGPS } from './location'
 import { displayDate } from './dates'
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
@@ -71,6 +72,14 @@ interface Controls {
   dates: HTMLInputElement
   progress: HTMLInputElement
   locationMode: HTMLSelectElement
+  locationPhoto: HTMLImageElement
+  adjustFix: HTMLSelectElement
+  locationDialog: HTMLDialogElement
+  locationCanvas: HTMLCanvasElement
+  locationApply: HTMLButtonElement
+  locationEstimate: HTMLButtonElement
+  locationOriginal: HTMLButtonElement
+  locationZoom: HTMLInputElement
   curve: HTMLInputElement
   hideLongLinks: HTMLInputElement
   routeGap: HTMLInputElement
@@ -160,13 +169,17 @@ function stamp(c: Clip) {
 }
 
 export function hasMapPosition(i: number) {
-  if (clips[i]?.gps) return true
-  return clips.some((c, k) => k < i && c.gps) && clips.some((c, k) => k > i && c.gps)
+  const c = clips[i]
+  if (!c) return false
+  if (clipGPS(c)) return true
+  const known = anchors(clips)
+  return known.has(c) || (clips.some((s, k) => k < i && known.has(s)) && clips.some((s, k) => k > i && known.has(s)))
 }
 
 function coords(c: Clip) {
-  if (!c.gps && mode() && hasMapPosition(clips.indexOf(c))) return 'Estimated location'
-  return c.gps ? c.gps.map((n) => n.toFixed(4) + '°').join('  ') : 'No GPS'
+  const gps = clipGPS(c)
+  if (!gps && mode() && hasMapPosition(clips.indexOf(c))) return 'Estimated location'
+  return gps ? gps.map((n) => n.toFixed(4) + '°').join('  ') : 'No GPS'
 }
 
 const clamp = (v: number, l: number, h: number) => Math.max(l, Math.min(h, v))

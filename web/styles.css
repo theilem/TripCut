@@ -1226,3 +1226,35 @@ kbd {
 }
 #comparePair.picksGrid img { min-height: 0; }
 #comparePair.picksGrid figcaption { background: #174e42; }
+
+#locationRow { margin: 12px 0; gap: 6px; }
+#adjustLocation { white-space: nowrap; }
+#locationDialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 820px);
+  max-height: calc(100dvh - 28px);
+  padding: 18px;
+}
+#locationDialog > :not(.locationViewport) { flex: none; }
+.locationViewport {
+  display: flex;
+  align-items: center;
+  min-height: 180px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.locationViewport:focus-within { outline: 3px solid #238769; }
+#locationDialog .row { flex-wrap: wrap; gap: 8px; }
+#locationDialog .row:last-child { margin-top: 12px; }
+#locationDialog h2 { margin: 0; }
+#locationPhoto { width: 58px; height: 48px; object-fit: cover; border-radius: 8px; }
+.locationOptions { margin: 12px 0; }
+#locationCanvas { flex: none; background: #153e40; cursor: grab; touch-action: none; }
+#locationCanvas:active { cursor: grabbing; }
+@media (max-height: 670px) {
+  #locationDialog[open] { padding: 12px; }
+  .locationOptions, #locationDialog label { margin: 6px 0; }
+}
+#locationZoom { flex: 1; min-width: 90px; }
+#locationValue { font-size: 13px; font-variant-numeric: tabular-nums; }

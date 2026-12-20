@@ -1,3 +1,5 @@
+import { displayDate } from './dates'
+import { adjustLocation } from './location-editor'
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
 import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
 import { configureClip, stopMotion, drawSource, showPane } from './clips'
@@ -20,9 +22,19 @@ function zoomLabel(z: number) {
   return (z >= 1 ? z.toFixed(1) : Number(z.toPrecision(2))) + '×'
 }
 
+let listedFixes: typeof routeFixes = []
 function configure(c: Clip) {
   configureClip(c)
   $('extraRoute').hidden = !routeFixes.length
+  $('adjustFix').hidden = !mode() || !c
+  if (listedFixes.length !== routeFixes.length || listedFixes.some((fix,i) => fix !== routeFixes[i])) {
+    listedFixes = routeFixes.slice()
+    $('adjustFix').replaceChildren(new Option('Adjust GPS-only point…', ''))
+    routeFixes.forEach((fix,i) => {
+      const label = displayDate(fix.date) + ' ' + fix.date.slice(11,19) + (fix.mapLocation ? ' · Adjusted' : '')
+      $('adjustFix').add(new Option(label, String(i)))
+    })
+  }
   $('routeCount').textContent = routeFixes.length + ' GPS-only points'
   $('autoZoomRow').hidden = !mode()
   const factor = autoZoomFactor()
@@ -44,6 +56,8 @@ function configure(c: Clip) {
   $('scope').textContent = 'Clip ' + (editorState.current + 1) + ' · ' + (c?.video ? 'Video' : 'Photo')
   $('controls').hidden = !cam
   $('missing').hidden = !!cam
+  $('locationSource').textContent = !c ? '' : c.mapLocation === 'estimate' ? 'GPS ignored' :
+    c.mapLocation ? 'Adjusted pin' : c.gps ? 'Recorded GPS' : cam ? 'Estimated' : 'No location'
   configureTransition(c)
   const link = m?.links[m.stops.indexOf(c)]
   $('routeLineRow').hidden = !link
@@ -216,6 +230,21 @@ function cancelMapDrag() {
 }
 
 function initMapControls() {
+  $('adjustLocation').onclick = () => {
+    const clip = clips[editorState.current]
+    if (clip) adjustLocation(clip, value => changeClip('mapLocation', value))
+  }
+  $('adjustFix').onchange = () => {
+    const select = $('adjustFix')
+    const index = select.selectedIndex - 1
+    select.selectedIndex = 0
+    const fix = routeFixes[index], clip = clips[editorState.current]
+    if (fix && clip) adjustLocation(clip, value => {
+      if (value === 'estimate' || routeFixes[index] !== fix) return
+      routeFixes[index] = { ...fix, mapLocation: value }
+      refresh()
+    }, fix)
+  }
   $('clearRoute').onclick = () => {
     routeFixes.length = 0
     refresh()

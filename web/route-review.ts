@@ -1,3 +1,4 @@
+import { clipGPS } from './location'
 import { displayDate } from './dates'
 import { $, clips, mode, routeFixes } from './core'
 import { routeModel } from './map'
@@ -40,7 +41,10 @@ function overview(model: Atlas, other: Atlas | null, compare: boolean, canvas: H
     for (const line of m.lines) for (const v of line) extend(v.p)
     m.extras.forEach(v => extend(v.p))
   }
-  model.stops.forEach((s,i) => { if (s.gps) locations.set(key(s), model.points[i]) })
+  model.stops.forEach((s,i) => {
+    const gps = clipGPS(s)
+    if (gps) locations.set(key({ date: s.date, gps }), model.points[i])
+  })
   for (const extra of model.extras) locations.set(key(extra.fix), extra.p)
   const x = (l + r) / 2, y = (top + bottom) / 2
   const z = Math.min(390 / (r-l), 245 / (bottom-top), 3)

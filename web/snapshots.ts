@@ -58,7 +58,10 @@ async function pumpMaps() {
   fetchingMap = false
 }
 
-async function sheet(model: Atlas, cam: CameraPosition, priority = 0) {
+type SnapshotMap = Pick<Atlas, 'unit' | 'box' | 'stops' | 'online' | 'active' | 'report'> &
+  Partial<Pick<Atlas, 'wide' | 'full'>>
+
+async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0) {
   if (!model.online) return null
   const { unit, box, stops } = model
   const scale = Math.max(

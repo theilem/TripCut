@@ -8,6 +8,7 @@ const projectFields = [
   'name',
   'length',
   'omitGPS',
+  'mapLocation',
   'motion',
   'amount',
   'fill',

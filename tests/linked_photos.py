@@ -73,6 +73,8 @@ def check():
         home = server.root/'projects'
         doc = dict(id=pid, name='test', revision=0, clips=clips, movie=dict(routeFixes=fixes))
         clips[0]['omitGPS'] = True
+        clips[1]['mapLocation'] = 'estimate'
+        clips[2]['mapLocation'] = [61, 11]
         draft = dict(shots=candidates, current='b', filter='all', copy=False, allLocations=True, tails=True)
         doc['review'] = draft
         Projects(home, server.root, server.items).save(doc)
@@ -84,6 +86,9 @@ def check():
             assert saved['movie']['routeFixes'] == fixes and saved['review'] == draft
             assert saved['clips'][0]['gps'] is None and server.items[photo]['gps'] is None
             assert saved['clips'][1]['gps'] == fix['gps']
+            assert saved['clips'][1]['mapLocation'] == 'estimate'
+            assert saved['clips'][2]['mapLocation'] == [61, 11]
+            assert server.items[live]['gps'] == fix['gps']
             del doc['review']
             assert server.items[live]['linkedLive']
             assert requests == ['metadata','link']

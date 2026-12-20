@@ -1,3 +1,4 @@
+import { anchors, projectLocation } from './location'
 import { routeSpans } from './route-plan'
 import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
 import { routeFixes, routeGapKm, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
@@ -21,10 +22,11 @@ function atlas(end = false): Atlas | null {
 }
 
 export function routeModel(clips: Clip[], samples: RouteFix[], end = false, online = true): Atlas | null {
-  const fixes = clips.filter((c): c is Clip & { gps: GPS } => !!c.gps)
+  const locations = anchors(clips)
+  const fixes = clips.filter(c => locations.has(c))
   if (!fixes.length) return null
   const rad = Math.PI / 180
-  const xs = fixes.map((c) => (c.gps[1] + 180) / 360).sort((a, b) => a - b)
+  const xs = fixes.map((c) => (locations.get(c)![1] + 180) / 360).sort((a, b) => a - b)
   let start = xs[0],
     gap = start + 1 - xs.at(-1)!
   for (let i = 1; i < xs.length; i++)
@@ -32,13 +34,13 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
       gap = xs[i] - xs[i - 1]
       start = xs[i]
     }
-  function projectGPS([lat, lon]: GPS): Point {
-    let x = (lon + 180) / 360
-    return [x < start ? x + 1 : x, (1 - Math.asinh(Math.tan(clamp(lat, -85, 85) * rad)) / Math.PI) / 2]
+  function projectGPS(gps: GPS): Point {
+    const [x, y] = projectLocation(gps)
+    return [x < start ? x + 1 : x, y]
   }
-  const raw = fixes.map((c) => projectGPS(c.gps))
+  const raw = fixes.map((c) => projectGPS(locations.get(c)!))
   const box = bounds(raw),
-    floor = 1 / (40075017 * Math.max(0.08, Math.cos(fixes[0].gps[0] * rad)))
+    floor = 1 / (40075017 * Math.max(0.08, Math.cos(locations.get(fixes[0])![0] * rad)))
   const unit = Math.min(1 / 480, Math.max(box.w / 358, box.h / 226, 10 * floor))
   const points = raw.map<Point>(([x, y]) => [(x - box.x) / unit, (y - box.y) / unit])
   // At the widest setting, span up to a third of the projected world.
@@ -68,7 +70,7 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
     return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
   })
   const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths)
-  const links = routeLinks(stops, $('hideLongLinks').checked ? routeGapKm() : Infinity)
+  const links = routeLinks(stops, locations, $('hideLongLinks').checked ? routeGapKm() : Infinity)
   const cameras = positions.map((p, i) => {
     const auto = zooms[i]
     const c = stops[i],
@@ -104,14 +106,14 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
 
 // Estimated stops share the gap between the surrounding recorded locations.
 // Each outgoing cut can override the trip setting without changing camera paths.
-function routeLinks(stops: Clip[], thresholdKm: number): Atlas['links'] {
+function routeLinks(stops: Clip[], locations: Map<Clip, GPS>, thresholdKm: number): Atlas['links'] {
   const links: Atlas['links'] = []
   const rad = Math.PI / 180
   let left = 0
   for (let right = 1; right < stops.length; right++) {
-    const b = stops[right].gps
+    const b = locations.get(stops[right])
     if (!b) continue
-    const a = stops[left].gps!
+    const a = locations.get(stops[left])!
     const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2 +
       Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2
     const km = 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
@@ -132,7 +134,7 @@ function routePaths(fixes: Clip[], points: Point[], samples: RouteFix[], project
   const { spans, before, after, ambiguous, trimmed } = routeSpans(fixes.map(c => c.date), samples)
   function append(via: Point[], fixes: RouteFix[]) {
     for (const fix of fixes) {
-      const point = project(fix.gps, via.at(-1)!)
+      const point = project(fix.mapLocation ?? fix.gps, via.at(-1)!)
       extras.push({ fix, p: point })
       if (distance(via.at(-1)!, point) > 0.001) via.push(point)
     }

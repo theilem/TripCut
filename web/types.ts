@@ -7,6 +7,7 @@ export interface View {
 }
 export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   omitGPS?: boolean
+  mapLocation?: GPS | 'estimate'
   id: string
   name: string
   length?: number
@@ -41,6 +42,7 @@ export type Clip = Source &
     head?: number
   }
 export interface RouteFix {
+  mapLocation?: GPS
   tail?: boolean
   date: string
   gps: GPS
