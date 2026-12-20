@@ -169,18 +169,22 @@ export function comparisonView(actions: Actions) {
           actions.repeat()
         })
       const leave = () => actions.leave(false)
-      const proceed = () => {
+      const proceed = next ? () => {
         fit()
-        next?.()
-      }
+        next()
+      } : leave
       if (picks.length) {
         control(next ? '↑ Keep all & next · N' : '↑ Keep all & return · Enter',
-          next ? 'ArrowUp K N' : 'ArrowUp K Enter', next ? proceed : leave, available.length > 1)
-        control('↓ Skip all · S', 'ArrowDown S', () => actions.skipAll(picks), true)
-      } else if (next) {
-        control('Next moment · N', 'N', proceed)
+          next ? 'ArrowUp K N' : 'ArrowUp K Enter', proceed, available.length > 1)
+        control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
+          actions.skipAll(picks)
+          proceed()
+        }, true)
+      } else {
+        control(next ? '↓ Next moment · N' : '↓ Return to review · Enter',
+          next ? 'ArrowDown N' : 'ArrowDown Enter', proceed)
       }
-      if (next || !picks.length) control('Return to review · Enter', 'Enter', leave, !!next)
+      if (next) control('Return to review · Enter', 'Enter', leave, true)
       for (const id of picks) {
         const shot = shots.get(id)!
         const figure = document.createElement('figure'), img = new Image()

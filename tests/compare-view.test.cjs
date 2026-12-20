@@ -31,17 +31,20 @@ test('round summary confirms or skips only the remaining picks, including a sole
   press('ArrowDown')
   press('ArrowUp')
   press('c')
-  assert.deepEqual(calls, [['0','2'], 'next', 'repeat'])
+  assert.deepEqual(calls, [['0','2'], 'next', 'next', 'repeat'])
 
   shots[2].decision = 'skip'
   view.show(draft, false, false, new Set())
   controls.find(b => b.textContent.includes('Skip all')).click()
   controls.find(b => b.textContent.includes('Keep all')).click()
-  assert.deepEqual(calls.slice(3), [['0'], false])
+  assert.deepEqual(calls.slice(4), [['0'], false, false])
 
   shots[0].decision = 'skip'
   view.show(draft, false, false, new Set())
   press('ArrowDown')
   press('ArrowUp')
-  assert.equal(calls.length, 5)
+  assert.deepEqual(calls.slice(7), [false])
+  view.show(draft, false, false, new Set(), () => calls.push('next'))
+  press('ArrowDown')
+  assert.deepEqual(calls.slice(8), ['next'])
 })

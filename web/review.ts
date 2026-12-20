@@ -372,14 +372,21 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     return round?.pool ?? round?.ids
   }
 
+  // Only cross moment boundaries reached by continuing in the comparison view.
+  const previousPool = new WeakMap<string[], string[]>()
+  function canUndoRound() {
+    const previous = pool(past.at(-1)?.round)
+    const current = pool(draft.round)
+    return !!previous && !!current && (previous === current || previous === previousPool.get(current))
+  }
+
   function showRound() {
-    const canUndo = pool(past.at(-1)?.round) === pool(draft.round)
     const next = !draft.round!.pair.length && draft.filter !== 'keep' ? target().shots : []
-    compare.show(draft, canUndo, !!future.length, unavailable, next.length ? () => start(next) : undefined)
+    compare.show(draft, canUndoRound(), !!future.length, unavailable, next.length ? () => start(next) : undefined)
   }
   function undo(redo = false) {
     const stack = redo ? future : past
-    if (draft.round && !redo && pool(stack.at(-1)?.round) !== pool(draft.round)) return
+    if (draft.round && !redo && !canUndoRound()) return
     const step = stack.pop()
     if (!step) return
     const shots = step.items.map(item => draft.shots.find(s => s.id === item.id)!)
@@ -405,6 +412,8 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   function start(shots: Shot[]) {
     const round = startRound(shots, draft.filter === 'keep' ? 'keep' : 'undecided')
     if (!round.pair.length) return
+    const previous = pool(draft.round)
+    if (previous) previousPool.set(round.ids, previous)
     subset.clear()
     future.length = 0
     draft.round = round
@@ -415,13 +424,17 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   }
   $('compareSelected').onclick = () => start(target().shots)
 
-  function applyRound(round: Round, changes: Map<string, Decision>) {
+  function recordRound(round: Round, changes: Map<string, Decision>) {
     const shots = draft.shots.filter(s => changes.has(s.id))
     past.push(snapshot(...shots))
     future.length = 0
     applyDecisions(shots, changes, draft.round!.pair)
     draft.round = round
     draft.current = round.pair[0] ?? shots.find(s => s.decision === 'keep')?.id ?? draft.current
+  }
+
+  function applyRound(round: Round, changes: Map<string, Decision>) {
+    recordRound(round, changes)
     showRound()
     save()
   }
@@ -436,7 +449,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       applyRound(round, changes)
     },
     skipAll(ids) {
-      applyRound(draft.round!, new Map(ids.map(id => [id, 'skip'])))
+      recordRound(draft.round!, new Map(ids.map(id => [id, 'skip'])))
     },
     promote(id) {
       applyRound(draft.round!, new Map([[id, 'keep']]))
