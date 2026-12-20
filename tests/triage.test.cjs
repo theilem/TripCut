@@ -245,10 +245,17 @@ test('comparison follows the current moment, skips ineligible groups and wraps a
   const target = (id, filter = 'all') =>
     comparisonTarget(groups, id, filter, new Set(), new Set(['5'])).shots.map(s => s.id)
   assert.deepEqual(target('1'), ['1', '2'])
-  assert.deepEqual(target('3', 'undecided'), ['6', '7'])
+  assert.deepEqual(target('3', 'undecided'), ['3'])
+  assert.deepEqual(target('4'), ['4'])
+  assert.deepEqual(target('5'), ['6', '7'])
   groups[2][1].decision = 'keep'
+  assert.deepEqual(target('6'), ['7'])
+  groups[2][2].decision = 'skip'
   assert.deepEqual(target('6'), ['1', '2'])
   groups[0][0].decision = 'skip'
+  assert.deepEqual(target('6'), ['2'])
+  groups[0][1].decision = 'keep'
+  groups[1].forEach(s => s.decision = 'skip')
   assert.deepEqual(target('6'), [])
   assert.deepEqual(target('1', 'skip'), [])
 })
@@ -315,4 +322,25 @@ test('a lone photo waits for an explicit decision in both new and repeat rounds'
       else assert.equal(next, undefined)
     }
   }
+})
+
+test('review steps through standalone photos, videos and pairs without revisiting decisions', () => {
+  const groups = [[shot(1)], [shot(2)], [shot(3), shot(4)], [shot(5)]]
+  groups[1][0].video = true
+  const target = id => comparisonTarget(groups, id, 'all', new Set(), new Set(['5'])).shots
+  for (const [id, choice] of [['1','keep'], ['2','skip']]) {
+    const shots = target('1')
+    const first = startRound(shots)
+    assert.deepEqual(first.pair, [id])
+    const {round, changes} = advance(JSON.parse(JSON.stringify(first)), choice)
+    assert.deepEqual(round.pair, [])
+    applyDecisions(shots, changes, first.pair)
+    assert.equal(shots[0].decision, choice)
+    assert.equal(repeatRound(round, groups.flat(), new Set()), undefined)
+  }
+  assert.deepEqual(startRound(target('2')).pair, ['3','4'])
+  const marked = comparisonTarget(groups, '3', 'all', new Set(['4']), new Set())
+  assert.deepEqual(startRound(marked.shots).pair, ['4'])
+  groups[2].forEach(s => s.decision = 'keep')
+  assert.deepEqual(target('4'), [])
 })

@@ -127,7 +127,10 @@ export function comparisonView(actions: Actions) {
     $('compareRedo').disabled = !redo
     const finished = !round.pair.length
     const pass = round.pass ?? 1
-    $('compareTitle').textContent = (finished ? 'Picks' : 'Compare') + ' · Round ' + pass
+    const single = all.length === 1
+    $('compareTitle').textContent = single
+      ? (all[0].video ? 'Review video' : 'Review photo')
+      : (finished ? 'Picks' : 'Compare') + ' · Round ' + pass
     $('compareProgress').textContent = finished
       ? 'Round complete'
       : round.seen + ' of ' + round.ids.length + ' seen'
@@ -145,7 +148,8 @@ export function comparisonView(actions: Actions) {
     const both = round.pair.length === 2
     const canKeepOne = both && round.seen < round.ids.length
     if (round.pair.length) {
-      if (!both) $('compareProgress').textContent += ' · Last photo · ↑ Keep or ↓ Skip'
+      if (single) $('compareProgress').textContent = '↑ Keep or ↓ Skip'
+      else if (!both) $('compareProgress').textContent += ' · Last photo · ↑ Keep or ↓ Skip'
       if (canKeepOne) {
         $('compareSummary').textContent += ' Shift + ← or → keeps that photo and replaces it with the next one.'
         pairButtons.push(control('⇧← Keep A', 'Shift+ArrowLeft', () => actions.choose('keepLeft'), true))
@@ -172,7 +176,7 @@ export function comparisonView(actions: Actions) {
         const shot = shots.get(id)!
         const figure = document.createElement('figure'), img = new Image()
         const caption = document.createElement('figcaption')
-        img.alt = 'Kept photo'
+        img.alt = shot.video ? 'Kept video' : 'Kept photo'
         img.dataset.id = id
         caption.textContent = '✓ Kept · ' + (shot.date.slice(11,19) || 'Undated') +
           (missing.has(id) ? ' · Unavailable' : '')
@@ -190,7 +194,7 @@ export function comparisonView(actions: Actions) {
       const shot = shots.get(id)!
       const figure = document.createElement('figure'), box = document.createElement('div')
       const caption = document.createElement('figcaption'), img = new Image()
-      const name = (index ? 'B' : 'A') + ' · ' + (shot.date.slice(11,19) || 'Undated')
+      const name = (both ? (index ? 'B' : 'A') + ' · ' : '') + (shot.date.slice(11,19) || 'Undated')
       img.alt = name
       img.draggable = false
       caption.textContent = name + ' · Loading…'
@@ -219,9 +223,9 @@ export function comparisonView(actions: Actions) {
         ready.add(id)
         if (ready.size === showing.length) pairButtons.forEach(b => b.disabled = false)
         caption.textContent = name + (Math.max(img.naturalWidth,img.naturalHeight) < 800 ? ' · Low resolution' : '')
-        if (shot.live) {
+        if (shot.live || shot.video) {
           const play = document.createElement('button')
-          play.textContent = '▶ Live'
+          play.textContent = shot.video ? '▶ Play video' : '▶ Live'
           play.onclick = () => playRecording(shot)
           caption.append(' ', play)
         }
@@ -242,7 +246,7 @@ export function comparisonView(actions: Actions) {
       b.append(img, active ? (round.pair[0] === shot.id ? 'A' : 'B') :
         upcoming.has(shot.id) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' : 'Undecided')
       b.disabled = active || upcoming.has(shot.id) || shot.decision === 'keep' || missing.has(shot.id)
-      if (!b.disabled) b.title = 'Keep this photo'
+      if (!b.disabled) b.title = 'Keep this item'
       b.onclick = () => actions.promote(shot.id)
       strip.append(b)
       thumbs.observe(img)

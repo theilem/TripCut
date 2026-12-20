@@ -1,7 +1,7 @@
 import { displayDate } from './dates'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
-import { advance, applyDecisions, canCompare, comparisonTarget, repeatRound, startRound, type Round, type Choice } from './comparison'
+import { advance, applyDecisions, canCompare, comparisonTarget, momentCandidates, repeatRound, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
@@ -228,12 +228,14 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       card.lastElementChild!.textContent = shot.decision === 'keep' ? pick : labels[shot.decision]
     }
     const { label, shots } = target()
-    $('compareSelected').disabled = shots.length < 2
-    $('compareSelected').textContent = label + (shots.length ? ' (' + shots.length + ')' : '') + ' · C'
+    $('compareSelected').disabled = !shots.length
+    $('compareSelected').textContent = shots.length === 1
+      ? (shots[0].video ? 'Review video' : 'Review photo') + ' · C'
+      : label + (shots.length ? ' (' + shots.length + ')' : '') + ' · C'
     for (const [group, b] of compareButtons) {
-      const n = group.filter(eligible).length
-      b.hidden = n < 2
-      b.textContent = 'Compare ' + n
+      const n = candidates(group).length
+      b.hidden = !n
+      b.textContent = n === 1 ? 'Review' : 'Compare ' + n
     }
     $('reviewActions').hidden = !current
     $('reviewRoute').disabled = !current?.gps || !current.date
@@ -276,6 +278,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
 
   const compareButtons = new Map<Shot[], HTMLButtonElement>()
   const eligible = (shot: Shot) => canCompare(shot, draft.filter, unavailable)
+  const candidates = (group: Shot[]) => momentCandidates(group, draft.current, draft.filter, unavailable)
   const target = () => comparisonTarget(groups, draft.current, draft.filter, subset, unavailable)
 
   function toggleCandidate(shot: Shot) {
@@ -318,12 +321,10 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
         ' · ' +
         group.length +
         (group.length === 1 ? ' item' : ' items')
-      if (shots.length > 1) {
-        const compare = button('', () => start(shots.filter(eligible)))
-        compare.className = 'compareMoment'
-        compareButtons.set(shots, compare)
-        header.append(compare)
-      }
+      const compare = button('', () => start(candidates(shots)))
+      compare.className = 'compareMoment'
+      compareButtons.set(shots, compare)
+      header.append(compare)
       block.append(header)
       for (const shot of shots) {
         visible.push(shot)
@@ -403,7 +404,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
 
   function start(shots: Shot[]) {
     const round = startRound(shots, draft.filter === 'keep' ? 'keep' : 'undecided')
-    if (round.pair.length < 2) return
+    if (!round.pair.length) return
     subset.clear()
     future.length = 0
     draft.round = round

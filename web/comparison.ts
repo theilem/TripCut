@@ -16,19 +16,30 @@ export function canCompare(shot: Shot, filter: Draft['filter'], missing: Set<str
   return !shot.video && shot.decision === (filter === 'keep' ? 'keep' : 'undecided') && !missing.has(shot.id)
 }
 
+// Videos can be reviewed alone, even in a manually merged moment.
+export function momentCandidates(group: Shot[], current: string, filter: Draft['filter'], missing: Set<string>) {
+  const available = group.filter(s => !missing.has(s.id) && s.decision === (filter === 'keep' ? 'keep' : 'undecided'))
+  const activeVideo = available.find(s => s.id === current && s.video)
+  if (activeVideo) return [activeVideo]
+  const photos = available.filter(s => !s.video)
+  return photos.length ? photos : available.slice(0, 1)
+}
+
 export function comparisonTarget(
   groups: Shot[][], current: string, filter: Draft['filter'], subset: Set<string>, missing: Set<string>
 ) {
   const eligible = (shot: Shot) => canCompare(shot, filter, missing)
   if (subset.size || filter === 'keep') {
-    const shots = groups.flat().filter(s => (!subset.size || subset.has(s.id)) && eligible(s))
+    const shots = subset.size
+      ? groups.flat().filter(s => subset.has(s.id) && eligible(s))
+      : momentCandidates(groups.flat(), current, filter, missing)
     return { label: subset.size ? 'Compare selected' : 'Compare all picks', shots }
   }
   if (filter === 'all' || filter === 'undecided') {
     const start = Math.max(0, groups.findIndex(group => group.some(s => s.id === current)))
     for (let offset = 0; offset < groups.length; offset++) {
-      const shots = groups[(start + offset) % groups.length].filter(eligible)
-      if (shots.length >= 2)
+      const shots = momentCandidates(groups[(start + offset) % groups.length], current, filter, missing)
+      if (shots.length)
         return { label: offset ? 'Compare next moment' : 'Compare moment', shots }
     }
   }
@@ -51,7 +62,7 @@ export function applyDecisions(shots: Shot[], changes: Map<string, Decision>, pa
 }
 
 export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undecided'): Round {
-  const eligible = shots.filter(s => !s.video && s.decision === source)
+  const eligible = shots.filter(s => (shots.length === 1 || !s.video) && s.decision === source)
   const ids = [...new Set(eligible.map(s => s.id))]
   const round: Round = { ids, pair: [], seen: 0, steps: 0 }
   if (source === 'keep') {
