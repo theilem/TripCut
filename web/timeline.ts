@@ -119,7 +119,8 @@ function cycleMarkers(button: HTMLElement, matches: Map<Clip, unknown>, review: 
 function rail(model = atlas()) {
   const gaps = new Map<Clip, number>()
   model?.links.forEach((link, i) => {
-    if (!link.visible) gaps.set(model.stops[i], link.km)
+    const clip = model.stops[i]
+    if (!link.visible && clip.routeLine == null) gaps.set(clip, link.km)
   })
   const zones = new Map<Clip, string>()
   for (const clip of clips) {

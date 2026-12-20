@@ -79,7 +79,7 @@ function timelineMarkers(t) {
   return markers
 }
 
-test('hidden lines mark departing thumbnails and cycle in movie order', t => {
+test('gap badges and jumps skip manually hidden lines until the trip setting is restored', t => {
   const { rail } = require('../build/timeline')
   const editor = require('../build/editor')
   const selected = []
@@ -87,8 +87,8 @@ test('hidden lines mark departing thumbnails and cycle in movie order', t => {
   element('routeLineRow').scrollIntoView = () => {}
   const markers = timelineMarkers(t)
   clips[0].date = ''
-  clips[0].routeLine = false
-  clips[1].routeLine = false
+  element('hideLongLinks').checked = true
+  t.after(() => { element('hideLongLinks').checked = false })
   rail()
   const gaps = markers.filter(marker => marker.className === 'gapBadge')
   assert.equal(gaps.length, 2)
@@ -100,9 +100,24 @@ test('hidden lines mark departing thumbnails and cycle in movie order', t => {
   next.onclick()
   next.onclick()
   assert.deepEqual(selected, [0, 1, 0])
-  clips[0].routeLine = clips[1].routeLine = true
+  clips[0].routeLine = false
   rail()
-  assert.ok(!markers.some(marker => marker.className === 'gapBadge'))
+  assert.equal(markers.filter(m => m.className === 'gapBadge').length, 1)
+  next.onclick()
+  next.onclick()
+  assert.deepEqual(selected.slice(-2), [1, 1])
+  clips[1].routeLine = false
+  rail()
+  assert.ok(!markers.some(m => m.className === 'gapBadge'))
+  assert.equal(next.hidden, true)
+  assert.deepEqual(require('../build/map').atlas().links.map(link => link.visible), [false, false])
+  delete clips[0].routeLine
+  rail()
+  assert.equal(next.hidden, false)
+  next.onclick()
+  assert.equal(selected.at(-1), 0)
+  clips[0].routeLine = true
+  rail()
   assert.equal(next.hidden, true)
 })
 
@@ -189,7 +204,8 @@ test('zone badges and jumps skip overrides and return when cleared', t => {
   t.after(() => setZones('UTC','UTC'))
   clips[0].gps = [40.72,-74]
   clips[0].captureOverride = '2026-01-01T10:00:00.000Z'
-  clips[0].routeLine = false
+  element('hideLongLinks').checked = true
+  t.after(() => { element('hideLongLinks').checked = false })
   clips[1].gps = [48.14,11.58]
   clips[1].captureZone = 'Asia/Tokyo'
   clips[2].gps = [35.68,139.76]
