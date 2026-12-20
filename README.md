@@ -8,42 +8,21 @@ Install the Xcode Command Line Tools, Python 3, Node.js 24 LTS with npm, and FFm
 
 The launcher installs locked web dependencies on first use and builds the editor when its sources change. It uses a project-local Node installation in `.toolchain/bin` if present. The launcher compiles `Media.swift` on first use and after source changes. The first launch can take a little longer. The generated `Media` executable stays local.
 
-## How it works
+## Make a first movie
 
-- `index.html` defines the editor layout. Vite bundles the TypeScript modules and stylesheet into `dist/`. The Python server serves only the built page and its web assets alongside the session API.
-- `web/app.ts` connects the controls before opening a project. `core.ts` holds shared editor state and local API helpers.
-- `editor.ts`, `clips.ts` and `clip-settings.ts` manage media selection, clip controls and timing.
-- `map.ts` draws routes and animates the camera. `snapshots.ts` loads and caches map imagery. `map-controls.ts` handles per-clip settings and gestures.
-- `timeline.ts` draws both the editing timeline and the movie overlay.
-- `preview.ts` manages playback controls, `live-preview.ts` plays clips directly and `render.ts` prepares rendered previews and exports.
-- `projects.ts`, `history.ts` and `shortcuts.ts` handle autosaving, undo and redo, and keyboard navigation.
-- `server.py` runs the local HTTP server and uses FFmpeg for video processing and MP4 export.
-- `projects.py` saves project settings, media and undo history.
-- `Media.swift` uses macOS ImageIO to read photo timestamps and GPS coordinates and create oriented JPEG previews. MapKit supplies Apple Maps snapshots for the editor and export.
+1. Open **Browse Photos**, select a few shots and choose **Review selection**. For a quick edit, skip review with **Add to timeline** or import files with **Add media**.
+2. Keep the shots you want. Use **Compare** for similar photos. Open **Preview route** to see how skipped shots could fill gaps in the route, then choose **Use route** and **Add picks to timeline**.
+3. Select a clip, adjust its motion and map, then press Shift+Space to preview from that clip. Choose **Export MP4** when the movie is ready.
 
-## Development
-
-Run `npm ci` after cloning. Use `npm run check` for strict type checking and `npm run build` for a checked production build. Launch TripCut normally, then use `npm run dev` in another terminal for watched builds and reload the bookmarked page after changes. The watcher writes to `dist/` so local media and project requests always go through the Python server. Run `npm test` before committing.
-
-Shared data contracts live in `web/types.ts`. Build output, dependencies, and the optional local Node runtime are excluded from Git.
-
-## Regression tests
-
-Run `npm test` or `bash tests/run.sh` after installing dependencies. The shell command also works with a local Node installation in `.toolchain/bin`. The suite type-checks the editor, compiles into a temporary directory, runs Node’s built-in test runner, and uses Python and FFmpeg to check portrait and landscape framing in previews and exports.
-
-Enable the pre-push check once per clone with `git config --local core.hooksPath .githooks`. Git runs the suite against the commit at the tip of each branch being pushed, using the installed TypeScript compiler. A failure stops the push. Uncommitted edits stay out of these checks.
-
-The tests use synthetic media, a controlled playback clock and recorded canvas drawing commands. They cover route animation, map coverage, timeline timing, seeking and agreement between live and rendered overlays. They run offline without opening saved trips. Use Safari and a sample export to check decoding, sound, Apple Maps imagery and FFmpeg output after changes to those integrations.
-
-Run `python3 -B tests/live_photo_media.py` on macOS after launching once to check Live Photo storage, reopening, video frames and audio with FFmpeg and the compiled photo helper.
+For project handoff, see [storage and backups](#projects-and-privacy), the [module map](#how-it-works), [development workflow](AGENTS.md) and [roadmap](plans/roadmap.md).
 
 ## Browse Photos
 
-Choose **Browse Photos** and grant TripCut Photos access if prompted. Search album names, expand nested folders, or choose All Photos, Favorites, Videos or Live Photos. Both date boundaries are inclusive in your Mac’s time zone. The browser loads 48 items at a time, newest first. It uses local thumbnails, so some iCloud items may show **No preview**.
+Choose **Browse Photos** and grant TripCut Photos access if prompted. Search album names, expand nested folders, or choose All Photos, Favorites, Videos or Live Photos. Enter dates as DD.MM.YYYY. Both date boundaries are inclusive in your Mac’s time zone. The browser loads 48 items at a time, newest first. It uses local thumbnails, so some iCloud items may show **No preview**.
 
 Click to toggle items or Shift-click to select a range. **Select loaded** includes all loaded pages in the current view. Selections persist across albums and filters until you close the dialog. The browser requests higher-quality thumbnails sized for the display. iCloud-only media may have a smaller local preview or none.
 
-- **Add to timeline** links the selection to Photos by default. TripCut saves editing previews and identifiers in batches of 16. On import and whenever a project opens, TripCut checks linked previews below 1,280 pixels on the long edge. It requests sharper versions from Photos in the background, using iCloud if needed, and saves improvements in the project. Offline, the existing preview stays available. Reopen the project to retry. Keep the originals in the same Photos library. Playback and scrubbing can fetch video previews, and selecting Play Live Photo retrieves its recording. Export requests full-quality sources from Photos and fails if a required source is missing. Fetches may need iCloud. The export cache lasts for the current session.
+- **Add to timeline** links the selection to Photos by default. TripCut saves editing previews and identifiers in batches of 16. On import and whenever a project opens, TripCut checks linked previews below 1280 pixels on the long edge. It requests sharper versions from Photos in the background, using iCloud if needed, and saves improvements in the project. Offline, the existing preview stays available. Reopen the project to retry. Keep the originals in the same Photos library. Playback and scrubbing can fetch video previews, and selecting Play Live Photo retrieves its recording. Export requests full-quality sources from Photos and fails if a required source is missing. Fetches may need iCloud. The export cache lasts for the current session.
 - **Copy originals now** uses the self-contained import path for the selected items. Choose this before adding media if the project needs to travel or work independently of Photos. Existing copied assets stay unchanged.
 - **Use GPS only** reads selected coordinates and capture times in batches of 256. It saves no image, video or Photos identifier. These points shape the line between chronologically ordered, dated GPS stops without adding clips, numbered markers or time. Missing fixes or dates are skipped. The Map tab shows the saved count and lets you clear these points. Undo and redo cover these changes. GPS points can remain in undo history.
 - **Stop after batch** keeps completed batches. Copied originals can be stopped after the current item.
@@ -52,14 +31,12 @@ Linked clips and GPS-only imports use Photos capture times in the Mac’s time z
 
 The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. The helper reads the library without modifying it. Use **Add media** for file import without Photos access.
 
-Choose **Projects → Delete** and confirm to move the entire saved project folder, including its draft and copied media, to the Mac’s Trash. Other projects and originals in Photos stay intact. To restore a project, use **Put Back** in Finder’s Trash or move the folder back into TripCut/Projects, then reopen Projects.
-
 ## Review before importing
 
 In **Browse Photos**, select candidates across albums or pages, then choose **Review selection**. The grid groups photos from the same day within five minutes and 300 metres of each group's first shot. The first 30 seconds stay together even if GPS jumps. Without GPS the window is two minutes. Videos and undated items start separately. In the All filter, select a photo to split its group or merge it with the preceding group.
 
 - **K** keeps a clip. **S** skips it. **R** uses only its location and capture time, when available. **U** returns it to undecided. These choices never change the Photos library.
-- Use the arrow keys to navigate, Space to enlarge the current preview, and Cmd+Z or Cmd+Shift+Z to undo or redo decisions within the open review. For a video or Live Photo, enlarge the shot and choose Play to fetch its recording on demand. The grid shows local thumbnails first, then requests 512-pixel previews for nearby items. Space requests up to 1,800 pixels. Both can use iCloud.
+- Use the arrow keys to navigate, Space to enlarge the current preview, and Cmd+Z or Cmd+Shift+Z to undo or redo decisions within the open review. For a video or Live Photo, enlarge the shot and choose Play to fetch its recording on demand. The grid shows local thumbnails first, then requests 512-pixel previews for nearby items. Space requests up to 1800 pixels. Both can use iCloud.
 - **Save & close** leaves one resumable draft in the project. Open **Browse Photos → Resume review** to return to the last shot. The draft includes Photos identifiers, dates, locations and decisions. Images are requested as needed. Discarding clears the current draft. The previous project backup may retain a prior revision.
 - **Add picks to timeline** imports kept shots and GPS-only points as one movie edit. Review the undecided count first. If some imports fail, resume to retry the remaining picks. You can also use direct import or **Use GPS only** without a review.
 
@@ -71,7 +48,7 @@ Reopen the project and choose **Browse Photos → Resume import**. The counter s
 
 Prepared files survive a restart and are reused by Photos identifier. Restoring Photos access may be necessary for pending items. Already prepared clips can be added without Photos access. Linked projects still need access to the originals for export.
 
-The timeline, route, undo history and draft completion are saved together. If the last save fails, reopen the project to check the saved state. A successful import is one undoable edit. Discarding an interrupted draft releases its temporary files. This recovery workflow applies to reviewed selections. Direct imports keep their existing behavior.
+The timeline, route, undo history and draft completion are saved together. If the last save fails, reopen the project to check the saved state. A successful import is one undoable edit. Discarding an interrupted draft releases its temporary files. This recovery workflow applies to reviewed selections. Direct imports keep completed batches but have no resumable review draft.
 
 ### Preview the route
 
@@ -108,8 +85,58 @@ For manual pairing, in Photos, choose **File → Export → Export Unmodified Or
 
 Choose **Clip → Photo motion → Play Live Photo** to play the recording once with its original sound and duration. Returning to a still, pan or zoom restores the photo duration. If the photo is already in your project, select **Attach Live Photo MOV** and choose its matching movie. Manually attached recordings are saved in the project. Linked Live Photos still depend on Photos.
 
-## Media and privacy
+## Edit and export
 
-Drag in photos and videos from Finder or Photos. Export unmodified originals from Photos to preserve capture times and GPS. Apple Maps uses online map imagery. Choose Offline route to display the route without fetching map backgrounds.
+- **Trip timeline** inserts new media by capture time and scrolls to the new selection. Move clips earlier or later, or use **Sort by date** to restore chronological order.
+- **Clip** sets a photo’s duration and motion. Choose a still, pan, zoom or Live Photo recording. For videos, set start and end times, crop the edges and change speed from 0.25× to 4×. Check the framing before filling the 16∶9 canvas.
+- **Movie** sets the default photo duration and controls the date, time and capture timeline overlays. Points in the movie reflect elapsed capture time. The marker moves between shots during transitions.
+- **Map** offers **Off**, **Offline route** and **Apple Maps**. Adjust automatic zoom for the trip, then fine-tune visibility, opacity and framing per clip. Drag the map in the preview to set a centre, scroll or pinch around the pointer to zoom, or choose **Follow location** to reset the centre. Enable **Animate map during clip** to frame the start and end separately. Set the transition to the next clip for slower or faster movement. Available time depends on both clips’ lengths.
 
-TripCut autosaves edits and media under `Projects/`. This folder is excluded from Git. Back it up separately and keep a backup of your Photos library for linked originals.
+**Play movie** starts live playback. **Play from here** starts at the selected clip. For a closer check of the export, enable **Rendered preview** to generate a 1280 × 720 movie. **Export MP4** produces 1920 × 1080 at 30 fps with H.264 video and AAC stereo audio. If the automatic download does not start, use **Download MP4** before ending the session.
+
+| Editor shortcut | Action |
+| --- | --- |
+| ← / → or Home / End | Move between clips or jump to the first / last clip |
+| Space / Shift+Space | Play or pause / play from the selection |
+| Delete | Remove the selected clip immediately while editing |
+| Cmd+Z / Cmd+Shift+Z | Undo / redo, including deletions and clip settings |
+| F / Esc / ? | Toggle fullscreen / return to editing / show shortcuts |
+
+## Projects and privacy
+
+TripCut autosaves under `Projects/<id>/`. Back up the entire folder, including hidden files. It contains `project.json`, the previous revision when available (`previous.json`), local media in `Media/`, editing previews in `Previews/` and any staged review import in `.import/`. Undo and redo retain up to 50 edits each. Removed clips, review decisions and GPS data can persist in history or the previous revision.
+
+**Projects → Save a copy** preserves links to Photos. Back up the Photos library separately for linked originals. If another tab saves a newer revision, save your changes as a copy to keep both versions.
+
+Choose **Projects → Delete** and confirm to move the entire saved project folder, including its draft and copied media, to the Mac’s Trash. Other projects and originals in Photos stay intact. To restore a project, use **Put Back** in Finder’s Trash or move the folder back into TripCut/Projects, then reopen Projects.
+
+The editor runs on your Mac. Photos may download media from iCloud and Apple Maps requests online imagery. Use **Offline route** to draw the route without fetching backgrounds. Check visible dates and locations before sharing an export.
+
+## How it works
+
+| Area | Entry points |
+| --- | --- |
+| Frontend | [Layout](index.html), [styles](web/styles.css) and [startup](web/app.ts). [Core](web/core.ts) holds editor state and API helpers. [Types](web/types.ts) and [dates](web/dates.ts) define shared formats. |
+| Local services | [server.py](server.py) serves the Vite build and session API and runs FFmpeg. [Media.swift](Media.swift) reads metadata, orients previews, requests MapKit snapshots and moves projects to Trash. |
+| Photos | [Browser and direct imports](web/photos.ts), [Live Photo pairing](web/live-photo.ts) and the [PhotoKit browser](PhotosBrowser.swift) and [lookup helper](PhotosLookup.swift). |
+| Review | [Grouping and import choices](web/triage.ts), [review grid](web/review.ts), [comparison rounds](web/comparison.ts) and [side-by-side view](web/compare-view.ts). |
+| Saving | [Review checkpoints](web/review-import.ts) prepare picks. [History](web/history.ts) and [project UI](web/projects.ts) apply the combined edit after [projects.py](projects.py) saves it with revision checks. |
+| Route | [Route planning](web/route-plan.ts) and [route preview](web/route-review.ts) share [map geometry and cameras](web/map.ts) with playback. See [gestures](web/map-controls.ts) and [snapshot cache](web/snapshots.ts). |
+| Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts) and [both timelines](web/timeline.ts). |
+| Playback | [Preview controls](web/preview.ts), [live playback](web/live-preview.ts) and [rendered previews and exports](web/render.ts). |
+
+## Development
+
+If using the optional local Node installation, run `export PATH="$PWD/.toolchain/bin:$PATH"` in your shell first. Run `npm ci` after cloning. Use `npm run check` for strict type checking and `npm run build` for a checked production build. Launch TripCut normally, then use `npm run dev` in another terminal for watched builds and reload the bookmarked page after changes. The watcher writes to `dist/` so local media and project requests always go through the Python server. For Python or Swift changes, wait for the project to save, stop the launcher with Ctrl+C and relaunch. Run `npm test` before committing.
+
+Shared data contracts live in `web/types.ts`. Build output, dependencies, and the optional local Node runtime are excluded from Git.
+
+## Regression tests
+
+Run `npm test` or `bash tests/run.sh` after installing dependencies. The shell command also works with a local Node installation in `.toolchain/bin`. The suite type-checks the editor, compiles into a temporary directory, runs Node’s built-in test runner, and uses Python and FFmpeg to check portrait and landscape framing in previews and exports.
+
+Enable the pre-push check once per clone with `git config --local core.hooksPath .githooks`. Git runs the suite against the commit at the tip of each branch being pushed, using the installed TypeScript compiler. A failure stops the push. Uncommitted edits stay out of these checks.
+
+The tests use synthetic media, a controlled playback clock and recorded canvas drawing commands. They cover grouping, comparison rounds, import recovery, route animation, map coverage, timeline timing, seeking and agreement between live and rendered overlays. They run offline without opening saved trips. Use Safari and a sample export to check decoding, sound, Apple Maps imagery and FFmpeg output after changes to those integrations.
+
+Run `python3 -B tests/live_photo_media.py` on macOS after launching once to check Live Photo storage, reopening, video frames and audio with FFmpeg and the compiled photo helper.
