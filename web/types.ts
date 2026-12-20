@@ -52,6 +52,7 @@ export interface RouteFix {
   gps: GPS
 }
 export interface Movie {
+  gpsZones?: boolean
   tripZone?: string
   sourceZone?: string
   routeFixes?: RouteFix[]

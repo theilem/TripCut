@@ -1,6 +1,6 @@
 import { $, clips, editorState, routeFixes } from './core'
 import { captureMs, displayDate, localDate, macZone, parseCapture, possibleTimes, setZones,
-  sourceZone, tripZone, wallTime } from './dates'
+  sourceZone, tripZone, wallTime, detectedZone, gpsZones, zoneFor } from './dates'
 import { captureOrder } from './route-plan'
 import { refresh, revealSelection } from './editor'
 import type { Clip } from './types'
@@ -17,16 +17,21 @@ const readable = (local: string) => local ? displayDate(local) + ' ' + local.sli
 const zoneLabel = (zone: string) => zone.replaceAll('_', ' ')
 
 export function captureSummary(clip: Clip) {
-  return readable(localDate(clip)) + '\n' + zoneLabel(clip.captureZone || tripZone)
+  const auto = (clip.captureZone === 'gps' || (!clip.captureZone && gpsZones)) && detectedZone(clip)
+  return readable(localDate(clip)) + '\n' + zoneLabel(zoneFor(clip)) + (auto ? ' · GPS' : '')
 }
 
 function openCapture(clip: Clip) {
   const dialog = $('captureDialog'), day = $('captureDay'), clock = $('captureClock')
   const zone = $('captureZone'), occurrence = $('captureOccurrence'), hint = $('captureHint')
   const original = captureMs({ date: clip.date, capturedAt: clip.capturedAt })
-  zone.options[0].text = 'Trip · ' + zoneLabel(tripZone)
+  const detected = detectedZone(clip)
+  zone.options[0].text = 'Movie setting · ' + zoneLabel(zoneFor(clip, ''))
+  zone.options[1].text = detected ? 'GPS · ' + zoneLabel(detected) : 'GPS unavailable · use trip zone'
+  zone.options[1].disabled = !detected
+  zone.options[2].text = 'Trip · ' + zoneLabel(tripZone)
   zone.value = clip.captureZone || ''
-  let currentZone = zone.value || tripZone
+  let currentZone = zoneFor(clip, zone.value)
 
   function validate(preferred?: number) {
     $('captureOriginal').textContent = 'Original in this zone · ' + readable(wallTime(original, currentZone))
@@ -58,7 +63,7 @@ function openCapture(clip: Clip) {
   zone.onchange = () => {
     // Switching zones converts the draft instant, including any unsaved correction.
     const ms = validate()
-    currentZone = zone.value || tripZone
+    currentZone = zoneFor(clip, zone.value)
     if (Number.isFinite(ms)) show(ms)
     else validate()
   }
@@ -85,13 +90,15 @@ function openCapture(clip: Clip) {
 
 export function initCaptureEditor() {
   const trip = $('tripZone'), source = $('sourceZone'), zone = $('captureZone')
-  zone.add(new Option('Trip', ''))
+  zone.add(new Option('Movie setting', ''))
+  zone.add(new Option('GPS', 'gps'))
+  zone.add(new Option('Trip', 'trip'))
   const names = new Set(['UTC', macZone, ...Intl.supportedValuesOf('timeZone')])
   for (const select of [trip, source, zone]) {
     for (const name of names) select.add(new Option(zoneLabel(name), name))
   }
-  trip.onchange = source.onchange = () => {
-    setZones(trip.value, source.value)
+  trip.onchange = source.onchange = $('gpsZones').onchange = () => {
+    setZones(trip.value, source.value, $('gpsZones').checked)
     routeFixes.sort(captureOrder)
     reorder()
   }

@@ -145,3 +145,25 @@ test('capture corrections change spacing and route timing without changing sourc
   assert.equal(clips[0],changed)
   assert.equal(changed.date,'2026-01-02T12:00:00')
 })
+
+test('movie GPS setting persists and changes the overlay clock without moving the cursor', t => {
+  const { setMovie, projectState } = require('../build/history')
+  const movie = { seconds:3, dates:true, progress:true, mode:1, tripZone:'UTC', sourceZone:'UTC' }
+  t.after(() => setMovie(movie))
+  element('projectName').value = 'Test trip'
+  clips[0].gps = [48.14,11.58]
+  const g = new Context()
+  let stamp
+  g.fillText = text => { stamp = text }
+  const draw = () => drawTime(g,{c:clips[0]},{c:clips[0]},0)
+  setMovie(movie)
+  draw()
+  assert.equal(stamp,'01.01.2026 13:00')
+  setMovie({...movie,gpsZones:false})
+  const saved = JSON.parse(projectState()).movie
+  assert.equal(saved.gpsZones,false)
+  setMovie(saved)
+  draw()
+  assert.equal(stamp,'01.01.2026 12:00')
+  assert.deepEqual(g.arcs.filter(a => a.radius===14).map(a => a.x),[100,100])
+})

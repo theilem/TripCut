@@ -1,4 +1,4 @@
-import { tripZone, sourceZone } from './dates'
+import { tripZone, sourceZone, zoneFor } from './dates'
 import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
@@ -63,7 +63,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     start,
     clips.map((c) => c.img.src),
     order,
-    tripZone, sourceZone, clips.map(c => [c.captureOverride, c.captureZone]),
+    tripZone, sourceZone, clips.map(c => [c.captureOverride, zoneFor(c)]),
     clips.map((c) => [c.omitGPS, c.mapLocation, c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds, c.routeLine]),
     mode(),
     autoZoomFactor(),

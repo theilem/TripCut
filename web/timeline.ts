@@ -1,4 +1,4 @@
-import { captureMs as ms, displayDate, tripZone, wallTime } from './dates'
+import { captureMs as ms, displayDate, tripZone, wallTime, zoneFor } from './dates'
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas } from './map'
@@ -90,7 +90,7 @@ function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
     }
     g.textAlign = axis ? 'center' : 'left'
     g.fillStyle = axis ? gold : 'white'
-    g.fillText(stampAt(now, false, (t < 0.5 ? a.c : b.c).captureZone), axis ? 960 : 88, axis ? 1001 : 984)
+    g.fillText(stampAt(now, false, zoneFor(t < 0.5 ? a.c : b.c)), axis ? 960 : 88, axis ? 1001 : 984)
   }
   g.restore()
 }
@@ -195,7 +195,7 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number) {
   const badge = document.createElement('b')
   badge.textContent = i + 1 + (playsVideo(c) ? ' ▶' : '')
   const time = document.createElement('span')
-  time.textContent = Number.isFinite(v) ? hhmm(v, c.captureZone) : 'No date'
+  time.textContent = Number.isFinite(v) ? hhmm(v, zoneFor(c)) : 'No date'
   tile.append(c.img, badge, time)
   tile.onclick = () => chooseClip(i)
   slot.append(tile)
@@ -224,7 +224,7 @@ function cursorAt(v: number, clip = clips[editorState.current]) {
         .style.setProperty('--pos', f * 100 + '%')
     }
   }
-  $('live').textContent = Number.isFinite(v) ? stampAt(v, false, clip?.captureZone) : 'Undated'
+  $('live').textContent = Number.isFinite(v) ? stampAt(v, false, clip && zoneFor(clip)) : 'Undated'
 }
 
 function follow(time: number) {

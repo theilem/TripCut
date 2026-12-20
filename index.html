@@ -176,7 +176,8 @@
       <div id="globalPane" hidden>
         <h2>Movie settings</h2>
         <label>Trip time zone<select id="tripZone"></select></label>
-        <small>Sets the clock for the movie and timeline. Individual clips can use their own zone.</small>
+        <label><input type="checkbox" id="gpsZones" checked /> Use local time from each clip’s GPS</label>
+        <small>The trip zone sets the timeline scale and Photos filters. Clips without usable GPS use it too.</small>
         <details id="sourceSettings">
           <summary>Times without a recorded offset</summary>
           <label>Original time zone<select id="sourceZone"></select></label>

@@ -8,6 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Keep compiled CommonJS files away from Vite's TypeScript import resolution.
 cd "$root"
+ln -s "$root/node_modules" "$tmp/node_modules"
 if [[ $# -eq 1 ]]; then
     git archive "$1" web tests tsconfig.json server.py projects.py | tar -xf - -C "$tmp"
     cd "$tmp"
@@ -15,7 +16,7 @@ else
     cp -R tests "$tmp/"
 fi
 node "$root/node_modules/typescript/bin/tsc" --noEmit false --module commonjs \
-    --moduleResolution node --outDir "$tmp/build"
+    --esModuleInterop --moduleResolution node --outDir "$tmp/build"
 node --test "$tmp"/tests/*.test.cjs
 python3 -B tests/video_orientation.py
 python3 -B tests/linked_photos.py

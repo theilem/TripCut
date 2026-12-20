@@ -27,7 +27,9 @@ Click to toggle items or Shift-click to select a range. **Select loaded** includ
 - **Use GPS only** reads selected coordinates and capture times in batches of 256. It saves no image, video or Photos identifier. These points shape the line between chronologically ordered, dated GPS stops without adding clips, markers or time. Missing fixes or dates are skipped. The Map tab shows the saved count and lets you clear these points. Undo and redo cover these changes. GPS points can remain in undo history.
 - **Stop after batch** keeps completed batches. Copied originals can be stopped after the current item.
 
-Choose **Movie → Trip time zone** before browsing. This sets the clock for Photos filters, review, the timeline and movie overlays. TripCut starts with your Mac’s zone and saves the selection with the project. New Photos imports preserve the capture instant. File imports use the offset embedded in the photo or video when available.
+Choose **Movie → Trip time zone** before browsing. This sets the Photos date filters, timeline scale and fallback clock. TripCut starts with your Mac’s zone and saves the selection with the project. New Photos imports preserve the capture instant. File imports use the offset embedded in the photo or video when available.
+
+**Use local time from each clip’s GPS** is on by default. TripCut looks up the recorded or adjusted pin locally with [tz-lookup](https://github.com/photostructure/tz-lookup). The Clip panel marks detected zones with **GPS**. Missing, ignored and estimated locations use the trip zone. In **Clip → Edit date & time**, choose **Movie setting**, **GPS**, **Trip** or a named zone. Check the result near borders, where the lookup is approximate. Changing the display zone preserves the capture instant and clip order.
 
 For older projects and files without an offset, open **Movie → Times without a recorded offset**. Set **Original time zone** to the Mac’s zone at import for older Photos projects, or the camera’s zone for local files. It defaults to the Mac’s zone when the project is first opened with this feature. If sources used different clocks, correct individual clips as needed.
 

@@ -48,3 +48,33 @@ test('absolute time drives order while trip and clip zones choose the displayed 
   assert.equal(first.date,'2026-07-01T22:00:00')
   assert.equal(localDate({date:'',captureOverride:first.captureOverride}),'2026-07-02T06:00:00')
 })
+
+test('GPS zones follow edited pins, respect manual overrides and preserve the instant', t => {
+  const {setZones, captureMs, zoneFor, localDate} = require('../build/dates')
+  t.after(() => setZones('UTC','UTC'))
+  setZones('Europe/London','UTC')
+  const clip = {date:'', capturedAt:'2026-07-01T22:30:00Z', gps:[48.14, 11.58]}
+  const instant = captureMs(clip)
+  assert.equal(zoneFor(clip),'Europe/Berlin')
+  assert.equal(localDate(clip),'2026-07-02T00:30:00')
+  clip.mapLocation = [40.72,-74]
+  assert.equal(localDate(clip),'2026-07-01T18:30:00')
+  clip.captureZone = 'Asia/Tokyo'
+  assert.equal(localDate(clip),'2026-07-02T07:30:00')
+  clip.captureZone = 'trip'
+  assert.equal(localDate(clip),'2026-07-01T23:30:00')
+  delete clip.captureZone
+  setZones('Europe/London','UTC',false)
+  assert.equal(zoneFor(clip),'Europe/London')
+  clip.captureZone = 'gps'
+  assert.equal(zoneFor(clip),'America/New_York')
+  assert.equal(captureMs(clip),instant)
+})
+
+test('unusable GPS falls back to the trip clock without reviving ignored coordinates', () => {
+  const {zoneFor} = require('../build/dates')
+  const clip = {date:'',gps:[35.68,139.76]}
+  assert.equal(zoneFor(clip),'Asia/Tokyo')
+  for (const patch of [{gps:null},{gps:[91,12]},{gps:[0,0]},{omitGPS:true},{excludeGPS:true},{mapLocation:'estimate'}])
+    assert.equal(zoneFor({...clip,...patch}),'UTC')
+})

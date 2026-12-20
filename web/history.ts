@@ -1,6 +1,6 @@
 import type { Clip, Source, Edit, ClipSettings, HistoryEntry, Project, Movie, Gesture } from './types'
 import { routeFixes, routeGapKm, autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
-import { sourceZone, tripZone, setZones, macZone } from './dates'
+import { gpsZones, sourceZone, tripZone, setZones, macZone } from './dates'
 import { captureOrder } from './route-plan'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
@@ -62,7 +62,7 @@ function rememberMedia(c: Source & { img: HTMLImageElement }) {
 function editData(timeline = clips, fixes = routeFixes): Edit {
   return {
     movie: {
-      tripZone, sourceZone,
+      tripZone, sourceZone, gpsZones,
       routeFixes: fixes.slice(),
       seconds: secs(),
       dates: $('dates').checked,
@@ -163,7 +163,7 @@ function recordEdit() {
       label = 'import'
       pane = 'clip'
     } else if (data.clips.length < before.clips.length) label = 'clip removal'
-    else if (before.movie.tripZone !== tripZone || before.movie.sourceZone !== sourceZone) {
+    else if (before.movie.tripZone !== tripZone || before.movie.sourceZone !== sourceZone || before.movie.gpsZones !== gpsZones) {
       label = 'time zone'
       pane = 'global'
     } else if (before.clips.some((c, i) => c.captureOverride !== data.clips[i].captureOverride ||
@@ -193,7 +193,8 @@ function recordEdit() {
 }
 
 function setMovie(opts: Movie) {
-  setZones(opts.tripZone || macZone, opts.sourceZone || macZone)
+  setZones(opts.tripZone || macZone, opts.sourceZone || macZone, opts.gpsZones)
+  $('gpsZones').checked = gpsZones
   $('tripZone').value = tripZone
   $('sourceZone').value = sourceZone
   routeFixes.splice(0, routeFixes.length, ...(opts.routeFixes ?? []).slice().sort(captureOrder))

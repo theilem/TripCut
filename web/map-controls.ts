@@ -1,4 +1,4 @@
-import { displayDate, localDate, tripZone, sourceZone } from './dates'
+import { displayDate, localDate, tripZone, sourceZone, gpsZones } from './dates'
 import { adjustLocation } from './location-editor'
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
 import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
@@ -28,7 +28,7 @@ function configure(c: Clip) {
   configureClip(c)
   $('extraRoute').hidden = !routeFixes.length
   $('adjustFix').hidden = !mode() || !c
-  const zones = tripZone + sourceZone
+  const zones = tripZone + sourceZone + gpsZones
   if ((routeFixes.length && listedZones !== zones) || listedFixes.length !== routeFixes.length || listedFixes.some((fix,i) => fix !== routeFixes[i])) {
     listedZones = zones
     listedFixes = routeFixes.slice()

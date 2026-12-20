@@ -2,6 +2,7 @@ import { anchors, clipGPS } from './location'
 import { displayDate, localDate } from './dates'
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
+  gpsZones: HTMLInputElement
   tripZone: HTMLSelectElement
   sourceZone: HTMLSelectElement
   captureDialog: HTMLDialogElement

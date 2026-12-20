@@ -1,3 +1,6 @@
+import lookup from '@photostructure/tz-lookup'
+import type { GPS } from './types'
+
 // Photos gives us calendar dates and local capture times. Preserve the recorded
 // day even when a project is viewed in a different time zone.
 export function displayDate(iso: string) {
@@ -29,14 +32,52 @@ export interface Capture {
   capturedAt?: string
   captureOverride?: string
   captureZone?: string
+  gps?: GPS | null
+  mapLocation?: GPS | 'estimate'
+  excludeGPS?: boolean
+  omitGPS?: boolean
 }
 
 export const macZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 export let tripZone = 'UTC'
 export let sourceZone = 'UTC'
-export function setZones(trip: string, source: string) {
+export let gpsZones = true
+export function setZones(trip: string, source: string, useGPS = true) {
+  gpsZones = useGPS
   tripZone = trip
   sourceZone = source
+}
+
+// The browser's zone database can lag behind the bundled geographic data.
+const zonesByPin = new WeakMap<GPS, string | undefined>()
+const supportedZones = new Map<string, string | undefined>()
+export function detectedZone(c: Capture) {
+  if (c.mapLocation === 'estimate') return
+  const pin = c.mapLocation ?? (c.excludeGPS || c.omitGPS ? null : c.gps)
+  if (!pin || !pin.every(Number.isFinite) || Math.abs(pin[0]) > 90 || Math.abs(pin[1]) > 180) return
+  if (!zonesByPin.has(pin)) {
+    const name = lookup(...pin)
+    if (!supportedZones.has(name)) {
+      let zone: string | undefined
+      try {
+        // Open water has no reliable local civil time.
+        if (!name.startsWith('Etc/')) {
+          zone = new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone
+        }
+      } catch {
+        // Unsupported zones use the trip fallback.
+      }
+      supportedZones.set(name, zone)
+    }
+    zonesByPin.set(pin, supportedZones.get(name))
+  }
+  return zonesByPin.get(pin)
+}
+
+export function zoneFor(c: Capture, choice = c.captureZone) {
+  if (choice === 'trip') return tripZone
+  if (choice && choice !== 'gps') return choice
+  return ((choice === 'gps' || gpsZones) && detectedZone(c)) || tripZone
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
@@ -83,7 +124,7 @@ export function captureMs(c?: Capture): number {
 }
 
 export function localDate(c: Capture) {
-  return wallTime(captureMs(c), c.captureZone || tripZone) || c.date
+  return wallTime(captureMs(c), zoneFor(c)) || c.date
 }
 
 export function captureKey(c: Capture) {
