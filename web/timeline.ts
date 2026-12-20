@@ -1,4 +1,4 @@
-import { captureMs as ms, displayDate, tripZone, wallTime, zoneFor } from './dates'
+import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFor } from './dates'
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas } from './map'
@@ -101,18 +101,33 @@ function reviewGap(i: number) {
   $('routeLineRow').scrollIntoView({ block: 'nearest' })
 }
 
+function reviewZone(i: number) {
+  showPane('clip')
+  chooseClip(i)
+  $('editCapture').click()
+}
+
+function cycleMarkers(button: HTMLElement, matches: Map<Clip, unknown>, review: (i: number) => void) {
+  button.hidden = !matches.size
+  button.onclick = () => {
+    const i = clips.findIndex((c, i) => i > editorState.current && matches.has(c))
+    const target = i < 0 ? clips.findIndex(c => matches.has(c)) : i
+    if (target >= 0) review(target)
+  }
+}
+
 function rail(model = atlas()) {
   const gaps = new Map<Clip, number>()
   model?.links.forEach((link, i) => {
     if (!link.visible) gaps.set(model.stops[i], link.km)
   })
-  const next = $('nextGap')
-  next.hidden = !gaps.size
-  next.onclick = () => {
-    const i = clips.findIndex((c, i) => i > editorState.current && gaps.has(c))
-    const target = i < 0 ? clips.findIndex(c => gaps.has(c)) : i
-    if (target >= 0) reviewGap(target)
+  const zones = new Map<Clip, string>()
+  for (const clip of clips) {
+    const zone = differingZone(clip)
+    if (zone) zones.set(clip, zone)
   }
+  cycleMarkers($('nextGap'), gaps, reviewGap)
+  cycleMarkers($('nextZone'), zones, reviewZone)
   const track = $('track')
   track.replaceChildren()
   const { min, max, pos } = timeScale()
@@ -169,7 +184,7 @@ function rail(model = atlas()) {
       dot.title = stamp(item.c)
       dot.setAttribute('aria-label', 'Select clip ' + (item.i + 1))
       dot.onclick = () => chooseClip(item.i)
-      const tile = tileFor(item, gaps.get(item.c))
+      const tile = tileFor(item, gaps.get(item.c), zones.get(item.c))
       tile.style.left = left + 'px'
       strip.append(tile)
     })
@@ -179,12 +194,12 @@ function rail(model = atlas()) {
     u.className = 'unknown'
     u.textContent = 'Undated'
     track.append(u)
-    for (let item of unknown) u.append(tileFor(item, gaps.get(item.c)))
+    for (let item of unknown) u.append(tileFor(item, gaps.get(item.c), zones.get(item.c)))
   }
   cursorAt(ms(clips[editorState.current]))
 }
 
-function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number) {
+function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, zone?: string) {
   const slot = document.createElement('div')
   slot.className = 'tileSlot'
   const tile = document.createElement('button')
@@ -199,15 +214,21 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number) {
   tile.append(c.img, badge, time)
   tile.onclick = () => chooseClip(i)
   slot.append(tile)
+  function marker(label: string, title: string, review: (i: number) => void) {
+    const button = document.createElement('button')
+    button.className = label.toLowerCase() + 'Badge'
+    button.textContent = label
+    button.title = title
+    button.setAttribute('aria-label', title)
+    button.onclick = () => review(i)
+    slot.append(button)
+  }
   if (gap != null) {
-    const marker = document.createElement('button')
-    marker.className = 'gapBadge'
-    marker.textContent = 'Gap'
     const distance = gap < 1 ? Math.round(gap * 1000) + ' m' : gap.toFixed(1) + ' km'
-    marker.title = 'Review hidden route line from clip ' + (i + 1) + ' to ' + (i + 2) + ' (' + distance + ')'
-    marker.setAttribute('aria-label', marker.title)
-    marker.onclick = () => reviewGap(i)
-    slot.append(marker)
+    marker('Gap', 'Review hidden route line from clip ' + (i + 1) + ' to ' + (i + 2) + ' (' + distance + ')', reviewGap)
+  }
+  if (zone) {
+    marker('Zone', 'Edit time zone for clip ' + (i + 1) + ' · GPS ' + zone + ' · Trip ' + tripZone, reviewZone)
   }
   return slot
 }

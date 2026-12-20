@@ -66,12 +66,7 @@ test('identical timestamps center the cursor and undated clips hide it', () => {
   assert.deepEqual(axis(0, 1, 0.5), [])
 })
 
-test('hidden lines mark departing thumbnails and cycle in movie order', t => {
-  const { rail } = require('../build/timeline')
-  const editor = require('../build/editor')
-  const selected = []
-  t.mock.method(editor, 'chooseClip', i => { editorState.current = i; selected.push(i) })
-  element('routeLineRow').scrollIntoView = () => {}
+function timelineMarkers(t) {
   const track = element('track')
   track.clientWidth = 720
   const markers = []
@@ -79,16 +74,27 @@ test('hidden lines mark departing thumbnails and cycle in movie order', t => {
   track.append = () => {}
   t.mock.method(document, 'createElement', () => ({
     style: {}, dataset: {}, classList: { add() {} }, setAttribute() {},
-    append(child) { if (child.className === 'gapBadge') markers.push(child) }
+    append(child) { if (child.className?.endsWith('Badge')) markers.push(child) }
   }))
+  return markers
+}
+
+test('hidden lines mark departing thumbnails and cycle in movie order', t => {
+  const { rail } = require('../build/timeline')
+  const editor = require('../build/editor')
+  const selected = []
+  t.mock.method(editor, 'chooseClip', i => { editorState.current = i; selected.push(i) })
+  element('routeLineRow').scrollIntoView = () => {}
+  const markers = timelineMarkers(t)
   clips[0].date = ''
   clips[0].routeLine = false
   clips[1].routeLine = false
   rail()
-  assert.equal(markers.length, 2)
-  assert.match(markers[0].title, /clip 2 to 3/)
-  assert.match(markers[1].title, /clip 1 to 2/)
-  markers[1].onclick()
+  const gaps = markers.filter(marker => marker.className === 'gapBadge')
+  assert.equal(gaps.length, 2)
+  assert.match(gaps[0].title, /clip 2 to 3/)
+  assert.match(gaps[1].title, /clip 1 to 2/)
+  gaps[1].onclick()
   const next = element('nextGap')
   assert.equal(next.hidden, false)
   next.onclick()
@@ -96,7 +102,7 @@ test('hidden lines mark departing thumbnails and cycle in movie order', t => {
   assert.deepEqual(selected, [0, 1, 0])
   clips[0].routeLine = clips[1].routeLine = true
   rail()
-  assert.equal(markers.length, 0)
+  assert.ok(!markers.some(marker => marker.className === 'gapBadge'))
   assert.equal(next.hidden, true)
 })
 
@@ -169,4 +175,40 @@ test('movie GPS setting persists and changes the overlay clock without moving th
   draw()
   assert.equal(stamp,'01.01.2026 12:00')
   assert.deepEqual(g.arcs.filter(a => a.radius===14).map(a => a.x),[100,100])
+})
+
+test('time zone badges compare GPS to the trip even with overrides, gaps and undated clips', t => {
+  const { rail } = require('../build/timeline')
+  const { setZones } = require('../build/dates')
+  const editor = require('../build/editor')
+  const opened = []
+  t.mock.method(editor, 'chooseClip', i => { editorState.current = i })
+  element('editCapture').click = () => opened.push(editorState.current)
+  const markers = timelineMarkers(t)
+  setZones('Europe/Berlin','UTC',false)
+  t.after(() => setZones('UTC','UTC'))
+  clips[0].gps = [40.72,-74]
+  clips[0].captureZone = 'gps'
+  clips[0].routeLine = false
+  clips[1].gps = [48.14,11.58]
+  clips[1].captureZone = 'Asia/Tokyo'
+  clips[2].gps = [35.68,139.76]
+  clips[2].date = ''
+  rail()
+  const zones = markers.filter(m => m.className === 'zoneBadge')
+  assert.equal(zones.length,2)
+  assert.match(zones[0].title,/clip 1 .*America\/New_York .*Europe\/Berlin/)
+  assert.match(zones[1].title,/clip 3 .*Asia\/Tokyo/)
+  assert.ok(markers.some(m => m.className === 'gapBadge'))
+  zones[0].onclick()
+  const next = element('nextZone')
+  assert.equal(next.hidden,false)
+  next.onclick()
+  next.onclick()
+  assert.deepEqual(opened,[0,2,0])
+  clips[0].mapLocation = 'estimate'
+  clips[2].mapLocation = clips[1].gps
+  rail(null)
+  assert.equal(next.hidden,true)
+  assert.equal(markers.length,0)
 })

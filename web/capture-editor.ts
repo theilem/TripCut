@@ -1,6 +1,6 @@
 import { $, clips, editorState, routeFixes } from './core'
 import { captureMs, displayDate, localDate, macZone, parseCapture, possibleTimes, setZones,
-  sourceZone, tripZone, wallTime, detectedZone, gpsZones, zoneFor, updateTripZone } from './dates'
+  sourceZone, tripZone, wallTime, detectedZone, differingZone, gpsZones, zoneFor, updateTripZone } from './dates'
 import { captureOrder } from './route-plan'
 import { refresh, revealSelection } from './editor'
 import type { Clip } from './types'
@@ -37,6 +37,13 @@ function openCapture(clip: Clip) {
   const zone = $('captureZone'), occurrence = $('captureOccurrence'), hint = $('captureHint')
   const original = captureMs({ date: clip.date, capturedAt: clip.capturedAt })
   const detected = detectedZone(clip)
+  const comparison = $('zoneComparison')
+  comparison.hidden = !differingZone(clip)
+  if (detected && !comparison.hidden) {
+    const ms = captureMs(clip)
+    const describe = (name: string) => zoneLabel(name) + ' · ' + readable(wallTime(ms, name))
+    comparison.textContent = 'Trip · ' + describe(tripZone) + '\nGPS · ' + describe(detected)
+  }
   zone.options[0].text = 'Trip · ' + zoneLabel(tripZone)
   zone.options[1].text = detected ? 'GPS · ' + zoneLabel(detected) : 'GPS unavailable · use trip zone'
   zone.options[1].disabled = !detected

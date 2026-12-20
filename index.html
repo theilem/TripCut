@@ -72,6 +72,7 @@
       <div class="row timelineHeader">
         <strong>Trip timeline</strong><span id="live"></span><small id="count"></small>
         <div class="row timelineActions">
+          <button id="nextZone" class="light" hidden title="Review the next clip whose GPS time zone differs from the trip">Next zone mismatch →</button>
           <button id="nextGap" class="light" hidden title="Review the next hidden route line">Next gap →</button>
           <button
             class="light"
@@ -297,6 +298,7 @@
   <form id="captureForm">
     <h2 id="captureTitle">Edit capture date &amp; time</h2>
     <small id="captureOriginal"></small>
+    <div id="zoneComparison" hidden></div>
     <label>Time zone<select id="captureZone"></select></label>
     <div class="row">
       <label>Date<input id="captureDay" placeholder="DD.MM.YYYY" maxlength="10" autocomplete="off" required /></label>

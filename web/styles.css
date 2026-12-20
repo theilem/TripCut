@@ -453,7 +453,13 @@ h2 {
   background: #ffca76;
   color: #482900;
 }
-.gapBadge {
+#nextZone, .zoneBadge {
+  background: #b7ddff;
+  color: #093454;
+}
+#nextZone:hover, .zoneBadge:hover { background: #8bc9ff; }
+.gapBadge + .zoneBadge { top: 33px; }
+.gapBadge, .zoneBadge {
   position: absolute;
   right: 4px;
   top: 4px;
@@ -616,6 +622,12 @@ section p:has([hidden]) {
   #track .tile img {
     height: 37px;
   }
+  .gapBadge:has(+ .zoneBadge), .gapBadge + .zoneBadge {
+    top: 1px;
+    padding: 2px 6px;
+    line-height: 13px;
+  }
+  .gapBadge + .zoneBadge { top: 20px; }
   .wire { top: 72px; }
   .spine { top: 103px; }
   .point, .pointer { top: 105px; }
@@ -866,6 +878,17 @@ header {
 #captureForm h2 { margin: 0 0 8px; }
 #captureForm .row { flex-wrap: wrap; gap: 8px; }
 #captureForm .row label { flex: 1; min-width: 115px; margin: 0; }
+#zoneComparison {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #e6f3ff;
+  color: #093454;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
 #captureHint { display: block; margin: 14px 0; }
 #captureForm button { padding: 10px 12px; }
 .prompt {

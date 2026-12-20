@@ -97,6 +97,12 @@ export function updateTripZone(timeline: Capture[]) {
   return { winner, highest, total }
 }
 
+// A manual clock override does not change the location being compared.
+export function differingZone(c: Capture) {
+  const detected = detectedZone(c)
+  return detected && detected !== tripZone ? detected : undefined
+}
+
 export function zoneFor(c: Capture, choice = c.captureZone) {
   if (choice === 'gps') return detectedZone(c) || tripZone
   return !choice || choice === 'trip' ? tripZone : choice
