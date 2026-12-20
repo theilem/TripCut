@@ -128,9 +128,8 @@ export function comparisonView(actions: Actions) {
     const finished = !round.pair.length
     const pass = round.pass ?? 1
     $('compareTitle').textContent = (finished ? 'Picks' : 'Compare') + ' · Round ' + pass
-    const bye = finished && round.seen < round.ids.length
     $('compareProgress').textContent = finished
-      ? 'Round complete' + (bye ? ' · One unpaired pick advanced' : '')
+      ? 'Round complete'
       : round.seen + ' of ' + round.ids.length + ' seen'
     $('compareSummary').textContent = (picks.length ? picks.length + ' kept · ~' + length + ' s' : 'No picks yet') +
       ' · ' + skipped + ' skipped · ' + undecided + ' undecided' +
@@ -146,6 +145,7 @@ export function comparisonView(actions: Actions) {
     const both = round.pair.length === 2
     const canKeepOne = both && round.seen < round.ids.length
     if (round.pair.length) {
+      if (!both) $('compareProgress').textContent += ' · Last photo · ↑ Keep or ↓ Skip'
       if (canKeepOne) {
         $('compareSummary').textContent += ' Shift + ← or → keeps that photo and replaces it with the next one.'
         pairButtons.push(control('⇧← Keep A', 'Shift+ArrowLeft', () => actions.choose('keepLeft'), true))
@@ -174,7 +174,7 @@ export function comparisonView(actions: Actions) {
         const caption = document.createElement('figcaption')
         img.alt = 'Kept photo'
         img.dataset.id = id
-        caption.textContent = (bye && id === round.ids.at(-1) ? 'Advanced unpaired · ' : '✓ Kept · ') + (shot.date.slice(11,19) || 'Undated') +
+        caption.textContent = '✓ Kept · ' + (shot.date.slice(11,19) || 'Undated') +
           (missing.has(id) ? ' · Unavailable' : '')
         figure.append(img, caption)
         pair.append(figure)

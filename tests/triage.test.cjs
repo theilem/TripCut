@@ -105,18 +105,17 @@ test('paused import retains all decisions and retries just missing picks in eith
   assert.ok(!changed.picks.includes('0'))
 })
 
-const { comparisonTarget, startRound, repeatRound, advance, advanceBye, applyDecisions } = require('../build/comparison')
-test('six photos play three disjoint matches, a semi-final with a bye and a final', t => {
-  t.mock.method(Math, 'random', () => 0.999)
+const { comparisonTarget, startRound, repeatRound, advance, applyDecisions } = require('../build/comparison')
+test('rounds reverse the previous winners and pair a kept singleton first', () => {
   const shots = Array.from({ length: 6 }, (_, i) => shot(i))
   let round = startRound(shots)
-  for (const pairs of [[['0','1'], ['2','3'], ['4','5']], [['1','3']], [['3','5']]]) {
+  for (const pairs of [[['0','1'], ['2','3'], ['4','5']], [['5','3'], ['1']], [['1','3']]]) {
     for (const pair of pairs) {
       assert.deepEqual(round.pair, pair)
       const before = structuredClone(round)
-      const result = advance(round, 'right')
+      const result = advance(round, pair.length === 1 ? 'keep' : 'right')
       assert.deepEqual(round, before)
-      assert.deepEqual([...result.changes], [[pair[0], 'skip'], [pair[1], 'keep']])
+      assert.deepEqual([...result.changes], pair.length === 1 ? [[pair[0], 'keep']] : [[pair[0], 'skip'], [pair[1], 'keep']])
       applyDecisions(shots.filter(s => result.changes.has(s.id)), result.changes, round.pair)
       round = JSON.parse(JSON.stringify(result.round))
     }
@@ -124,7 +123,7 @@ test('six photos play three disjoint matches, a semi-final with a bye and a fina
     round = repeatRound(round, shots, new Set())
   }
   assert.equal(round, undefined)
-  assert.deepEqual(reviewSummary(shots, 3).picks, ['5'])
+  assert.deepEqual(reviewSummary(shots, 3).picks, ['3'])
 })
 
 test('mixed moment protects picks and GPS, includes Live, and handles ties and a singleton', () => {
@@ -141,8 +140,8 @@ test('mixed moment protects picks and GPS, includes Live, and handles ties and a
   const third = advance(second.round,'keep')
   assert.deepEqual([...third.changes.values()], ['keep','keep'])
   const last = advance(third.round,'skip')
-  assert.deepEqual([...last.changes], [['8','skip'], ['9','skip'], ['10','keep']])
-  assert.deepEqual(last.round.pair,[])
+  assert.deepEqual([...last.changes], [['8','skip'], ['9','skip']])
+  assert.deepEqual(last.round.pair,['10'])
 })
 
 test('long day resumes a comparison without repeating or losing challengers', () => {
@@ -158,8 +157,7 @@ test('long day resumes a comparison without repeating or losing challengers', ()
   assert.equal(visited.size,360)
 })
 
-test('multiple passes preserve picks until an explicit choice and retain earlier alternatives', t => {
-  t.mock.method(Math, 'random', () => 0.999)
+test('multiple passes preserve picks until an explicit choice and retain earlier alternatives', () => {
   const shots = Array.from({length: 7}, (_,i) => shot(i))
   shots[6].decision = 'keep'
   let round = startRound(shots)
@@ -173,12 +171,12 @@ test('multiple passes preserve picks until an explicit choice and retain earlier
   choose('keep')
   const before = structuredClone(shots)
   round = repeatRound(round,shots,new Set())
-  assert.deepEqual(round.ids,['0','1','4','5'])
+  assert.deepEqual(round.ids,['5','4','1','0'])
   assert.deepEqual(shots,before)
   assert.equal(round.pass,2)
   assert.equal(repeatRound(round,shots,new Set()),undefined)
-  choose('left')
-  choose('left')
+  choose('right')
+  choose('right')
   assert.deepEqual(reviewSummary(shots,3).picks,['0','4','6'])
   shots[2].decision = 'keep'
   round = repeatRound(round,shots,new Set(['4']))
@@ -192,40 +190,32 @@ test('multiple passes preserve picks until an explicit choice and retain earlier
   assert.deepEqual(startRound(shots,'keep').ids,['2','4'])
 })
 
-test('repeat rounds shuffle the queue and avoid pairs kept together, even with an unlucky shuffle', t => {
-  let random = 0.999
-  t.mock.method(Math, 'random', () => random)
+test('reverse order avoids rematches without moving a kept singleton out of the first pair', () => {
   for (const n of [2,3,4,5,6,9,20]) {
     const shots = Array.from({length:n}, (_,i) => shot(i))
     let first = startRound(shots)
-    assert.deepEqual(first.ids, shots.map(s => s.id))
     while (first.pair.length) {
       const {round,changes} = advance(first,'keep')
       applyDecisions(shots.filter(s => changes.has(s.id)),changes,first.pair)
       first = round
     }
     const original = structuredClone(shots)
-    const orders = new Set()
-    for (random of [0.999,0,0.25,0.5,0.75]) {
-      let next = repeatRound(first,shots,new Set())
-      orders.add(next.ids.join(','))
-      assert.deepEqual(next.pool,first.ids)
-      assert.deepEqual(new Set(next.ids),new Set(first.ids))
-      const visited = []
-      while (next.pair.length) {
-        const [a,b] = next.pair
-        if (n > 2 && b) assert.notEqual(shots[Number(a)].keptWith,b)
-        visited.push(...next.pair)
-        const resumed = JSON.parse(JSON.stringify(next))
-        assert.deepEqual(advance(resumed,'keep'),advance(next,'keep'))
-        next = advance(resumed,'keep').round
-      }
-      assert.equal(visited.length, n - n % 2)
-      assert.equal(new Set(visited).size, visited.length)
-      if (n % 2) assert.equal(shots[Number(next.ids.at(-1))].decision, 'keep')
+    let next = repeatRound(first, shots, new Set())
+    assert.deepEqual(next, repeatRound(first, shots, new Set()))
+    assert.deepEqual(next.pool, first.ids)
+    assert.equal(next.pair[0], first.ids.at(-1))
+    const visited = []
+    while (next.pair.length) {
+      const [a,b] = next.pair
+      if (n > 2 && b) assert.notEqual(shots[Number(a)].keptWith,b)
+      visited.push(...next.pair)
+      const resumed = JSON.parse(JSON.stringify(next))
+      assert.deepEqual(advance(resumed,'keep'),advance(next,'keep'))
+      next = advance(resumed,'keep').round
     }
-    assert.ok(orders.size > 1)
-    assert.deepEqual(shots,original)
+    assert.equal(visited.length, n)
+    assert.deepEqual(new Set(visited), new Set(first.ids))
+    assert.deepEqual(shots, original)
   }
 })
 
@@ -244,8 +234,8 @@ test('keeping one side avoids a rematch when replacing that side', () => {
   assert.deepEqual(prior.ids,['a','b','c','d'])
   assert.deepEqual(next.pair,['d','b'])
   const last = advance(next,'right')
-  assert.deepEqual(last.round.pair, [])
-  assert.equal(last.changes.get('c'), 'keep')
+  assert.deepEqual(last.round.pair, ['c'])
+  assert.ok(!last.changes.has('c'))
 })
 
 test('comparison follows the current moment, skips ineligible groups and wraps after decisions', () => {
@@ -303,31 +293,26 @@ test('keep one photo and compare the other two after a save, from either side', 
   }
 })
 
-
-test('a first-round bye advances with the winner and never forms a Keep both link', () => {
-  for (const choice of ['left', 'right', 'keep', 'skip']) {
+test('a lone photo waits for an explicit decision in both new and repeat rounds', () => {
+  for (const source of ['undecided', 'keep']) {
     const shots = [shot(1), shot(2), shot(3)]
-    const first = startRound(shots)
-    const {round, changes} = advance(first, choice)
-    assert.deepEqual(first.pair, ['1','2'])
-    assert.deepEqual(round.pair, [])
-    assert.equal(round.seen, 2)
-    assert.equal(round.steps, 1)
-    assert.equal(changes.size, 3)
-    applyDecisions(shots, changes, first.pair)
-    assert.equal(shots[2].decision, 'keep')
-    assert.equal(shots[2].keptWith, undefined)
-    if (choice === 'keep') assert.deepEqual(shots.slice(0,2).map(s => s.keptWith), ['2','1'])
-    const next = repeatRound(JSON.parse(JSON.stringify(round)), shots, new Set())
-    if (choice === 'skip') assert.equal(next, undefined)
-    else assert.ok(next.pair.includes('3'))
+    shots.forEach(s => s.decision = source)
+    const first = startRound(shots, source)
+    const {round, changes} = advance(first, 'left')
+    assert.deepEqual(round.pair, ['3'])
+    assert.ok(!changes.has('3'))
+    applyDecisions(shots.slice(0,2), changes, first.pair)
+    assert.equal(repeatRound(round, shots, new Set()), undefined)
+    const resumed = JSON.parse(JSON.stringify(round))
+    assert.throws(() => advance(resumed, 'left'))
+    for (const choice of ['keep', 'skip']) {
+      const last = advance(resumed, choice)
+      assert.deepEqual(last.round.pair, [])
+      assert.deepEqual([...last.changes], [['3', choice]])
+      applyDecisions([shots[2]], last.changes, resumed.pair)
+      const next = repeatRound(last.round, shots, new Set())
+      if (choice === 'keep') assert.deepEqual(next.pair, ['3','1'])
+      else assert.equal(next, undefined)
+    }
   }
-})
-
-test('resuming a legacy lone shot completes the round without a solo decision', () => {
-  const changes = new Map()
-  const round = advanceBye({ ids: ['1','2','3'], pair: ['3'], seen: 3, steps: 1 }, changes)
-  assert.deepEqual([...changes], [['3','keep']])
-  assert.deepEqual(round.pair, [])
-  assert.equal(round.seen, 2)
 })

@@ -9,7 +9,7 @@ TripCut runs locally in Safari on macOS. Start with the [user guide](../README.m
 | Area | Behaviour to preserve |
 | --- | --- |
 | Photos | Browse albums and folders, filter by dates or media type, select across pages, link by default, copy on request, or use GPS alone. Linked previews upgrade in the background, including in older projects. |
-| Review | One resumable draft per project. Group, split, merge, compare, recover alternatives and repeat on picks. The first round is chronological. Later rounds shuffle, avoid recent Keep both pairs when possible and resume in the saved order. |
+| Review | One resumable draft per project. Group, split, merge, compare, recover alternatives and repeat on picks. The first round is chronological. Later rounds reverse the previous order, avoid recent Keep both pairs when possible and resume in the saved order. |
 | Routes | Preview picks against all reviewed locations. Exclude individual fixes and optionally show route extensions. Extra points bend the animated line without changing the cut duration or clip count. |
 | Recovery | Reviewed imports checkpoint linked batches or individual copies. Prepared picks survive restarts. The final project revision applies the route and clips as one undoable edit. |
 | Editor | Chronological insertion, clip settings, Live Photos, animated maps, a capture-time overlay, live and rendered playback, MP4 export, local autosave and recoverable project deletion. |

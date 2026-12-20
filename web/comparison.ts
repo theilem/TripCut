@@ -4,7 +4,6 @@ export interface Round {
   // Keep the original alternatives accessible across passes.
   pool?: string[]
   pass?: number
-  fromPicks?: boolean
   avoid?: [string, string][]
   ids: string[]
   pair: string[]
@@ -51,20 +50,11 @@ export function applyDecisions(shots: Shot[], changes: Map<string, Decision>, pa
   }
 }
 
-// Older saved rounds can already be displaying the unpaired last shot.
-export function advanceBye(round: Round, changes: Map<string, Decision>) {
-  if (round.pair.length !== 1 || round.seen !== round.ids.length) return round
-  if (!round.fromPicks) changes.set(round.pair[0], 'keep')
-  return { ...round, pair: [], seen: round.seen - 1 }
-}
-
 export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undecided'): Round {
   const eligible = shots.filter(s => !s.video && s.decision === source)
   const ids = [...new Set(eligible.map(s => s.id))]
   const round: Round = { ids, pair: [], seen: 0, steps: 0 }
   if (source === 'keep') {
-    // Keep the filmstrip chronological. Shuffle the comparison queue only once.
-    round.fromPicks = true
     round.pool = ids.slice()
     const links = new Map(eligible.map(s => [s.id, s.keptWith]))
     const avoid = new Map<string, string>()
@@ -72,11 +62,10 @@ export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undeci
       if (partner && links.get(partner) === id) avoid.set(id, partner)
     }
     round.avoid = [...avoid]
-    for (let i = ids.length - 1; i > 0; i--) swap(ids, i, Math.floor(Math.random() * (i + 1)))
     // Each photo has at most one protected partner, so exchanging one
     // side with any other pair breaks a rematch without creating another.
     for (let i = 0; ids.length > 2 && i + 1 < ids.length; i += 2) {
-      if (avoid.get(ids[i]) === ids[i+1]) swap(ids, i+1, i+2 < ids.length ? i+2 : 0)
+      if (avoid.get(ids[i]) === ids[i+1]) swap(ids, i+1, i+2 < ids.length ? i+2 : i-1)
     }
   }
   round.pair = ids.slice(0, 2)
@@ -86,9 +75,12 @@ export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undeci
 
 export function repeatRound(round: Round, shots: Shot[], missing: Set<string>) {
   const pool = round.pool ?? round.ids
-  const candidates = new Set(pool)
-  const next = startRound(shots.filter(s => candidates.has(s.id) && !missing.has(s.id)), 'keep')
-  if (round.pair.length || next.ids.length < 2) return
+  if (round.pair.length) return
+  const picks = new Map(shots.filter(s => s.decision === 'keep' && !missing.has(s.id)).map(s => [s.id, s]))
+  // Start with the last shot shown. Append recovered alternatives in filmstrip order.
+  const order = new Set([...round.ids.slice().reverse(), ...pool])
+  const next = startRound(Array.from(order, id => picks.get(id)).filter((s): s is Shot => !!s), 'keep')
+  if (next.ids.length < 2) return
   return { ...next, pool, pass: (round.pass ?? 1) + 1 }
 }
 
@@ -126,5 +118,5 @@ export function advance(round: Round, choice: Choice) {
     next[challenger] = ids[seen - 1]
   }
   const updated = { ...round, ids, pair: next, seen, steps: steps + 1 }
-  return { round: advanceBye(updated, changes), changes }
+  return { round: updated, changes }
 }
