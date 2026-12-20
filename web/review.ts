@@ -435,6 +435,9 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       const { round, changes } = advance(draft.round!, choice)
       applyRound(round, changes)
     },
+    skipAll(ids) {
+      applyRound(draft.round!, new Map(ids.map(id => [id, 'skip'])))
+    },
     promote(id) {
       applyRound(draft.round!, new Map([[id, 'keep']]))
     },

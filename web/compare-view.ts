@@ -36,6 +36,7 @@ export async function playRecording(shot: Shot) {
 interface Actions {
   repeat: () => void
   choose: (choice: Choice) => void
+  skipAll: (ids: string[]) => void
   promote: (id: string) => void
   leave: (save: boolean) => void
   undo: (redo?: boolean) => void
@@ -167,11 +168,19 @@ export function comparisonView(actions: Actions) {
           fit()
           actions.repeat()
         })
-      if (next) control('Next moment · N', 'n', () => {
+      const leave = () => actions.leave(false)
+      const proceed = () => {
         fit()
-        next()
-      }, available.length > 1)
-      control('Return to review · Enter', 'Enter', () => actions.leave(false), !!next || available.length > 1)
+        next?.()
+      }
+      if (picks.length) {
+        control(next ? '↑ Keep all & next · N' : '↑ Keep all & return · Enter',
+          next ? 'ArrowUp K N' : 'ArrowUp K Enter', next ? proceed : leave, available.length > 1)
+        control('↓ Skip all · S', 'ArrowDown S', () => actions.skipAll(picks), true)
+      } else if (next) {
+        control('Next moment · N', 'N', proceed)
+      }
+      if (next || !picks.length) control('Return to review · Enter', 'Enter', leave, !!next)
       for (const id of picks) {
         const shot = shots.get(id)!
         const figure = document.createElement('figure'), img = new Image()

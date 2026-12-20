@@ -1,0 +1,47 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { element } = require('./editor.cjs')
+const { comparisonView } = require('../build/compare-view')
+
+test('round summary confirms or skips only the remaining picks, including a sole winner', () => {
+  global.IntersectionObserver = class { observe() {} disconnect() {} }
+  global.Image = class { dataset = {} }
+  document.createElement = () => ({
+    dataset: {}, append() {}, setAttribute() {}, click() { this.onclick() }
+  })
+  const controls = []
+  for (const id of ['compareActions', 'comparePair', 'compareStrip']) {
+    element(id).replaceChildren = () => {}
+    element(id).append = () => {}
+  }
+  element('compareActions').replaceChildren = () => { controls.length = 0 }
+  element('compareActions').append = button => controls.push(button)
+  const dialog = element('comparison')
+  dialog.open = true
+  const press = key => dialog.onkeydown({ key, preventDefault() {} })
+  const calls = []
+  const view = comparisonView({
+    skipAll: ids => calls.push(ids),
+    leave: exit => calls.push(exit),
+    repeat: () => calls.push('repeat')
+  })
+  const shots = ['keep', 'skip', 'keep', 'keep'].map((decision, id) => ({ id: String(id), decision, date: '' }))
+  const draft = { shots, round: { pool: ['0','1','2'], ids: ['0','2'], pair: [], seen: 2 } }
+  view.show(draft, false, false, new Set(), () => calls.push('next'))
+  press('ArrowDown')
+  press('ArrowUp')
+  press('c')
+  assert.deepEqual(calls, [['0','2'], 'next', 'repeat'])
+
+  shots[2].decision = 'skip'
+  view.show(draft, false, false, new Set())
+  controls.find(b => b.textContent.includes('Skip all')).click()
+  controls.find(b => b.textContent.includes('Keep all')).click()
+  assert.deepEqual(calls.slice(3), [['0'], false])
+
+  shots[0].decision = 'skip'
+  view.show(draft, false, false, new Set())
+  press('ArrowDown')
+  press('ArrowUp')
+  assert.equal(calls.length, 5)
+})
