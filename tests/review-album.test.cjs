@@ -10,6 +10,7 @@ function fixture() {
   dialog.showModal = () => { dialog.open = true }
   dialog.close = () => { dialog.open = false }
   const name = element('albumName')
+  name.select = () => {}
   name.focus = element('albumCancel').focus = () => {}
   const draft = {
     filter:'skip', copy:true, allLocations:true,
@@ -29,17 +30,20 @@ test('album creation requires a name and explicit submission, with every unique 
   const calls = []
   let resolve, created = 0, finished = 0
   t.mock.method(core,'post',(op,body) => {
+    if (op === 'album-titles') return Promise.resolve({status:'ok',titles:[]})
     calls.push([op,JSON.parse(body)])
     return new Promise(done => { resolve = done })
   })
   const open = () => openAlbum(draft, () => created++, () => finished++)
   open()
+  await Promise.resolve()
   name.value = '   '
   await submit()
   element('albumCancel').onclick()
   assert.equal(dialog.open,false)
   assert.deepEqual(calls,[])
   open()
+  await Promise.resolve()
   name.value = '  Summer picks  '
   name.oninput()
   const pending = submit()
@@ -65,11 +69,17 @@ test('no picks, denied access, missing assets and uncertain results never finish
   const failure = () => assert.fail('Unexpected album success or completion')
   openAlbum({shots:[]},failure,failure)
   assert.equal(dialog.open,false)
-  const post = t.mock.method(core,'post',async () => { throw Error('Disconnected') })
-  for (const status of ['missing','denied','failed',null]) {
-    if (status) post.mock.mockImplementationOnce(async () => ({status}))
+  let status
+  const post = t.mock.method(core,'post',async op => {
+    if (op === 'album-titles') return {status:'ok',titles:[]}
+    if (!status) throw Error('Disconnected')
+    return {status}
+  })
+  for (status of ['missing','denied','failed',null]) {
     openAlbum(draft,failure,failure)
+    await Promise.resolve()
     name.value = 'Test picks'
+    name.oninput()
     await submit()
     assert.equal(dialog.open,true)
     assert.equal(element('albumFinish').hidden,true)
@@ -79,13 +89,12 @@ test('no picks, denied access, missing assets and uncertain results never finish
     element('albumCancel').onclick()
   }
   assert.match(element('albumStatus').textContent,/Check Apple Photos/)
-  assert.equal(post.mock.callCount(),4)
+  assert.equal(post.mock.callCount(),8)
   assert.equal(JSON.stringify(draft),before)
 })
 
 test('timeline album uses unique Photos originals and reports local files before confirmation', async t => {
   const { dialog, name, submit } = fixture()
-  name.select = () => {}
   element('projectName').value = 'Day trip'
   const timeline = [
     {id:'linked', photosId:'b', video:true, start:1},
@@ -96,6 +105,7 @@ test('timeline album uses unique Photos originals and reports local files before
   const before = structuredClone(timeline)
   const calls = []
   t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return Promise.resolve({status:'ok',titles:[]})
     calls.push([op,JSON.parse(body)])
     return {status:'ok'}
   })
@@ -104,6 +114,7 @@ test('timeline album uses unique Photos originals and reports local files before
   openTimelineAlbum([timeline[1]],refresh)
   assert.equal(dialog.open,false)
   openTimelineAlbum(timeline,refresh)
+  await new Promise(resolve => setImmediate(resolve))
   assert.equal(name.value,'Day trip')
   assert.match(element('albumDetails').textContent,/2 items.*1 clip.*skipped/)
   assert.deepEqual(calls,[])
@@ -115,4 +126,76 @@ test('timeline album uses unique Photos originals and reports local files before
   element('albumCancel').onclick()
   assert.equal(dialog.open,false)
   assert.deepEqual(timeline,before)
+})
+
+test('existing project name gets the first available editable suffix and is rechecked on creation', async t => {
+  const { name, submit } = fixture()
+  element('projectName').value = 'Munich'
+  const titles = [' munich ', 'Munich (2)', 'Munich (4)']
+  const sent = []
+  t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return {status:'ok',titles}
+    sent.push(JSON.parse(body).title)
+    return sent.length === 1 ? {status:'duplicate',titles:[...titles,'Munich (3)']} : {status:'ok'}
+  })
+  let created = 0
+  openTimelineAlbum([{photosId:'photo'}],() => created++)
+  await Promise.resolve()
+  assert.equal(name.value,'Munich (3)')
+  assert.match(element('albumStatus').textContent,/already exists/)
+  assert.deepEqual(sent,[])
+  await submit()
+  assert.equal(name.value,'Munich (5)')
+  assert.equal(created,0)
+  assert.equal(name.disabled,false)
+  name.value = 'My favourites'
+  name.oninput()
+  await submit()
+  assert.deepEqual(sent,['Munich (3)','My favourites'])
+  assert.equal(created,1)
+})
+
+test('typing during lookup preserves input and a duplicate requires a different name', async t => {
+  const { name, draft, submit } = fixture()
+  const sent = []
+  t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return {status:'ok',titles:['Mu\u0308nchen','München (2)']}
+    sent.push(JSON.parse(body).title)
+    return {status:'ok'}
+  })
+  openAlbum(draft,()=>{},()=>{})
+  name.value = 'München'
+  name.oninput()
+  await submit()
+  assert.equal(name.value,'München')
+  assert.equal(element('albumCreate').disabled,true)
+  await submit()
+  assert.deepEqual(sent,[])
+  const button = element('albumSuggestion')
+  assert.equal(button.hidden,false)
+  assert.match(button.textContent,/München \(3\)/)
+  button.onclick()
+  assert.equal(name.value,'München (3)')
+  assert.equal(button.hidden,true)
+  assert.equal(element('albumCreate').disabled,false)
+  await submit()
+  assert.deepEqual(sent,['München (3)'])
+})
+
+test('a stale response or failed name lookup cannot authorize album creation', async t => {
+  const { draft, name, submit } = fixture()
+  let resolve
+  const post = t.mock.method(core,'post',() => new Promise(done => { resolve = done }))
+  openAlbum(draft,()=>{},()=>{})
+  element('albumCancel').onclick()
+  post.mock.mockImplementationOnce(async () => ({status:'denied'}))
+  openAlbum(draft,()=>{},()=>{})
+  resolve({status:'ok',titles:[]})
+  await Promise.resolve()
+  name.value = 'Trip'
+  name.oninput()
+  await submit()
+  assert.match(element('albumStatus').textContent,/Allow TripCut/)
+  assert.equal(element('albumCreate').disabled,true)
+  assert.equal(post.mock.callCount(),2)
 })

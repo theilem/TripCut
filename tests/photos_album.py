@@ -71,6 +71,13 @@ def check():
         assert server.create_album(dict(request, album='existing', action='addAssets')) == dict(status='ok')
         helper.assert_called_once()
         helper.side_effect = None
+        titles = ['München', 'München (2)']
+        helper.return_value = dict(status='ok', matches=dict(titles=titles))
+        assert server.browse_photos(dict(action='albumTitles')) == dict(status='ok', titles=titles)
+        helper.reset_mock()
+        helper.return_value = dict(status='duplicate', matches=dict(titles=titles))
+        assert server.create_album(request) == dict(status='duplicate', titles=titles)
+        helper.assert_called_once()  # Never retry with a different name without confirmation.
         for status in ['denied', 'missing', 'failed']:
             helper.return_value = dict(status=status)
             assert server.create_album(request) == dict(status=status)

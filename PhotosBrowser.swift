@@ -114,6 +114,17 @@ struct BrowserRequest: Decodable {
         finish(done.wait(timeout: .now() + 270) == .success && success ? "ok" : "unavailable")
     }
 
+    private func albumTitles() -> [String] {
+        var titles = [String]()
+        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+            .enumerateObjects { album, _, _ in
+                if let title = album.localizedTitle {
+                    titles.append(title.trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+            }
+        return titles
+    }
+
     // Resolve every pick before asking PhotoKit to create anything. Fetch order is
     // unspecified, so rebuild the selection in the order shown in review.
     private func createAlbum() -> Never {
@@ -127,6 +138,11 @@ struct BrowserRequest: Decodable {
         }
         let picks = ids.compactMap { byID[$0] }
         guard picks.count == ids.count else { finish("missing") }
+        // The user may have left the dialog open while another album was created.
+        let titles = albumTitles()
+        if titles.contains(where: { $0.lowercased() == title.lowercased() }) {
+            finish("duplicate", ["titles": titles])
+        }
         do {
             try PHPhotoLibrary.shared().performChangesAndWait {
                 let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
@@ -137,6 +153,7 @@ struct BrowserRequest: Decodable {
     }
 
     func run() -> Never {
+        if action == "albumTitles" { finish("ok", ["titles": albumTitles()]) }
         if action == "createAlbum" { createAlbum() }
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")

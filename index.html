@@ -474,9 +474,10 @@
     <h2 id="albumHeading">Create album in Apple Photos</h2>
     <p id="albumDetails"></p>
     <label id="albumFields">Album name
-      <input id="albumName" autocomplete="off" required />
+      <input id="albumName" aria-describedby="albumStatus" autocomplete="off" required />
     </label>
     <small role="status" id="albumStatus"></small>
+    <button type="button" class="light" id="albumSuggestion" hidden></button>
     <div class="row">
       <button type="button" class="light push" id="albumCancel">Cancel</button>
       <button id="albumCreate" disabled>Create album</button>

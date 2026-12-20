@@ -68,6 +68,8 @@ def photos_helper(work):
  sp.run(['/usr/bin/open','-n','-g','-W',str(app),'--args',str(work)],timeout=300)
  return json.loads((work/'result.json').read_text())
 
+album_lock=threading.Lock()
+
 def create_album(request):
  title=request.get('title')
  assets=request.get('assets')
@@ -80,7 +82,9 @@ def create_album(request):
   work=Path(folder)
   data=dict(action='createAlbum',albumTitle=title.strip(),assets=assets)
   (work/'request.json').write_text(json.dumps(data))
-  response=photos_helper(work)
+  # Serialize the helper's name check and creation across TripCut tabs.
+  with album_lock:response=photos_helper(work)
+  if response['status']=='duplicate':return dict(status='duplicate',titles=response['matches']['titles'])
   if response['status']!='ok':return dict(status=response['status'])
   if response['matches'].get('count')!=len(assets):return dict(status='unknown')
   return dict(status='ok')
@@ -88,7 +92,7 @@ def create_album(request):
 def browse_photos(request):
  action=request.get('action')
  batches=('link','metadata','review','contact')
- if action not in ('page','import')+batches:raise ValueError()
+ if action not in ('page','import','albumTitles')+batches:raise ValueError()
  if action in batches:
   ids=request['assets']
   if not isinstance(ids,list) or len(ids)>256 or not all(isinstance(a,str) for a in ids):raise ValueError()
@@ -98,7 +102,7 @@ def browse_photos(request):
   response=photos_helper(work)
   if response['status']!='ok':return dict(status=response['status'])
   data=response['matches']
-  if action=='page':return dict(data,status='ok')
+  if action in ('page','albumTitles'):return dict(data,status='ok')
   if action in batches:
    rows=[]
    for index,asset in enumerate(ids):
@@ -445,6 +449,7 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(dict(file=name))
    if op=='review-motion':return self.reply(review_motion(json.loads(self.rfile.read(n))))
    if op=='upgrade-previews':return self.reply(upgrade_previews(json.loads(self.rfile.read(n))))
+   if op=='album-titles':return self.reply(browse_photos(dict(action='albumTitles')))
    if op=='create-album':return self.reply(create_album(json.loads(self.rfile.read(n))))
    if op=='photos-browser':return self.reply(browse_photos(json.loads(self.rfile.read(n))))
    if op=='photos-live':return self.reply(lookup_live(json.loads(self.rfile.read(n))))

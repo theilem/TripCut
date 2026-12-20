@@ -48,6 +48,8 @@ In **Browse Photos**, select candidates across albums or pages, then choose **Re
 
 ### Create an Apple Photos album
 
+Both album dialogs check names in Apple Photos. If **Munich** and **Munich (2)** already exist, TripCut suggests **Munich (3)**. You can edit the suggestion before confirming. TripCut checks again before creation and leaves existing albums untouched.
+
 From the timeline, choose **Export album…** beside **Export MP4**. Check the album name and item count, then choose **Create album**. Each Photos original appears once, without movie edits or trims. TripCut saves the Photos identifier for new **Copy originals now** imports so you can include them too. Files and older copies without a Photos identifier are skipped. The dialog shows how many clips will be skipped. The button is disabled if no clip has a Photos identifier.
 
 You can also create an album directly from triage. Choose **Create Photos album…** in the review grid before adding picks to the timeline. Check the count, enter a name and confirm with **Create album**. The new album includes each kept Photos item once across all review filters, including videos and Live Photos. Skipped, undecided and GPS-only items stay out. This uses the existing originals without copying them or changing their contents.

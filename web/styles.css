@@ -1117,7 +1117,8 @@ kbd {
 #review button { padding: 9px 13px; }
 #albumHeading { margin: 0; }
 #albumDetails { line-height: 1.5; overflow-wrap: anywhere; }
-#albumStatus { display: block; margin-bottom: 16px; }
+#albumStatus { display: block; margin-bottom: 16px; overflow-wrap: anywhere; }
+#albumSuggestion { margin-bottom: 16px; max-width: 100%; overflow-wrap: anywhere; }
 #albumForm .row { flex-wrap: wrap; gap: 8px; }
 #reviewHint { flex-basis: 100%; }
 #reviewDiscard { color: #963e28; background: #faf2ed; }

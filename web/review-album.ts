@@ -29,24 +29,58 @@ export function openTimelineAlbum(timeline: Clip[], created: () => void) {
   showAlbum([...ids], details, created)
 }
 
+const key = (name: string) => name.trim().normalize().toLowerCase()
+
+function suggestion(name: string, taken: Set<string>) {
+  if (!taken.has(key(name))) return ''
+  const numbered = name.match(/^(.+) \(([1-9]\d*)\)$/)
+  const base = numbered && taken.has(key(numbered[1])) ? numbered[1] : name
+  let n = 2
+  while (taken.has(key(base + ' (' + n + ')'))) n++
+  return base + ' (' + n + ')'
+}
+
 function showAlbum(picks: string[], details: string, created: () => void, finish?: () => void) {
   if (!picks.length) return
   const dialog = $('albumDialog'), title = $('albumName'), submit = $('albumCreate')
   const cancel = $('albumCancel'), status = $('albumStatus')
   const count = picks.length + (picks.length === 1 ? ' item' : ' items')
-  let pending = false, complete = false
+  const use = $('albumSuggestion')
+  let pending = false, complete = false, edited = false, ready = false
+  let taken = new Set<string>()
   $('albumHeading').textContent = 'Create album in Apple Photos'
   $('albumDetails').textContent = 'Add ' + count + ' to a new album. ' + details + ' Your originals and timeline stay unchanged.'
   $('albumFields').hidden = false
   $('albumFinish').hidden = true
-  status.textContent = ''
+  status.textContent = 'Checking album names…'
+  use.hidden = true
   title.value = finish ? '' : $('projectName').value.trim()
   title.disabled = false
   submit.hidden = false
-  submit.disabled = !title.value
+  submit.disabled = true
   cancel.textContent = 'Cancel'
   cancel.disabled = false
-  title.oninput = () => { submit.disabled = !title.value.trim() || pending }
+  function checkName(prefill = false) {
+    const name = title.value.trim()
+    const next = suggestion(name, taken)
+    if (next && prefill) {
+      title.value = next
+      title.select()
+    }
+    use.hidden = !next || prefill
+    use.textContent = next ? 'Use “' + next + '”' : ''
+    status.textContent = next ? '“' + name + '” already exists in Photos. ' +
+      (prefill ? 'We suggested an available name. You can edit it.' : 'Use the suggestion or enter another name.') : ''
+    submit.disabled = !name || !use.hidden
+  }
+  title.oninput = () => {
+    edited = true
+    if (ready) checkName()
+  }
+  use.onclick = () => {
+    checkName(true)
+    title.focus()
+  }
   dialog.oncancel = e => { if (pending) e.preventDefault() }
   cancel.onclick = () => dialog.close()
   $('albumFinish').onclick = () => {
@@ -57,7 +91,7 @@ function showAlbum(picks: string[], details: string, created: () => void, finish
   $('albumForm').onsubmit = async e => {
     e.preventDefault()
     const name = title.value.trim()
-    if (!name || pending || complete) return
+    if (!ready || !name || pending || complete || taken.has(key(name))) return
     pending = true
     cancel.disabled = submit.disabled = title.disabled = true
     status.textContent = 'Creating album in Apple Photos…'
@@ -65,6 +99,13 @@ function showAlbum(picks: string[], details: string, created: () => void, finish
       .catch(() => ({ status: 'unknown' as const }))
     pending = false
     cancel.disabled = false
+    if (result.status === 'duplicate') {
+      taken = new Set(result.titles.map(key))
+      title.disabled = false
+      title.focus()
+      checkName(true)
+      return
+    }
     if (result.status !== 'ok') {
       status.textContent = errors[result.status] ?? errors.unknown
       title.disabled = submit.disabled = false
@@ -86,4 +127,20 @@ function showAlbum(picks: string[], details: string, created: () => void, finish
   dialog.showModal()
   title.focus()
   if (title.value) title.select()
+  // Ignore a slow response if this shared dialog has since closed or reopened.
+  const current = title.oninput
+  post('album-titles').then(result => {
+    if (!dialog.open || title.oninput !== current) return
+    if (result.status === 'denied') {
+      status.textContent = errors.denied
+      return
+    }
+    if (result.status !== 'ok') throw Error('Album list unavailable')
+    taken = new Set(result.titles.map(key))
+    ready = true
+    checkName(!edited)
+  }).catch(() => {
+    if (!dialog.open || title.oninput !== current) return
+    status.textContent = 'Could not check album names. Close this dialog and try again.'
+  })
 }

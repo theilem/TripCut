@@ -26,6 +26,7 @@ interface Controls {
   albumName: HTMLInputElement
   albumCreate: HTMLButtonElement
   albumCancel: HTMLButtonElement
+  albumSuggestion: HTMLButtonElement
   review: HTMLDialogElement
   reviewSelection: HTMLButtonElement
   resumeReview: HTMLButtonElement
@@ -146,7 +147,9 @@ const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')
 interface Responses {
   'review-motion': { file: string }
   'upgrade-previews': string[]
+  'album-titles': { status: 'ok'; titles: string[] } | { status: 'denied' | 'invalid' }
   'create-album': { status: 'ok' | 'missing' | 'denied' | 'failed' | 'invalid' | 'unknown' }
+    | { status: 'duplicate'; titles: string[] }
   'photos-browser': import('./photos').PhotoResponse
   'trash-project': { conflict: boolean }
   projects: { revision: number; id: string; name: string; count: number; modified: string }[]
