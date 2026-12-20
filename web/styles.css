@@ -11,6 +11,9 @@ body {
     sans-serif;
 }
 main {
+  display: flex;
+  flex-direction: column;
+  max-height: max(460px, 100dvh);
   max-width: 1220px;
   margin: auto;
   padding: 32px;
@@ -61,8 +64,13 @@ button:disabled {
   background: #e2ebe4;
   color: #164537;
 }
+main > header {
+  flex: none;
+}
 .grid {
   display: grid;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) max-content;
   grid-template-columns: minmax(0, 1fr) 285px;
   gap: 14px 22px;
 }
@@ -104,6 +112,25 @@ section {
     z-index: 1;
     box-shadow: 0 -10px 0 20px white;
   }
+}
+/* Let only the image shrink when the header, transport or timeline wraps. */
+#stage:not(:fullscreen) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#stage:not(:fullscreen) > :not(.stage) {
+  flex: none;
+}
+#stage:not(:fullscreen) .stage {
+  width: 100%;
+  min-height: 0;
+}
+#stage:not(:fullscreen) canvas {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-fit: contain;
 }
 .stage {
   position: relative;
@@ -524,11 +551,90 @@ section p:has([hidden]) {
   }
   main {
     padding: 16px;
+    max-height: max(510px, 100dvh);
+  }
+}
+@media (max-height: 900px) {
+  main {
+    padding-block: 10px;
+  }
+  main > header {
+    margin-bottom: 10px;
+    gap: 6px;
+  }
+  main > header button,
+  .transport button,
+  .timelineActions .light {
+    padding: 7px 10px;
+  }
+  .grid {
+    row-gap: 8px;
+  }
+  .grid > section {
+    padding: 10px 14px;
+  }
+  .transport {
+    margin-top: 6px;
+    gap: 6px;
+  }
+  .transport button {
+    min-width: 0;
+  }
+  #transport {
+    padding: 4px 0 0;
+  }
+  .strip {
+    margin-top: 3px;
+    height: 166px;
+  }
+}
+@media (max-height: 740px) {
+  #span {
+    display: none;
+  }
+  .strip {
+    height: 140px;
+  }
+  #track .tile {
+    height: 61px;
+  }
+  #track .tile img {
+    height: 37px;
+  }
+  .wire { top: 72px; }
+  .spine { top: 103px; }
+  .point, .pointer { top: 105px; }
+  .tick { top: 122px; }
+  #live { padding: 4px 6px; }
+  .timelineHeader, .timelineActions { gap: 5px; }
+  .timelineActions .light { padding: 6px 8px; }
+}
+@media (max-height: 600px) {
+  main > header button,
+  .transport button,
+  .row.transport .light {
+    padding: 6px 8px;
+  }
+  .transport button {
+    white-space: nowrap;
+  }
+  #notice, #status {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .grid > section {
+    padding: 6px 10px;
   }
 }
 @media (max-width: 760px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+  }
+  .grid > aside {
+    position: absolute;
+    top: calc(100% + 12px);
+    width: 100%;
   }
 }
 @media (min-width: 761px) and (max-width: 1080px) {
