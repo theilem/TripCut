@@ -41,10 +41,12 @@ test('round summary confirms or skips only the remaining picks, including a sole
 
   shots[0].decision = 'skip'
   view.show(draft, false, false, new Set())
-  press('ArrowDown')
-  press('ArrowUp')
   assert.deepEqual(calls.slice(7), [false])
   view.show(draft, false, false, new Set(), () => calls.push('next'))
-  press('ArrowDown')
   assert.deepEqual(calls.slice(8), ['next'])
+
+  // A standalone skipped shot also advances without waiting for another key.
+  draft.round = { ids: ['0'], pair: [], seen: 1 }
+  view.show(draft, true, false, new Set(), () => calls.push('next'))
+  assert.deepEqual(calls.slice(9), ['next'])
 })

@@ -123,6 +123,12 @@ export function comparisonView(actions: Actions) {
     const shots = new Map(draft.shots.map(s => [s.id, s]))
     const all = (round.pool ?? round.ids).map(id => shots.get(id)!)
     const { picks, length, skipped, undecided } = reviewSummary(all, secs())
+    const leave = () => actions.leave(false)
+    const proceed = next ? () => {
+      fit()
+      next()
+    } : leave
+    if (!round.pair.length && !picks.length) return proceed()
     if (!dialog.open) dialog.showModal()
     $('compareUndo').disabled = !undo
     $('compareRedo').disabled = !redo
@@ -168,22 +174,12 @@ export function comparisonView(actions: Actions) {
           fit()
           actions.repeat()
         })
-      const leave = () => actions.leave(false)
-      const proceed = next ? () => {
-        fit()
-        next()
-      } : leave
-      if (picks.length) {
-        control(next ? '↑ Keep all & next · N' : '↑ Keep all & return · Enter',
-          next ? 'ArrowUp K N' : 'ArrowUp K Enter', proceed, available.length > 1)
-        control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
-          actions.skipAll(picks)
-          proceed()
-        }, true)
-      } else {
-        control(next ? '↓ Next moment · N' : '↓ Return to review · Enter',
-          next ? 'ArrowDown N' : 'ArrowDown Enter', proceed)
-      }
+      control(next ? '↑ Keep all & next · N' : '↑ Keep all & return · Enter',
+        next ? 'ArrowUp K N' : 'ArrowUp K Enter', proceed, available.length > 1)
+      control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
+        actions.skipAll(picks)
+        proceed()
+      }, true)
       if (next) control('Return to review · Enter', 'Enter', leave, true)
       for (const id of picks) {
         const shot = shots.get(id)!
@@ -198,7 +194,6 @@ export function comparisonView(actions: Actions) {
         if (large.has(id)) img.src = large.get(id)!
         else if (!missing.has(id)) thumbs.observe(img)
       }
-      if (!picks.length) pair.textContent = 'No picks in this round. Choose a shot below to keep it or return to review.'
     }
     $('compareTools').hidden = !showing.length
     const ready = new Set<string>()
