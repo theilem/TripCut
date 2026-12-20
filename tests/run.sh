@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$root"
 ln -s "$root/node_modules" "$tmp/node_modules"
 if [[ $# -eq 1 ]]; then
-    git archive "$1" web tests tsconfig.json server.py projects.py | tar -xf - -C "$tmp"
+    git archive "$1" web tests tsconfig.json server.py projects.py '*.swift' | tar -xf - -C "$tmp"
     cd "$tmp"
 else
     cp -R tests "$tmp/"

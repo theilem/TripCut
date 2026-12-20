@@ -1,11 +1,49 @@
 """Exercise the album endpoint with a fake helper. Never open the Photos library."""
 import json
 from pathlib import Path
+import re
+import subprocess
 import sys
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
+
+
+# Deliberately narrow source guard. Review any change to the transaction against
+# AGENTS.md before updating this allowlist. No PhotoKit calls run in this test.
+ALBUM_WRITE = """
+    try PHPhotoLibrary.shared().performChangesAndWait {
+        let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
+        album.addAssets(picks as NSArray)
+    }
+"""
+WRITE_API = re.compile(r'\b(?:performChanges(?:AndWait)?|PH\w*(?:Change|Creation)Request|addAssets)\b')
+
+
+def check_write_policy():
+    root = Path(__file__).resolve().parents[1]
+    if (root/'.git').exists():
+        names = subprocess.check_output(
+            ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.swift'],
+            cwd=root
+        ).decode().split('\0')
+        sources = [root/name for name in names if name]
+    else:
+        # The pre-push hook checks a git archive of the commit.
+        sources = list(root.rglob('*.swift'))
+    browser = root/'PhotosBrowser.swift'
+    assert browser in sources
+    for path in sources:
+        source = ' '.join(path.read_text().split())
+        if path == browser:
+            allowed = ' '.join(ALBUM_WRITE.split())
+            assert source.count(allowed) == 1, 'Review changes to the new-album transaction'
+            source = source.replace(allowed, '')
+            assert source.count('createAlbum') == 3
+            assert 'if action == "createAlbum" { createAlbum() }' in source
+        match = WRITE_API.search(source)
+        assert not match, f'Unexpected Photos write API in {path.name}: {match.group()}'
 
 
 def check():
@@ -15,11 +53,12 @@ def check():
         for bad in [{}, dict(title=' ', assets=ids), dict(title='Test', assets=[]),
                     dict(title='Test', assets=['a', 'a']), dict(title='Test', assets=[None])]:
             assert server.create_album(bad)['status'] == 'invalid'
-        try:
-            server.browse_photos(dict(request, action='createAlbum'))
-            raise AssertionError('Browse must not create albums')
-        except ValueError:
-            pass
+        for action in ['createAlbum', 'addAssets', 'deleteAssets', 'deleteAlbums', 'editMetadata']:
+            try:
+                server.browse_photos(dict(request, action=action))
+                raise AssertionError(f'Browse must reject {action}')
+            except ValueError:
+                pass
         helper.assert_not_called()
 
         def create(work):
@@ -28,7 +67,8 @@ def check():
             return dict(status='ok', matches=dict(count=len(ids)))
 
         helper.side_effect = create
-        assert server.create_album(request) == dict(status='ok')
+        # Even with an existing album ID supplied, only a new album can be targeted.
+        assert server.create_album(dict(request, album='existing', action='addAssets')) == dict(status='ok')
         helper.assert_called_once()
         helper.side_effect = None
         for status in ['denied', 'missing', 'failed']:
@@ -41,4 +81,5 @@ def check():
 
 
 if __name__ == '__main__':
+    check_write_policy()
     check()
