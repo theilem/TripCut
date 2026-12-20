@@ -1,7 +1,7 @@
 import { displayDate } from './dates'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
-import { advance, applyDecisions, canCompare, comparisonTarget, repeatRound, startRound, type Round, type Choice } from './comparison'
+import { advance, advanceBye, applyDecisions, canCompare, comparisonTarget, repeatRound, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
@@ -418,7 +418,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     const shots = draft.shots.filter(s => changes.has(s.id))
     past.push(snapshot(...shots))
     future.length = 0
-    applyDecisions(shots, changes)
+    applyDecisions(shots, changes, draft.round!.pair)
     draft.round = round
     draft.current = round.pair[0] ?? shots.find(s => s.decision === 'keep')?.id ?? draft.current
     showRound()
@@ -687,6 +687,11 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       useSavedPreviews()
       draft = existing ?? newDraft(ids, rows, copy)
       upgradeGroups(draft)
+      if (draft.round?.pair.length === 1) {
+        const changes = new Map<string, Decision>()
+        draft.round = advanceBye(draft.round, changes)
+        applyDecisions(draft.shots.filter(s => changes.has(s.id)), changes, [])
+      }
       $('reviewCopy').checked = draft.copy
       setLoading(false)
       render()

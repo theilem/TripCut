@@ -71,7 +71,7 @@ Each round pairs photos once. With eight photos, choose between 1 and 2, then 3 
 - The first pass follows capture order. Subsequent rounds and comparisons from Picks shuffle the queue and avoid pairing photos kept together when another pairing is available. The filmstrip and timeline stay in capture order. Resuming a round preserves the shuffled queue.
 - Use **←** or **→** to prefer one side and skip the other. The winner is kept immediately and waits for the next round.
 - **Shift+←** keeps A and replaces it with the next photo. **Shift+→** does the same for B. The other photo stays in place. For example, with 1 and 2 on screen, Shift+← keeps 1 and shows 3 on the left against 2 on the right. These controls appear while another photo is waiting.
-- **↑** or **K** keeps both for the next pass. **↓** or **S** skips both. Use the same keys to decide on an unpaired shot in the first pass. In rounds of existing picks, an unpaired photo advances automatically. When the zoom slider has focus, the arrows adjust zoom.
+- **↑** or **K** keeps both for the next pass. **↓** or **S** skips both. In every round, including the first, the last unpaired photo automatically joins the picks. If you stop there, it stays kept. When the zoom slider has focus, the arrows adjust zoom.
 - Use linked zoom and drag to inspect the same area in both images. **Fit** resets the view. Choose **▶ Live** to play a Live Photo.
 - Click a skipped photo in the filmstrip to recover an alternative. Cmd+Z and Cmd+Shift+Z undo and redo decisions during the session.
 - **Save & close** preserves the current pair for **Resume review**. **All shots** or Escape ends the round and returns to the grid with completed decisions intact. The current pair keeps its previous decisions.

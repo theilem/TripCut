@@ -128,7 +128,7 @@ export function comparisonView(actions: Actions) {
     const finished = !round.pair.length
     const pass = round.pass ?? 1
     $('compareTitle').textContent = (finished ? 'Picks' : 'Compare') + ' · Round ' + pass
-    const bye = finished && round.fromPicks && round.seen < round.ids.length
+    const bye = finished && round.seen < round.ids.length
     $('compareProgress').textContent = finished
       ? 'Round complete' + (bye ? ' · One unpaired pick advanced' : '')
       : round.seen + ' of ' + round.ids.length + ' seen'

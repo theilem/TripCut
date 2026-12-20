@@ -43,12 +43,19 @@ function swap(ids: string[], a: number, b: number) {
 }
 
 // Only mutual links count. Choosing a different pair supersedes both old links.
-export function applyDecisions(shots: Shot[], changes: Map<string, Decision>) {
-  const both = shots.length === 2 && shots.every(s => changes.get(s.id) === 'keep')
-  for (const [i, shot] of shots.entries()) {
+export function applyDecisions(shots: Shot[], changes: Map<string, Decision>, pair: string[]) {
+  const both = pair.length === 2 && pair.every(id => changes.get(id) === 'keep')
+  for (const shot of shots) {
     shot.decision = changes.get(shot.id)!
-    shot.keptWith = both ? shots[1-i].id : undefined
+    shot.keptWith = both && pair.includes(shot.id) ? pair[1 - pair.indexOf(shot.id)] : undefined
   }
+}
+
+// Older saved rounds can already be displaying the unpaired last shot.
+export function advanceBye(round: Round, changes: Map<string, Decision>) {
+  if (round.pair.length !== 1 || round.seen !== round.ids.length) return round
+  if (!round.fromPicks) changes.set(round.pair[0], 'keep')
+  return { ...round, pair: [], seen: round.seen - 1 }
 }
 
 export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undecided'): Round {
@@ -109,9 +116,6 @@ export function advance(round: Round, choice: Choice) {
       for (const id of pair) changes.set(id, choice)
     }
     next = ids.slice(seen, seen + 2)
-    // An unpaired pick advances without a second confirmation. A new shot
-    // still needs a decision before it can become a timeline pick.
-    if (round.fromPicks && next.length === 1) next = []
     seen += next.length
   }
   // One shot can stay in place, which can change the planned pairings.
@@ -121,5 +125,6 @@ export function advance(round: Round, choice: Choice) {
     swap(ids, seen - 1, seen)
     next[challenger] = ids[seen - 1]
   }
-  return { round: { ...round, ids, pair: next, seen, steps: steps + 1 }, changes }
+  const updated = { ...round, ids, pair: next, seen, steps: steps + 1 }
+  return { round: advanceBye(updated, changes), changes }
 }
