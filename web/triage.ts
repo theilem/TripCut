@@ -13,8 +13,11 @@ export interface Candidate {
 export interface Shot extends Candidate {
   decision: Decision
   boundary?: boolean
+  excludeGPS?: boolean
 }
 export interface Draft {
+  allLocations?: boolean
+  tails?: boolean
   round?: import('./comparison').Round
   shots: Shot[]
   current: string

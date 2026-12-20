@@ -61,7 +61,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     start,
     clips.map((c) => c.img.src),
     order,
-    clips.map((c) => [c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds]),
+    clips.map((c) => [c.omitGPS, c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds]),
     mode(),
     autoZoomFactor(),
     routeFixes,

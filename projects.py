@@ -152,6 +152,7 @@ class Projects:
    for clip in data['clips']+list(removed.values()):
     info=self.items[check_id(clip['id'])]
     row={**clip,**info}
+    if clip.get('omitGPS'):row['gps']=None
     for local,stored in files(row):
      source=self.cache/local
      if not source.is_file():raise FileNotFoundError(local)

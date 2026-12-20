@@ -1039,3 +1039,42 @@ kbd {
 #motionDialog[open] { display: grid; grid-template-rows: auto auto minmax(0,1fr); gap: 8px; }
 #motionDialog button { justify-self: end; }
 #motionDialog video { width: 100%; height: 100%; background: #102925; }
+
+#routeReview {
+  width: min(1120px,96vw); height: min(830px,92vh); padding: 0;
+  color: #183831; background: white; border: 0; border-radius: 16px;
+}
+#routeReview::backdrop { background: #091f20bb; }
+#routeReview[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+#routeReview header, #routeReview footer, #routeChoices, #routeLegend {
+  display: flex; align-items: center; gap: 10px;
+}
+#routeReview header, #routeReview footer { padding: 15px 20px; }
+#routeReview h2 { font-size: 19px; margin: 0 auto 0 0; }
+#routeReview button { white-space: nowrap; padding: 10px 14px; }
+#routeChoices { border-radius: 10px; padding: 4px; background: #eef4f1; gap: 3px; }
+#routeChoices [aria-pressed=false] { color: #36534a; background: transparent; }
+#routeBody { display: grid; grid-template-columns: minmax(0, 1fr) min(320px,40%); border-block: 1px solid #dae5df; }
+#routeOverview { background: #102f34; position: relative; min-height: 0; overflow: hidden; }
+#routeCanvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+#routeLegend, #routeMapStatus {
+  position: absolute; left: 12px; color: white; background: #102f34ee;
+  border-radius: 7px; padding: 7px 10px; font-size: 12px;
+}
+#routeLegend { bottom: 12px; }
+#routeLegend span:nth-child(2) { color: #ffbf5d; }
+#routeMapStatus { top: 12px; }
+#routeMapStatus:empty, #routeWarning:empty { display: none; }
+#routeReview aside { min-height: 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+#routeReview small { line-height: 1.4; font-weight: 400; }
+#routeReview label { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; }
+#routeRows { overflow: auto; overscroll-behavior: contain; }
+#routeRows label { border-top: 1px solid #e6ede8; padding: 10px 4px; }
+#routeRows label:hover, #routeRows label:focus-within { background: #ecf5f0; }
+#routeRows img { width: 42px; height: 42px; object-fit: cover; border-radius: 5px; }
+#routeRows small, #routeWarning { display: block; margin-top: 3px; font-size: 12px; }
+#routeReview footer div { flex: 1; }
+#routeWarning { color: #8a501b; }
+#routeReview header, #routeReview label { margin: 0; }
+#routeReview aside { border: 0; border-radius: 0; overflow: hidden; }
+#routeBody { grid-template-rows: minmax(0,1fr); min-height: 0; }

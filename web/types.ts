@@ -6,6 +6,7 @@ export interface View {
   mapOffset?: Point | null
 }
 export interface ClipSettings extends View, Partial<Record<Edge, number>> {
+  omitGPS?: boolean
   id: string
   name: string
   length?: number
@@ -39,6 +40,7 @@ export type Clip = Source &
     head?: number
   }
 export interface RouteFix {
+  tail?: boolean
   date: string
   gps: GPS
 }
@@ -101,6 +103,10 @@ export interface Atlas {
   full: CameraPosition
   wide: CameraPosition
   lines: Route[]
+  extras: { fix: RouteFix; p: Point }[]
+  tails: Point[][]
+  ambiguous: number
+  trimmed: number
   online: boolean
   active?: () => boolean
   report?: Report | null

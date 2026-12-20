@@ -24,6 +24,9 @@ def check():
     def helper(work):
         req = json.loads((work/'request.json').read_text())
         requests.append(req.get('kind', req['action']))
+        if req['action'] == 'import':
+            (work/'media.input').write_bytes(original)
+            return dict(status='ok', matches=dict(fix, video=False, live=False, name='test.jpg'))
         if req['action'] == 'upgrade':
             assert req['assets'] == ['photo', 'video']
             (work/'0.jpg').write_bytes(original)
@@ -56,6 +59,9 @@ def check():
             movie_file = server.review_motion(dict(asset='sample', kind=kind))['file']
             assert movie_file.endswith('.preview.mp4') and (server.root/movie_file).stat().st_size
         assert requests[-2:] == ['proxy','live'] and not server.items
+        with patch.object(server,'ingest',return_value=dict(date='other',gps=[0,0])):
+            copied = server.browse_photos(dict(action='import',asset='copy',reviewed=True))
+            assert copied['source'] == fix
         requests.clear()
         fixes = server.browse_photos(dict(action='metadata', assets=['a','b']))['rows']
         assert fixes == [fix] and not server.items
@@ -66,7 +72,8 @@ def check():
         pid = '9'*16
         home = server.root/'projects'
         doc = dict(id=pid, name='test', revision=0, clips=clips, movie=dict(routeFixes=fixes))
-        draft = dict(shots=candidates, current='b', filter='all', copy=False)
+        clips[0]['omitGPS'] = True
+        draft = dict(shots=candidates, current='b', filter='all', copy=False, allLocations=True, tails=True)
         doc['review'] = draft
         Projects(home, server.root, server.items).save(doc)
         assert not list((home/pid/'Media').iterdir())
@@ -75,6 +82,8 @@ def check():
             library = Projects(home, server.root, server.items)
             saved = library.load(pid)
             assert saved['movie']['routeFixes'] == fixes and saved['review'] == draft
+            assert saved['clips'][0]['gps'] is None and server.items[photo]['gps'] is None
+            assert saved['clips'][1]['gps'] == fix['gps']
             del doc['review']
             assert server.items[live]['linkedLive']
             assert requests == ['metadata','link']

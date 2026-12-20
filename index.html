@@ -354,10 +354,38 @@
   <div class="photoToolbar">
     <button id="reviewDiscard" class="light">Discard draft</button>
     <strong id="reviewCount"></strong>
+    <button id="reviewPreviewRoute" class="light">Preview route</button>
     <label class="push" id="reviewOptions"><input id="reviewCopy" type="checkbox" /> Copy originals now</label>
     <button id="reviewApply" disabled>Add picks to timeline</button>
     <small id="reviewHint">Only kept items become clips. GPS only saves time and location. Skipping leaves Photos untouched.</small>
   </div>
+</dialog>
+<dialog id="routeReview" aria-labelledby="routeTitle">
+  <header>
+    <h2 id="routeTitle">Preview route</h2>
+    <div id="routeChoices">
+      <button id="routePicks">Picks only</button>
+      <button id="routeAll">All reviewed locations</button>
+    </div>
+  </header>
+  <div id="routeBody">
+    <div id="routeOverview">
+      <canvas id="routeCanvas" width="960" height="680" aria-label="Trip route including existing timeline clips"></canvas>
+      <small id="routeMapStatus" role="status"></small>
+      <div id="routeLegend"><span>● Clip</span><span>◆ GPS only</span><span id="routeBaseline">┄ Picks only</span></div>
+    </div>
+    <aside>
+      <strong>Use location</strong>
+      <small id="routeExplain"></small>
+      <label id="tailOption"><input id="routeTails" type="checkbox" /> Show route before first and after last stop</label>
+      <div id="routeRows"></div>
+    </aside>
+  </div>
+  <footer>
+    <div><strong id="routeSummary"></strong><small id="routeWarning"></small></div>
+    <button id="routeCancel" class="light">Cancel</button>
+    <button id="routeAccept">Use route</button>
+  </footer>
 </dialog>
 <dialog id="comparison" aria-labelledby="compareTitle">
   <header>

@@ -7,6 +7,7 @@ const projectFields = [
   'id',
   'name',
   'length',
+  'omitGPS',
   'motion',
   'amount',
   'fill',

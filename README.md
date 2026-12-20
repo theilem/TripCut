@@ -63,6 +63,16 @@ In **Browse Photos**, select candidates across albums or pages, then choose **Re
 - **Save & close** leaves one resumable draft in the project. Open **Browse Photos → Resume review** to return to the last shot. The draft includes Photos identifiers, dates, locations and decisions. Images are requested as needed. Discarding clears the current draft. The previous project backup may retain a prior revision.
 - **Add picks to timeline** imports kept shots and GPS-only points as one movie edit. Review the undecided count first. If some imports fail, resume to retry the remaining picks. You can also use direct import or **Use GPS only** without a review.
 
+### Preview the route
+
+After choosing shots, open **Preview route**. The map includes existing timeline clips and previously saved GPS points. Numbered circles are clip stops and gold diamonds are extra locations. Hover over a location in the list to find it on the map.
+
+- **Picks only** keeps the route through your picks and any explicit GPS-only choices. This is the default.
+- **All reviewed locations** also uses dated GPS from skipped and undecided shots. A dashed line shows the picks-only path. Extra locations bend the movement between clips without adding time, clips or numbered stops. The skipped media stays in Photos.
+- Uncheck any location to exclude it from this batch. Unchecking a kept shot leaves the clip in the movie and lets TripCut estimate its position between nearby stops. This setting does not remove metadata from original files or older project backups.
+- Points outside the first and last stops are saved but hidden by default. Enable the option to draw these extensions without adding playback time. When dates tie or the timeline is reordered, TripCut leaves ambiguous points out of playback and keeps them for later edits.
+- **Use route** saves the choice to the review draft. **Cancel** discards the preview changes. Choose **Add picks to timeline** to apply clips and route as one undoable edit. With map style Off, the movie stays map-free until you enable a map style. Choose Offline route to preview without requesting Apple Maps imagery.
+
 ### Compare similar shots
 
 Click **Compare** beside a moment, or Cmd-click undecided stills across moments and choose **Compare selected**. Live Photos count as one shot. Videos, unavailable items and existing decisions are excluded. Use **U** on the grid to bring a decided shot back into consideration.

@@ -1,4 +1,5 @@
-import type { Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
+import { routeSpans } from './route-plan'
+import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
 import { routeFixes, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
 import { sheet } from './snapshots'
 
@@ -15,8 +16,13 @@ function bounds(pts: Point[]) {
 }
 
 function atlas(end = false): Atlas | null {
+  if (!mode()) return null
+  return routeModel(clips, routeFixes, end, mode() === 2)
+}
+
+export function routeModel(clips: Clip[], samples: RouteFix[], end = false, online = true): Atlas | null {
   const fixes = clips.filter((c): c is Clip & { gps: GPS } => !!c.gps)
-  if (!mode() || !fixes.length) return null
+  if (!fixes.length) return null
   const rad = Math.PI / 180
   const xs = fixes.map((c) => (c.gps[1] + 180) / 360).sort((a, b) => a - b)
   let start = xs[0],
@@ -56,12 +62,12 @@ function atlas(end = false): Atlas | null {
     const base = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
     return clamp(base * factor, min, max)
   })
-  const paths = routePaths(fixes, points, ([lat, lon], anchor) => {
+  const { paths, extras, tails, ambiguous, trimmed } = routePaths(fixes, points, samples, ([lat, lon], anchor) => {
     const [x, y] = projectGPS([lat, lon])
     const dx = x - box.x
     return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
   })
-  const { stops, positions, lines, zooms } = interpolateStops(fixes, points, defaults, min, max, paths)
+  const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths)
   const cameras = positions.map((p, i) => {
     const auto = zooms[i]
     const c = stops[i],
@@ -90,34 +96,30 @@ function atlas(end = false): Atlas | null {
     full,
     wide: { x: 0, y: 0, z: min / 2.75 },
     lines,
-    online: mode() === 2
+    extras, tails, ambiguous, trimmed, online
   }
 }
 
 // Intermediate GPS samples bend the route without creating cameras, numbered
 // markers or cuts. Only use unambiguous chronological spans.
-function routePaths(fixes: Clip[], points: Point[], project: (gps: GPS, anchor: Point) => Point) {
+function routePaths(fixes: Clip[], points: Point[], samples: RouteFix[], project: (gps: GPS, anchor: Point) => Point) {
   const smooth = $('curve').checked
   const paths = geometry(points, smooth)
-  if (!routeFixes.length) return paths
-  let latest = ''
-  for (let i = 0; i < paths.length; i++) {
-    const start = fixes[i].date,
-      end = fixes[i + 1].date
-    if (start > latest) latest = start
-    if (!start || !end || start < latest || start >= end) continue
-    const via = [points[i]]
-    let lo = 0,
-      hi = routeFixes.length
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1
-      if (routeFixes[mid].date <= start) lo = mid + 1
-      else hi = mid
-    }
-    for (let j = lo; j < routeFixes.length && routeFixes[j].date < end; j++) {
-      const point = project(routeFixes[j].gps, via.at(-1)!)
+  const extras: Atlas['extras'] = []
+  const tails: Point[][] = []
+  const { spans, before, after, ambiguous, trimmed } = routeSpans(fixes.map(c => c.date), samples)
+  function append(via: Point[], fixes: RouteFix[]) {
+    for (const fix of fixes) {
+      const point = project(fix.gps, via.at(-1)!)
+      extras.push({ fix, p: point })
       if (distance(via.at(-1)!, point) > 0.001) via.push(point)
     }
+    return via
+  }
+  if (before.length) tails.push(append([points[0]], before.reverse()))
+  if (after.length) tails.push(append([points.at(-1)!], after))
+  for (let i = 0; i < paths.length; i++) {
+    const via = append([points[i]], spans[i])
     if (via.length === 1) continue
     via.push(points[i + 1])
     const joined: Route = [{ p: points[i], s: 0 }]
@@ -127,12 +129,13 @@ function routePaths(fixes: Clip[], points: Point[], project: (gps: GPS, anchor: 
     }
     paths[i] = joined
   }
-  return paths
+  return { paths, extras, tails, ambiguous, trimmed }
 }
 
 // Split the existing projected route rather than fitting a new spline through
 // estimated locations. This preserves bends, dateline crossings and real stops.
 function interpolateStops(
+  clips: Clip[],
   fixes: Clip[],
   points: Point[],
   defaults: number[],
@@ -444,6 +447,10 @@ function paintMap(
       if (k < i || (k === i && j !== i && v.s <= line.at(-1)!.s * travel)) past.lineTo(...u)
     }
   })
+  for (const tail of m.tails) {
+    full.moveTo(...project(tail[0]))
+    for (const p of tail.slice(1)) full.lineTo(...project(p))
+  }
   past.lineTo(...anchor)
   h.lineJoin = 'round'
   h.lineCap = 'round'

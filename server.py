@@ -91,9 +91,13 @@ def browse_photos(request):
   i=secrets.token_hex(8)
   os.replace(work/'media.input',root/(i+'.input'))
   source=ingest(i,data['video'])
-  # Preserve the local capture time in the original where available.
-  if not source['date']:source['date']=data['date']
-  if data.get('gps'):source['gps']=data['gps']
+  # A reviewed copy must match the Photos timestamps and locations used
+  # for the preview, including corrections made in Photos.
+  if request.get('reviewed'):
+   source.update(date=data['date'],gps=data.get('gps'))
+  else:
+   if not source['date']:source['date']=data['date']
+   if data.get('gps'):source['gps']=data['gps']
   if data.get('recording'):
    try:
     paired=attach_recording(i,work/'media.mov')

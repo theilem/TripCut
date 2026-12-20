@@ -1,3 +1,5 @@
+import { previewRoute } from './route-review'
+import { routeAdditions } from './route-plan'
 import { advance, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, editorState, post, secs } from './core'
@@ -7,7 +9,9 @@ import type { Candidate, Decision, Draft, Shot } from './triage'
 
 const labels = { all: 'All', undecided: 'Undecided', keep: 'Picks', route: 'GPS only', skip: 'Skipped' }
 type Edit = {
-  items: Pick<Shot, 'id' | 'decision' | 'boundary'>[]
+  items: Pick<Shot, 'id' | 'decision' | 'boundary' | 'excludeGPS'>[]
+  allLocations?: boolean
+  tails?: boolean
   current: string
   round?: Round
 }
@@ -238,7 +242,12 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       : 'Split here'
     $('reviewUndo').disabled = !past.length
     $('reviewRedo').disabled = !future.length
-    $('reviewApply').disabled = !picks.length && !points.length
+    const additions = routeAdditions(draft)
+    $('reviewPreviewRoute').textContent = draft.allLocations ? 'Preview route · All locations' : 'Preview route'
+    $('reviewHint').textContent = draft.allLocations
+      ? 'Skipped and undecided shots can contribute GPS. Only picks become clips.'
+      : 'Only kept items become clips. Preview the route to include locations from skipped shots.'
+    $('reviewApply').disabled = !picks.length && !additions.length
     $('reviewApply').textContent = picks.length ? 'Add picks to timeline' : 'Add route points'
     $('reviewCount').textContent =
       picks.length +
@@ -246,7 +255,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       ' · ~' +
       duration(length) +
       ' · ' +
-      points.length +
+      additions.length +
       ' GPS only'
     status.textContent =
       undecided + ' undecided' + (unavailable.size ? ' · ' + unavailable.size + ' unavailable' : '')
@@ -344,7 +353,9 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     return {
       current: draft.current,
       round: draft.round,
-      items: shots.map(({ id, decision, boundary }) => ({ id, decision, boundary }))
+      allLocations: draft.allLocations,
+      tails: draft.tails,
+      items: shots.map(({ id, decision, boundary, excludeGPS }) => ({ id, decision, boundary, excludeGPS }))
     }
   }
 
@@ -362,6 +373,8 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     target.push(snapshot(...shots))
     step.items.forEach((item, i) => Object.assign(shots[i], item))
     subset.clear()
+    draft.allLocations = step.allLocations
+    draft.tails = step.tails
     draft.current = step.current
     draft.filter = 'all'
     draft.round = step.round
@@ -457,9 +470,10 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       return
     subset.delete(shot.id)
     const index = visible.indexOf(shot)
-    if (shot.decision !== decision) {
+    if (shot.decision !== decision || (decision === 'route' && shot.excludeGPS)) {
       past.push(snapshot(shot))
       future.length = 0
+      if (decision === 'route') shot.excludeGPS = false
       shot.decision = decision
     }
     if (draft.filter !== 'all' && decision !== draft.filter) {
@@ -579,9 +593,19 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     if (!inspect.hidden) showGrid()
     else leave(false)
   }
+  $('reviewPreviewRoute').onclick = () => previewRoute(draft, previews, next => {
+    const changed = draft.shots.filter((s,i) => !!s.excludeGPS !== !!next.shots[i].excludeGPS)
+    if (!changed.length && !!draft.allLocations === !!next.allLocations && !!draft.tails === !!next.tails) return
+    past.push(snapshot(...changed))
+    future.length = 0
+    draft = next
+    render()
+    save()
+  })
   $('reviewApply').onclick = async () => {
     const { undecided } = reviewSummary(draft.shots, secs())
-    if (undecided && !confirm('Leave out ' + undecided + ' undecided items and finish this review?'))
+    if (undecided && !confirm('Finish without adding ' + undecided + ' undecided items as clips?' +
+      (draft.allLocations ? ' Their selected GPS locations will still be saved.' : '')))
       return
     dialog.inert = true
     const saved = await flush()
@@ -599,6 +623,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     loading = value
     for (const id of [
       'reviewMain',
+      'reviewPreviewRoute',
       'reviewUndo',
       'reviewRedo',
       'reviewDiscard',

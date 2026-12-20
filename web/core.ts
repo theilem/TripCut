@@ -1,5 +1,8 @@
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
+  routeReview: HTMLDialogElement
+  routeCanvas: HTMLCanvasElement
+  routeTails: HTMLInputElement
   comparison: HTMLDialogElement
   compareUndo: HTMLButtonElement
   compareRedo: HTMLButtonElement

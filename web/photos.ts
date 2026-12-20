@@ -1,3 +1,5 @@
+import { mergeFixes, routeAdditions } from './route-plan'
+export { mergeFixes } from './route-plan'
 import { initReview } from './review'
 import { remainingDraft, reviewSummary, type Candidate, type Draft } from './triage'
 import { $, editorState, picture, post, routeFixes, msg } from './core'
@@ -56,13 +58,6 @@ export function selectPhoto(
 }
 
 const filters = { all: 'All Photos', favorites: 'Favorites', videos: 'Videos', live: 'Live Photos' }
-export function mergeFixes(existing: RouteFix[], additions: RouteFix[]) {
-  const unique = new Map<string, RouteFix>()
-  for (const point of [...existing, ...additions])
-    unique.set(JSON.stringify([point.date, point.gps]), point)
-  return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date))
-}
-
 function hint() {
   $('photoHint').textContent = $('copyOriginals').checked
     ? 'Timeline clips include originals. GPS only saves locations and times without adding clips.'
@@ -276,7 +271,8 @@ export function initPhotos() {
     $('closePhotos').textContent = action === 'import' ? 'Stop after this item' : 'Stop after batch'
     update()
     const batch: Clip[] = []
-    const points: RouteFix[] = review?.points ?? []
+    const points: RouteFix[] = draft ? routeAdditions(draft) : []
+    const excluded = new Set(draft?.shots.filter(s => s.excludeGPS).map(s => s.id))
     let failed = 0,
       stills = 0,
       missing = 0
@@ -294,7 +290,7 @@ export function initPhotos() {
       try {
         const result = await post(
           'photos-browser',
-          JSON.stringify(action === 'import' ? { action, asset: assets[0] } : { action, assets })
+          JSON.stringify(action === 'import' ? { action, asset: assets[0], reviewed: !!draft } : { action, assets })
         )
         if (result.status !== 'ok' || 'total' in result) throw Error('Unavailable')
         if ('action' in result && result.action === 'metadata') {
@@ -317,6 +313,10 @@ export function initPhotos() {
         failed += assets.length - rows.length
         decoded.forEach((row, i) => {
           if (row.status === 'fulfilled') {
+            if (excluded.has(rows[i].asset)) {
+              row.value.gps = null
+              row.value.omitGPS = true
+            }
             batch.push(row.value)
             completed.add(rows[i].asset)
           } else failed++

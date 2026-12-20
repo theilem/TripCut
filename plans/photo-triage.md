@@ -1,6 +1,6 @@
 # Photo triage and route selection
 
-**Status** — Stages 1 and 2 are implemented. See [Review before importing](../README.md#review-before-importing). A dedicated route preview remains planned. This builds on the [integrated Photos browser](photos-browser.md).
+**Status** — Stages 1–3 are implemented. See [Review before importing](../README.md#review-before-importing). See [Preview the route](../README.md#preview-the-route) for location controls. This builds on the [integrated Photos browser](photos-browser.md).
 
 ## The trip we want to tell
 
@@ -88,7 +88,7 @@ Measure time to the first review screen separately from time to a fully saved pr
 
 1. **Review draft and contact sheet (implemented).** Reuse the batched lookup in [PhotosBrowser.swift](../PhotosBrowser.swift), returning IDs and times even for candidates without GPS. The review lookup supplies full timestamps separately from the browser grid. Request larger previews on demand. In [web/photos.ts](../web/photos.ts), hand the selection to a separate review module before import. Autosave a local draft keyed by project and Photos identifiers, including groups, decisions, exclusions and current position. Resume after reopening, flag unavailable assets, and offer discard. Keep draft history separate from timeline undo.
 2. **Pairwise comparison (implemented).** Implement the comparison queue as a testable state transition. Add keyboard controls, undo, a filmstrip of alternatives and a summary. Run a small trial with one burst, a mixed moment and a long day. Check decision count, accidental skips and whether the user can recover a runner-up. Reuse the [browser preview work](photos-browser.md) when available.
-3. **Route without extra clips.** Reuse the saved GPS points in [history](../web/history.ts) and [project storage](../projects.py). Older projects default to their current routes. In [web/map.ts](../web/map.ts), keep one camera per visible stop and build each connecting line from all fixes in that span. Keep route-only points out of the numbered stop list. Include route changes in [preview cache keys](../web/render.ts). Use the same geometry for review, live playback and export.
+3. **Route without extra clips (implemented).** Reuse the saved GPS points in [history](../web/history.ts) and [project storage](../projects.py). Older projects default to their current routes. In [web/map.ts](../web/map.ts), keep one camera per visible stop and build each connecting line from all fixes in that span. Keep route-only points out of the numbered stop list. Include route changes in [preview cache keys](../web/render.ts). Use the same geometry for review, live playback and export.
 4. **Commit and recover.** Reuse [timeline import](../web/editor.ts). On interruption or iCloud failure, keep pending choices available for retry without duplicating successful imports. Clear a completed draft after the project saves. Test both linked and self-contained projects with Photos access revoked.
 
 ## Acceptance checks
@@ -96,8 +96,8 @@ Measure time to the first review screen separately from time to a fully saved pr
 - [ ] Direct import still works. Reviewing, cancelling or resuming leaves existing movie edits unchanged.
 - [x] A six-shot burst can yield one winner in five comparisons. Keep both, skip both, defer and undo never lose access to a candidate.
 - [ ] A draft spanning multiple albums and more than 48 items survives reopening. Selecting the same asset twice does not duplicate it.
-- [ ] The ferry example changes the route with no change to clip count, timing, audio or timeline dots. Excluding the ferry point removes the bend in both preview and export.
+- [x] The ferry example changes the route with no change to clip count, timing, audio or timeline dots. Excluding the ferry point removes the bend in both preview and export.
 - [ ] Undo, redo, save and reopen restore picks and route geometry together. A skipped original never appears in the project media folder.
 - [ ] Test with synthetic fixtures first, then a real trip in Safari. Keep personal photos, identifiers and GPS out of the repository.
 
-**Where to resume** — Stage 3 covers route choices and preview. The [comparison queue](../web/comparison.ts) and [comparison view](../web/compare-view.ts) use the review draft and its own undo stack. Stage 2 checks used a simulated six-shot burst, a mixed selection with Live Photo playback and a 360-shot queue. A real-library Safari trial is still useful.
+**Where to resume** — Stage 4 covers interrupted imports, retry and recovery. Route choices live in [route-plan.ts](../web/route-plan.ts). The [route preview](../web/route-review.ts) shares its geometry with the editor and export. The synthetic browser trial verified route exclusions, reload, timeline undo and redo. A Safari trial with real media remains useful.

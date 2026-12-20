@@ -1,3 +1,4 @@
+import { insertDated } from './route-plan'
 import type { Clip, ClipSettings, Scene } from './types'
 import {
   clips,
@@ -143,12 +144,6 @@ function sort() {
   refresh()
 }
 
-function insertByDate(clip: Clip) {
-  // Keep existing clips in their chosen order, including ties.
-  const at = clip.date ? clips.findIndex((item) => !item.date || item.date > clip.date) : -1
-  clips.splice(at < 0 ? clips.length : at, 0, clip)
-}
-
 async function add(files: File[], dropped = false) {
   if (editorState.busy || !files.length || !editorState.ready || document.querySelector('dialog[open]'))
     return
@@ -181,7 +176,7 @@ function finishImport(imported: Clip[], bad: string[], notice: string) {
   const added = imported.length > 0
   for (const c of imported) {
     rememberMedia(c)
-    insertByDate(c)
+    insertDated(clips, c)
     editorState.current = clips.indexOf(c)
   }
   if (added) {

@@ -33,6 +33,7 @@ function configure(c: Clip) {
   const view = viewFor(c),
     m = atlas(editingEnd(c)),
     cam = m?.cameras[m.stops.indexOf(c)]
+  if (m?.ambiguous) $('routeCount').textContent += ' · ' + m.ambiguous + ' unused due to timing or clip order'
   $('clipConfig').hidden = !c || !mode()
   $('scope').textContent = 'Clip ' + (editorState.current + 1) + ' · ' + (c?.video ? 'Video' : 'Photo')
   $('controls').hidden = !cam
