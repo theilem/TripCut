@@ -63,8 +63,8 @@ button:disabled {
 }
 .grid {
   display: grid;
-  grid-template-columns: 1fr 285px;
-  gap: 22px;
+  grid-template-columns: minmax(0, 1fr) 285px;
+  gap: 14px 22px;
 }
 aside,
 section {
@@ -73,8 +73,37 @@ section {
   border-radius: 18px;
   padding: 22px;
 }
-section {
-  margin-top: 22px;
+.grid > * {
+  min-width: 0;
+}
+.timelineHeader,
+.timelineActions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.timelineActions {
+  margin-left: auto;
+  gap: 6px;
+}
+@media (min-width: 761px) {
+  /* Only the preview and timeline determine the grid's row heights. */
+  .grid > aside {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    contain: size;
+    min-height: 0;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    position: sticky;
+    top: 16px;
+    scroll-padding-top: 76px;
+  }
+  #tabs {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: 0 -10px 0 20px white;
+  }
 }
 .stage {
   position: relative;
@@ -172,9 +201,6 @@ body.busy main {
   display: none !important;
 }
 @media (max-width: 850px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
   header,
   .row {
     flex-wrap: wrap;
@@ -493,14 +519,11 @@ section p:has([hidden]) {
     display: none;
   }
   .grid {
-    grid-template-columns: 1fr 250px;
+    grid-template-columns: minmax(0, 1fr) 250px;
     gap: 12px;
   }
   main {
     padding: 16px;
-  }
-  section .row {
-    flex-wrap: wrap;
   }
 }
 @media (max-width: 760px) {

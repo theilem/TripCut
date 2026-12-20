@@ -30,7 +30,7 @@
     ><input type="file" multiple accept="image/*,video/*,.heic,.mov" hidden id="files" />
   </header>
   <div class="grid">
-    <div id="stage" style="min-width: 0">
+    <div id="stage">
       <div class="stage">
         <video id="movie" preload="auto" playsinline hidden></video
         ><canvas width="1920" height="1080" id="screen"></canvas>
@@ -68,7 +68,30 @@
         ><small id="notice" role="status">Preview with sound and overlays</small>
       </div>
     </div>
-    <aside>
+    <section>
+      <div class="row timelineHeader">
+        <strong>Trip timeline</strong><span id="live"></span><small id="count"></small>
+        <div class="row timelineActions">
+          <button class="light" id="sort">Sort by date</button
+          ><button class="light" id="left">← Earlier</button><button class="light" id="right">Later →</button
+          ><button
+            class="light"
+            id="remove"
+            aria-keyshortcuts="Delete Backspace"
+            title="Remove selected clip (Delete)"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+      <small id="span"></small>
+      <div id="track"></div>
+      <div id="status">
+        Choose Browse Photos to import pictures, videos and Live Photos directly from your library.
+      </div>
+      <p><a id="link" hidden>Download MP4 ↓</a></p>
+    </section>
+    <aside id="settings" aria-label="Editor settings">
       <nav id="tabs">
         <button data-pane="clip">Clip</button><button data-pane="map">Map</button
         ><button data-pane="global">Movie</button>
@@ -251,26 +274,6 @@
       <small id="detail"></small>
     </aside>
   </div>
-  <section>
-    <div class="row">
-      <strong>Trip timeline</strong><span id="live"></span><small id="span"></small
-      ><small id="count"></small><button class="light push" id="sort">Sort by date</button
-      ><button class="light" id="left">← Earlier</button><button class="light" id="right">Later →</button
-      ><button
-        class="light"
-        id="remove"
-        aria-keyshortcuts="Delete Backspace"
-        title="Remove selected clip (Delete)"
-      >
-        Remove
-      </button>
-    </div>
-    <div id="track"></div>
-    <div id="status">
-      Choose Browse Photos to import pictures, videos and Live Photos directly from your library.
-    </div>
-    <p><a id="link" hidden>Download MP4 ↓</a></p>
-  </section>
 </main>
 <dialog id="keyHelp" class="prompt" aria-labelledby="keysTitle">
   <div class="row">

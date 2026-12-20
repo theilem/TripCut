@@ -23,6 +23,7 @@ let photoRAF = 0
 let motionVideo: HTMLVideoElement | null = null
 
 function showPane(name: string) {
+  if ($(name + 'Pane').hidden) $('settings').scrollTop = 0
   for (let button of document.querySelectorAll<HTMLButtonElement>('#tabs button')) {
     let visible = button.dataset.pane === name
     button.setAttribute('aria-pressed', String(visible))
