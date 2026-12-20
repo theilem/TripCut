@@ -64,7 +64,7 @@ function configure(c: Clip) {
   if (link) {
     $('routeLine').value = c.routeLine == null ? 'auto' : c.routeLine ? 'show' : 'hide'
     const gap = link.km < 1 ? Math.round(link.km * 1000) + ' m' : link.km.toFixed(1) + ' km'
-    $('routeLineHint').textContent = gap + ' between GPS stops · Line ' +
+    $('routeLineHint').textContent = gap + ' to next clip · Line ' +
       (link.visible ? 'shown' : 'hidden') + '. The map still moves between clips.'
   }
   if (!cam || !m) return

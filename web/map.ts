@@ -1,4 +1,4 @@
-import { anchors, projectLocation } from './location'
+import { anchors, projectLocation, unprojectLocation } from './location'
 import { routeSpans } from './route-plan'
 import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
 import { routeFixes, routeGapKm, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
@@ -70,7 +70,10 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
     return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
   })
   const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths)
-  const links = routeLinks(stops, locations, $('hideLongLinks').checked ? routeGapKm() : Infinity)
+  const stopGPS = positions.map(([x, y], i) =>
+    locations.get(stops[i]) ?? unprojectLocation([box.x + x * unit, box.y + y * unit])
+  )
+  const links = routeLinks(stops, stopGPS, $('hideLongLinks').checked ? routeGapKm() : Infinity)
   const cameras = positions.map((p, i) => {
     const auto = zooms[i]
     const c = stops[i],
@@ -104,23 +107,16 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
   }
 }
 
-// Estimated stops share the gap between the surrounding recorded locations.
 // Each outgoing cut can override the trip setting without changing camera paths.
-function routeLinks(stops: Clip[], locations: Map<Clip, GPS>, thresholdKm: number): Atlas['links'] {
+function routeLinks(stops: Clip[], locations: GPS[], thresholdKm: number): Atlas['links'] {
   const links: Atlas['links'] = []
   const rad = Math.PI / 180
-  let left = 0
-  for (let right = 1; right < stops.length; right++) {
-    const b = locations.get(stops[right])
-    if (!b) continue
-    const a = locations.get(stops[left])!
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = locations[i], b = locations[i + 1]
     const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2 +
       Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2
     const km = 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
-    for (let i = left; i < right; i++) {
-      links.push({ km, visible: stops[i].routeLine ?? (km < thresholdKm) })
-    }
-    left = right
+    links.push({ km, visible: stops[i].routeLine ?? (km < thresholdKm) })
   }
   return links
 }

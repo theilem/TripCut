@@ -281,9 +281,28 @@ test('trip line settings respect the dateline, estimated stops, overrides and ol
   setMovie({...saved.movie, hideLongLinks: undefined})
   assert.deepEqual(visible(), [true,true])
   setMovie(saved.movie)
-  assert.deepEqual(visible(), [false,false])
+  assert.deepEqual(visible(), [true,false])
   clips[1].routeLine = true
-  assert.deepEqual(visible(), [false,true])
+  assert.deepEqual(visible(), [true,true])
+})
+
+test('gap visibility uses each estimated stop at its capture time', t => {
+  const { element } = require('./editor.cjs')
+  element('hideLongLinks').checked = true
+  t.after(() => { element('hideLongLinks').checked = false })
+  clips[0].gps = [0, 0]
+  clips[1].gps = [40, 50]
+  clips[1].mapLocation = 'estimate'
+  clips[2].gps = [0, 0.16]
+  const links = atlas().links
+  near(links[0].km, 4.448, 0.001)
+  near(links[1].km, 13.343, 0.001)
+  assert.deepEqual(links.map(link => link.visible), [true, false])
+  delete clips[1].mapLocation
+  clips[1].gps = null
+  assert.deepEqual(atlas().links, links)
+  clips[1].date = '2026-01-03T12:00:00'
+  assert.deepEqual(atlas().links.map(link => link.visible), [true, true])
 })
 
 test('each trip remembers its gap threshold while individual lines override the slider', t => {
