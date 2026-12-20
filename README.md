@@ -85,13 +85,15 @@ After choosing shots, open **Preview route**. The map includes existing timeline
 
 ### Compare similar shots
 
-Click **Compare** beside a moment, or Cmd-click undecided stills across moments and choose **Compare selected**. Live Photos count as one shot. Videos, unavailable items and existing decisions are excluded. Use **U** on the grid to bring a decided shot back into consideration.
+Click **Compare** beside a moment, or Cmd-click undecided stills across moments and choose **Compare selected**. Live Photos count as one shot. Videos and unavailable items stay out of comparisons. The first pass leaves existing picks untouched.
+
+After a round, the grid shows every kept shot from that comparison. Choose **Compare picks again** (C) to narrow the selection further. Earlier alternatives remain in the filmstrip. To compare picks from multiple moments, return to the review, open **Picks**, then choose **Compare all picks** or Cmd-click a subset. Starting another pass leaves the picks in place until you explicitly skip a photo or prefer its neighbour.
 
 - Use **←** or **→** to prefer one side and skip the other. The survivor stays on its side for the next comparison. Winning the last comparison keeps the survivor.
-- **K** keeps both, **S** skips both and **D** leaves both undecided for later. If one shot remains, decide on it individually.
+- **K** keeps both for the next pass. **S** skips both. If one shot remains, decide on it individually.
 - Use linked zoom and drag to inspect the same area in both images. **Fit** resets the view. Choose **▶ Live** to play a Live Photo.
-- Click **+ Keep** in the filmstrip to recover an alternative. Cmd+Z and Cmd+Shift+Z undo and redo decisions during the session.
-- **Save & close** preserves the current pair for **Resume review**. **All shots** or Escape ends the round and returns to the grid with completed decisions intact. An unfinished survivor stays undecided.
+- Click a skipped photo in the filmstrip to recover an alternative. Cmd+Z and Cmd+Shift+Z undo and redo decisions during the session.
+- **Save & close** preserves the current pair for **Resume review**. **All shots** or Escape ends the round and returns to the grid with completed decisions intact. An unfinished survivor keeps its previous decision.
 
 Motion previews may need iCloud. They are cached temporarily for this session and do not add clips to the project.
 

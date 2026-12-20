@@ -42,13 +42,13 @@ Lookout · ridge views                    3 of 6 seen        [Show all six]
 │          A · 09:14          │     │          B · 09:15          │
 │                             │     │                             │
 └─────────────────────────────┘     └─────────────────────────────┘
- [← Prefer A]   [Keep both]   [Skip both]   [Decide later]   [Prefer B →]
+ [← Prefer A]   [Keep both]   [Skip both]   [Prefer B →]
 ```
 
 - **Group conservatively.** Sort by capture time. Group stills within five minutes and 300 m of the first shot. Ignore GPS jumps for the first 30 seconds. Compare against the first shot to prevent a chain of short gaps merging an entire walk. Without GPS, use two minutes. Leave undated items for manual grouping. Allow split, merge and manual comparison.
 - **Distinguish a moment from a duplicate.** A panorama and a portrait can be equally important. Start comparisons on request, with the option to select a subset. Later, evaluate on-device visual similarity for surfacing near-duplicates. Never discard an image based on proximity or a score.
 - **Find a favorite quickly.** Keep the preferred shot on its side and bring in the next challenger. Six similar shots need at most five decisive comparisons for one winner, versus fifteen for all pairs. The winner becomes a provisional pick. Keep alternatives accessible in the strip. This finds a favorite without claiming a complete ranking.
-- **Let the user break the tie.** Keep both locks both picks and starts a fresh pair. Skip both sets both aside. Decide later returns both to undecided without immediately presenting them again. If one item remains, show it alone. Allow any alternative to be promoted later. Explicit picks stay selected until the user changes them.
+- **Let the user break the tie.** Keep both carries both shots forward and starts a fresh pair. Skip both sets them aside. Show all kept shots at the end of each pass and offer another comparison of those picks. The Picks filter supports a new pass across moments or a manually selected subset. If one item remains, show it alone. Allow any alternative to be promoted later. Explicit picks stay selected until the user changes them.
 - **Support careful inspection.** Offer linked zoom for checking focus and faces. Let users play videos and Live Photos before deciding. Treat a Live Photo as one candidate. Keep ordinary videos out of automatic still comparisons.
 - **Check the story.** Show picks per moment and estimated added duration using the project's photo length and video durations. Flag a moment with no picks gently. Later, an optional target duration could show how much time to trim without enforcing a quota.
 
@@ -94,7 +94,7 @@ Measure time to the first review screen separately from time to a fully saved pr
 ## Acceptance checks
 
 - [x] Direct import still works. Reviewing, cancelling or resuming leaves existing movie edits unchanged.
-- [x] A six-shot burst can yield one winner in five comparisons. Keep both, skip both, defer and undo never lose access to a candidate.
+- [x] A six-shot burst can yield one winner in five comparisons. Keep both, skip both, repeat and undo never lose access to a candidate.
 - [x] A draft spanning multiple albums and more than 48 items survives reopening. Selecting the same asset twice does not duplicate it.
 - [x] The ferry example changes the route with no change to clip count, timing, audio or timeline dots. Excluding the ferry point removes the bend in both preview and export.
 - [x] Undo, redo, save and reopen restore picks and route geometry together. A skipped original never appears in the project media folder.

@@ -1,7 +1,7 @@
 import { displayDate } from './dates'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
-import { advance, startRound, type Round, type Choice } from './comparison'
+import { advance, repeatRound, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
@@ -227,8 +227,10 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       const pick = progress ? (progress.ready.has(shot.id) ? '✓ Ready' : 'Keep · Pending') : '✓ Keep'
       card.lastElementChild!.textContent = shot.decision === 'keep' ? pick : labels[shot.decision]
     }
-    $('compareSelected').disabled = subset.size < 2
-    $('compareSelected').textContent = subset.size ? 'Compare selected (' + subset.size + ')' : 'Compare selected'
+    const allPicks = draft.filter === 'keep' && !subset.size
+    const n = allPicks ? visible.filter(eligible).length : subset.size
+    $('compareSelected').disabled = n < 2
+    $('compareSelected').textContent = (allPicks ? 'Compare all picks' : 'Compare selected') + (n ? ' (' + n + ')' : '')
     for (const [group, b] of compareButtons) {
       const n = group.filter(eligible).length
       b.hidden = n < 2
@@ -274,7 +276,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   }
 
   const compareButtons = new Map<Shot[], HTMLButtonElement>()
-  const eligible = (shot: Shot) => !shot.video && shot.decision === 'undecided' && !unavailable.has(shot.id)
+  const eligible = (shot: Shot) => !shot.video && shot.decision === (draft.filter === 'keep' ? 'keep' : 'undecided') && !unavailable.has(shot.id)
   function render() {
     compareButtons.clear()
     observer.disconnect()
@@ -360,13 +362,17 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     }
   }
 
+  function pool(round?: Round) {
+    return round?.pool ?? round?.ids
+  }
+
   function showRound() {
-    const canUndo = past.at(-1)?.round?.ids === draft.round!.ids
+    const canUndo = pool(past.at(-1)?.round) === pool(draft.round)
     compare.show(draft, canUndo, !!future.length, unavailable)
   }
   function undo(redo = false) {
     const stack = redo ? future : past
-    if (draft.round && !redo && stack.at(-1)?.round?.ids !== draft.round.ids) return
+    if (draft.round && !redo && pool(stack.at(-1)?.round) !== pool(draft.round)) return
     const step = stack.pop()
     if (!step) return
     const shots = step.items.map(item => draft.shots.find(s => s.id === item.id)!)
@@ -390,7 +396,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   }
 
   function start(shots: Shot[]) {
-    const round = startRound(shots)
+    const round = startRound(shots, draft.filter === 'keep' ? 'keep' : 'undecided')
     if (round.pair.length < 2) return
     subset.clear()
     future.length = 0
@@ -400,7 +406,8 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     showRound()
     save()
   }
-  $('compareSelected').onclick = () => start(draft.shots.filter(s => subset.has(s.id) && eligible(s)))
+  $('compareSelected').onclick = () =>
+    start(visible.filter(s => eligible(s) && (!subset.size || subset.has(s.id))))
 
   function applyRound(round: Round, changes: Map<string, Decision>) {
     const shots = draft.shots.filter(s => changes.has(s.id))
@@ -414,6 +421,10 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   }
   const compare = comparisonView({
     undo,
+    repeat() {
+      const next = repeatRound(draft.round!, draft.shots, unavailable)
+      if (next) applyRound(next, new Map())
+    },
     choose(choice: Choice) {
       const { round, changes } = advance(draft.round!, choice)
       applyRound(round, changes)

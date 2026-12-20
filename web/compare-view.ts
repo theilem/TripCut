@@ -34,6 +34,7 @@ export async function playRecording(shot: Shot) {
 }
 
 interface Actions {
+  repeat: () => void
   choose: (choice: Choice) => void
   promote: (id: string) => void
   leave: (save: boolean) => void
@@ -103,7 +104,7 @@ export function comparisonView(actions: Actions) {
         if (src && img.isConnected) img.src = src
       }
     }
-  }, { root: strip })
+  })
 
   function close() {
     dialog.close()
@@ -117,19 +118,23 @@ export function comparisonView(actions: Actions) {
   function show(draft: Draft, undo: boolean, redo: boolean, missing: Set<string>) {
     const round = draft.round!
     const shots = new Map(draft.shots.map(s => [s.id, s]))
-    const all = round.ids.map(id => shots.get(id)!)
+    const all = (round.pool ?? round.ids).map(id => shots.get(id)!)
     const { picks, length, skipped, undecided } = reviewSummary(all, secs())
     if (!dialog.open) dialog.showModal()
     $('compareUndo').disabled = !undo
     $('compareRedo').disabled = !redo
-    $('compareTitle').textContent = round.pair.length ? 'Compare' : 'Review picks'
-    $('compareProgress').textContent = round.seen + ' of ' + all.length + ' seen · ' +
+    const finished = !round.pair.length
+    const pass = round.pass ?? 1
+    $('compareTitle').textContent = (finished ? 'Picks' : 'Compare') + ' · Round ' + pass
+    $('compareProgress').textContent = round.seen + ' of ' + round.ids.length + ' seen · ' +
       round.steps + (round.steps === 1 ? ' decision' : ' decisions')
     $('compareSummary').textContent = (picks.length ? picks.length + ' kept · ~' + length + ' s' : 'No picks yet') +
       ' · ' + skipped + ' skipped · ' + undecided + ' undecided' +
-      (round.pair.length === 2 ? ' · Prefer skips the other shot. Use + Keep below to bring it back.' :
-        ' · Use + Keep below to recover a shot.')
-    const showing = round.pair.length ? round.pair : picks.slice(0, 2)
+      (round.pair.length === 2 ? ' · Prefer skips the other shot. Click a skipped shot below to recover it.' :
+        ' · Click a skipped shot below to recover it.')
+    const showing = round.pair
+    thumbs.disconnect()
+    pair.classList.toggle('picksGrid', finished)
     pair.replaceChildren()
     controls.replaceChildren()
     shortcuts.clear()
@@ -139,10 +144,28 @@ export function comparisonView(actions: Actions) {
       if (both) pairButtons.push(control('← Prefer A', 'arrowleft', () => actions.choose('left')))
       pairButtons.push(control(both ? 'Keep both · K' : 'Keep · K', 'k', () => actions.choose('keep'), both))
       pairButtons.push(control(both ? 'Skip both · S' : 'Skip · S', 's', () => actions.choose('skip'), true))
-      control('Decide later · D', 'd', () => actions.choose('later'), true)
       if (both) pairButtons.push(control('Prefer B →', 'arrowright', () => actions.choose('right')))
     } else {
-      control('Return to review', 'enter', () => actions.leave(false))
+      const available = picks.filter(id => !missing.has(id))
+      if (available.length > 1)
+        control('Compare ' + available.length + ' picks again', 'c', () => {
+          fit()
+          actions.repeat()
+        })
+      control('Return to review', 'enter', () => actions.leave(false), available.length > 1)
+      for (const id of picks) {
+        const shot = shots.get(id)!
+        const figure = document.createElement('figure'), img = new Image()
+        const caption = document.createElement('figcaption')
+        img.alt = 'Kept photo'
+        img.dataset.id = id
+        caption.textContent = '✓ Kept · ' + (shot.date.slice(11,19) || 'Undated') +
+          (missing.has(id) ? ' · Unavailable' : '')
+        figure.append(img, caption)
+        pair.append(figure)
+        if (large.has(id)) img.src = large.get(id)!
+        else if (!missing.has(id)) thumbs.observe(img)
+      }
       if (!picks.length) pair.textContent = 'No picks in this round. Choose a shot below to keep it or return to review.'
     }
     $('compareTools').hidden = !showing.length
@@ -152,7 +175,7 @@ export function comparisonView(actions: Actions) {
       const shot = shots.get(id)!
       const figure = document.createElement('figure'), box = document.createElement('div')
       const caption = document.createElement('figcaption'), img = new Image()
-      const name = (round.pair.length ? (index ? 'B' : 'A') : '✓ Kept') + ' · ' + (shot.date.slice(11,19) || 'Undated')
+      const name = (index ? 'B' : 'A') + ' · ' + (shot.date.slice(11,19) || 'Undated')
       img.alt = name
       img.draggable = false
       caption.textContent = name + ' · Loading…'
@@ -190,11 +213,11 @@ export function comparisonView(actions: Actions) {
       }
       load().catch(() => { caption.textContent = name + ' · Preview unavailable' })
     }
-    transform()
-    thumbs.disconnect()
+    if (!finished) transform()
     const scroll = strip.scrollLeft
     strip.replaceChildren()
-    for (const [i, shot] of all.entries()) {
+    const upcoming = new Set(round.ids.slice(round.seen))
+    for (const shot of all) {
       const b = document.createElement('button'), img = new Image()
       const active = round.pair.includes(shot.id)
       b.dataset.choice = shot.decision
@@ -202,14 +225,15 @@ export function comparisonView(actions: Actions) {
       img.dataset.id = shot.id
       img.alt = ''
       b.append(img, active ? (round.pair[0] === shot.id ? 'A' : 'B') :
-        i >= round.seen ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : '+ Keep')
-      b.disabled = active || i >= round.seen || shot.decision === 'keep' || missing.has(shot.id)
+        upcoming.has(shot.id) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' : 'Undecided')
+      b.disabled = active || upcoming.has(shot.id) || shot.decision === 'keep' || missing.has(shot.id)
+      if (!b.disabled) b.title = 'Keep this photo'
       b.onclick = () => actions.promote(shot.id)
       strip.append(b)
       thumbs.observe(img)
     }
     strip.scrollLeft = scroll
-    const latest = Math.max(...round.pair.map(id => round.ids.indexOf(id)))
+    const latest = Math.max(...round.pair.map(id => (round.pool ?? round.ids).indexOf(id)))
     if (latest >= 0) strip.children[latest]?.scrollIntoView({block:'nearest',inline:'nearest'})
   }
   return { show, close }

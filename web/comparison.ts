@@ -1,17 +1,28 @@
 import type { Shot, Decision } from './triage'
 
 export interface Round {
+  // Keep the original alternatives accessible across passes.
+  pool?: string[]
+  pass?: number
   ids: string[]
   pair: string[]
   seen: number
   steps: number
 }
-export type Choice = 'left' | 'right' | 'keep' | 'skip' | 'later'
+export type Choice = 'left' | 'right' | 'keep' | 'skip'
 
-export function startRound(shots: Shot[]): Round {
-  const ids = [...new Set(shots.filter(s => !s.video && s.decision === 'undecided').map(s => s.id))]
+export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undecided'): Round {
+  const ids = [...new Set(shots.filter(s => !s.video && s.decision === source).map(s => s.id))]
   const pair = ids.slice(0, 2)
   return { ids, pair, seen: pair.length, steps: 0 }
+}
+
+export function repeatRound(round: Round, shots: Shot[], missing: Set<string>) {
+  const pool = round.pool ?? round.ids
+  const candidates = new Set(pool)
+  const next = startRound(shots.filter(s => candidates.has(s.id) && !missing.has(s.id)), 'keep')
+  if (round.pair.length || next.ids.length < 2) return
+  return { ...next, pool, pass: (round.pass ?? 1) + 1 }
 }
 
 // The survivor is provisional until the last challenger. A tie retires both
@@ -34,9 +45,9 @@ export function advance(round: Round, choice: Choice) {
       next[1 - winner] = ids[seen++]
     }
   } else {
-    for (const id of pair) changes.set(id, choice === 'later' ? 'undecided' : choice)
+    for (const id of pair) changes.set(id, choice)
     next = ids.slice(seen, seen + 2)
     seen += next.length
   }
-  return { round: { ids, pair: next, seen, steps: steps + 1 }, changes }
+  return { round: { ...round, pair: next, seen, steps: steps + 1 }, changes }
 }
