@@ -1,3 +1,4 @@
+import { displayDate } from './dates'
 import { $, clips, mode, routeFixes } from './core'
 import { routeModel } from './map'
 import { sheet } from './snapshots'
@@ -194,7 +195,7 @@ export function previewRoute(source: Draft, thumbnails: Map<string,string>, acce
       label.append(image)
     }
     const text = document.createElement('span'), detail = document.createElement('small')
-    text.textContent = labels[shot.decision] + ' · ' + (shot.date.replace('T',' ') || 'Undated')
+    text.textContent = labels[shot.decision] + ' · ' + (shot.date ? displayDate(shot.date) + ' ' + shot.date.slice(11,19) : 'Undated')
     detail.textContent = shot.gps ? shot.gps.map(n => n.toFixed(4)).join(', ') : 'No GPS'
     text.append(detail)
     label.append(text)

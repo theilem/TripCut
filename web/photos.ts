@@ -1,3 +1,4 @@
+import { displayDate, parseDate } from './dates'
 import { mergeFixes } from './route-plan'
 export { mergeFixes } from './route-plan'
 import { initReview } from './review'
@@ -88,7 +89,12 @@ export function initPhotos() {
   let importing = false,
     stop = false
 
+  const dates = (['photoFrom', 'photoThrough'] as const).map(id => ({
+    picker: $(id), text: $(id + 'Text') as HTMLInputElement
+  }))
+
   function update() {
+    for (const { text, picker } of dates) text.disabled = picker.disabled = importing
     const draft = editorState.review
     $('resumeImport').hidden = !draft?.prepared || importing
     if (draft?.prepared && !importing) {
@@ -158,9 +164,7 @@ export function initPhotos() {
       : item.duration
         ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
         : ''
-    const label = item.date
-      ? new Date(item.date + 'T12:00:00').toLocaleDateString(undefined, { dateStyle: 'medium' })
-      : 'Undated'
+    const label = displayDate(item.date) || 'Undated'
     const tag = document.createElement('span')
     tag.textContent = [item.favorite ? '♥' : '', kind, label].filter(Boolean).join('  ')
     if (item.thumbnail) {
@@ -195,6 +199,16 @@ export function initPhotos() {
       $('photoScroll').scrollTop = 0
       $('photoTotal').textContent = ''
       update()
+    }
+    for (const { text, picker } of dates) {
+      const iso = parseDate(text.value)
+      if (iso === null) {
+        status.textContent = 'Enter a valid date in DD.MM.YYYY format.'
+        text.setCustomValidity(status.textContent)
+        return
+      }
+      text.value = displayDate(iso)
+      picker.value = iso
     }
     const from = $('photoFrom').value,
       through = $('photoThrough').value
@@ -275,7 +289,6 @@ export function initPhotos() {
     lock(true)
     editorState.gesture = { importing: true }
     $('photoNav').inert = $('photoScroll').inert = true
-    $('photoFrom').disabled = $('photoThrough').disabled = true
     $('photoReset').hidden = true
     const action = gpsOnly ? 'metadata' : $('copyOriginals').checked ? 'import' : 'link'
     $('copyOriginals').disabled = true
@@ -300,7 +313,6 @@ export function initPhotos() {
         $('closePhotos').disabled = false
         $('copyOriginals').disabled = false
         $('photoNav').inert = $('photoScroll').inert = false
-        $('photoFrom').disabled = $('photoThrough').disabled = false
         $('photoReset').hidden = false
         $('closePhotos').textContent = 'Close'
         update()
@@ -370,7 +382,6 @@ export function initPhotos() {
       lock(false)
       editorState.gesture = null
       $('photoNav').inert = $('photoScroll').inert = false
-      $('photoFrom').disabled = $('photoThrough').disabled = false
       $('photoReset').hidden = false
       $('closePhotos').textContent = 'Close'
       update()
@@ -410,9 +421,23 @@ export function initPhotos() {
     $('photoFilters').append(el)
   }
   $('albumSearch').oninput = renderAlbums
-  $('photoFrom').onchange = $('photoThrough').onchange = () => load()
+  for (const { text, picker } of dates) {
+    text.oninput = () => text.setCustomValidity('')
+    text.onchange = () => load()
+    text.onkeydown = e => {
+      if (e.key === 'Enter') text.blur()
+    }
+    picker.onchange = () => {
+      text.setCustomValidity('')
+      text.value = displayDate(picker.value)
+      load()
+    }
+  }
   $('photoReset').onclick = () => {
-    $('photoFrom').value = $('photoThrough').value = ''
+    for (const { text } of dates) {
+      text.value = ''
+      text.setCustomValidity('')
+    }
     load()
   }
   more.onclick = () => load(true)
@@ -452,7 +477,6 @@ export function initPhotos() {
     if (!editorState.ready || editorState.busy) return
     edit()
     $('photoNav').inert = $('photoScroll').inert = false
-    $('photoFrom').disabled = $('photoThrough').disabled = false
     $('photoReset').hidden = false
     $('closePhotos').textContent = 'Close'
     hint()

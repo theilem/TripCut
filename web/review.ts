@@ -1,3 +1,4 @@
+import { displayDate } from './dates'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
 import { advance, startRound, type Round, type Choice } from './comparison'
@@ -290,14 +291,11 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     for (const group of groups) {
       const shots = group.filter((s) => draft.filter === 'all' || draft.filter === s.decision)
       if (!shots.length) continue
-      const date = group[0].date.slice(0, 10) || 'Undated'
+      const date = displayDate(group[0].date) || 'Undated'
       if (day !== date) {
         day = date
         const title = document.createElement('strong')
-        title.textContent =
-          date === 'Undated'
-            ? date
-            : new Date(date + 'T12:00:00').toLocaleDateString(undefined, { dateStyle: 'medium' })
+        title.textContent = date
         $('moments').append(title)
       }
       const entry = button('', () => select(shots[0].id))

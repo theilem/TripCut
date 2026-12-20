@@ -1,3 +1,4 @@
+import { modifiedAt } from './dates'
 import type { Project } from './types'
 import { $, editorState, post, msg, picture, movie, clips, clamp } from './core'
 import { recordEdit, projectState, setMovie, startHistory } from './history'
@@ -261,7 +262,7 @@ function initProjects() {
           title = document.createElement('strong'),
           meta = document.createElement('small')
         title.textContent = d.name + (d.id === project?.id ? '  •  Current' : '')
-        meta.textContent = d.count + ' clips  ·  ' + new Date(d.modified).toLocaleString()
+        meta.textContent = d.count + ' clips  ·  ' + modifiedAt(d.modified)
         b.append(title, meta)
         b.disabled = conflict
         b.onclick = () => {

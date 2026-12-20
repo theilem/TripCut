@@ -1,5 +1,11 @@
 # TripCut development
 
+## User preferences
+
+Always use metric units and European formatting in TripCut, documentation and replies. Use day-first dates (DD.MM.YYYY), a 24-hour clock and Monday-first calendars. Keep stored dates and API data in ISO format.
+
+## Development workflow
+
 After each successful feature or bug fix, verify the change, commit it, and push it to the private GitHub repository at `git@github.com:theilem/TripCut.git`. This is the standing workflow unless the user gives different instructions.
 
 - Inspect the working tree first. Keep unrelated user changes intact and out of the commit.

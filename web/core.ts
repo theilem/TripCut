@@ -1,3 +1,4 @@
+import { displayDate } from './dates'
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
   routeReview: HTMLDialogElement
@@ -150,7 +151,7 @@ async function picture(src: string) {
 
 function stamp(c: Clip) {
   return c.date
-    ? new Date(c.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    ? displayDate(c.date) + ' ' + c.date.slice(11, 16)
     : 'No capture date'
 }
 

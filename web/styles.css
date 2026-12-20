@@ -816,7 +816,13 @@ kbd {
   border-radius: 8px;
   padding: 8px;
 }
-#photos input[type='date'] { margin-left: 4px; }
+#photos .dateFilter { display: flex; align-items: center; gap: 5px; }
+#photos .dateFilter > input { width: 134px; padding-right: 32px; font-size: 13px; }
+#photos .dateFilter > input:invalid { border-color: #b94530; }
+.datePicker { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin-left: -38px; overflow: hidden; }
+.datePicker:focus-within { outline: 2px solid #238769; border-radius: 6px; }
+#photos .datePicker input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.datePicker input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
 .photoBody {
   display: grid;
   grid-template-columns: clamp(165px, 21vw, 244px) 1fr;

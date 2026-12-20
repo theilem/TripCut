@@ -1,4 +1,5 @@
 <!doctype html>
+<html lang="en-GB">
 <meta charset="utf-8">
 <meta name="trip-api" content="./">
 <title>TripCut</title>
@@ -289,8 +290,26 @@
     <h2 id="photosTitle">Photos</h2>
     <button id="resumeImport" hidden>Resume import</button>
     <button id="resumeReview" hidden>Resume review</button>
-    <label>From <input type="date" id="photoFrom" /></label>
-    <label>Through <input type="date" id="photoThrough" /></label>
+    <div class="dateFilter">
+      <label for="photoFromText">From</label>
+      <input id="photoFromText" placeholder="DD.MM.YYYY" maxlength="10" autocomplete="off" />
+      <span class="datePicker">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+          <rect x="1.5" y="3" width="13" height="11.5" rx="2"/><path d="M1.5 6.5h13M5 1v4m6-4v4"/>
+        </svg>
+        <input type="date" id="photoFrom" aria-label="From date calendar" />
+      </span>
+    </div>
+    <div class="dateFilter">
+      <label for="photoThroughText">Through</label>
+      <input id="photoThroughText" placeholder="DD.MM.YYYY" maxlength="10" autocomplete="off" />
+      <span class="datePicker">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+          <rect x="1.5" y="3" width="13" height="11.5" rx="2"/><path d="M1.5 6.5h13M5 1v4m6-4v4"/>
+        </svg>
+        <input type="date" id="photoThrough" aria-label="Through date calendar" />
+      </span>
+    </div>
     <button class="light" id="photoReset">Clear dates</button>
     <button class="push light" id="closePhotos" aria-label="Close Photos">Close</button>
   </div>
@@ -428,3 +447,5 @@
   >
 </dialog>
 <script type="module" src="./web/app.ts"></script>
+
+</html>
