@@ -170,7 +170,10 @@
             <option>Apple Maps</option>
           </select></label
         >
-        <label id="curveRow" hidden><input type="checkbox" id="curve" checked /> Smooth route</label>
+        <div id="curveRow" hidden>
+          <label><input type="checkbox" id="curve" checked /> Smooth route</label>
+          <label><input type="checkbox" id="hideLongLinks" /> Hide lines for gaps ≥ 10 km</label>
+        </div>
         <div id="extraRoute" class="row" hidden>
           <small id="routeCount"></small>
           <button class="light push" id="clearRoute">Clear GPS points</button>
@@ -225,6 +228,16 @@
                 aria-label="Map transition duration"
             /></label>
             <small id="cutHint"></small>
+            <div id="routeLineRow">
+              <label>Route line to next clip
+                <select id="routeLine" aria-describedby="routeLineHint">
+                  <option value="auto">Trip setting</option>
+                  <option value="show">Show line</option>
+                  <option value="hide">Hide line</option>
+                </select>
+              </label>
+              <small id="routeLineHint"></small>
+            </div>
           </div>
         </div>
         <small id="hint">Apple Maps uses online map images.</small>

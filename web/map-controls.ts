@@ -39,6 +39,14 @@ function configure(c: Clip) {
   $('controls').hidden = !cam
   $('missing').hidden = !!cam
   configureTransition(c)
+  const link = m?.links[m.stops.indexOf(c)]
+  $('routeLineRow').hidden = !link
+  if (link) {
+    $('routeLine').value = c.routeLine == null ? 'auto' : c.routeLine ? 'show' : 'hide'
+    const gap = link.km < 1 ? Math.round(link.km * 1000) + ' m' : link.km.toFixed(1) + ' km'
+    $('routeLineHint').textContent = gap + ' between GPS stops · Line ' +
+      (link.visible ? 'shown' : 'hidden') + '. The map still moves between clips.'
+  }
   if (!cam || !m) return
   $('animateMap').checked = !!c.mapEnd
   $('mapFrames').hidden = !c.mapEnd
@@ -245,6 +253,10 @@ function initMapControls() {
   $('followLocation').onclick = () => changeClip('mapOffset', null)
   $('auto').onclick = () => changeClip('zoom', null)
   $('cutDuration').oninput = (e) => setTransition(+(e.target as HTMLInputElement).value)
+  $('routeLine').onchange = () => {
+    const value = $('routeLine').value
+    changeClip('routeLine', value === 'auto' ? undefined : value === 'show')
+  }
   $('cutAuto').onclick = () => setTransition(null)
   screenCanvas.addEventListener(
     'wheel',

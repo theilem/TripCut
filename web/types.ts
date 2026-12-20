@@ -19,6 +19,7 @@ export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   visible?: boolean
   opacity?: number
   mapEnd?: View | null
+  routeLine?: boolean
   transitionSeconds?: number | null
 }
 export interface Media {
@@ -51,6 +52,7 @@ export interface Movie {
   progress: boolean
   mode: number
   curve: boolean
+  hideLongLinks?: boolean
   autoZoomFactor?: number
 }
 export interface Edit {
@@ -103,6 +105,7 @@ export interface Atlas {
   full: CameraPosition
   wide: CameraPosition
   lines: Route[]
+  links: { km: number; visible: boolean }[]
   extras: { fix: RouteFix; p: Point }[]
   tails: Point[][]
   ambiguous: number

@@ -56,7 +56,10 @@ function overview(model: Atlas, other: Atlas | null, compare: boolean, canvas: H
     const path = (m: Atlas, color: string, width: number) => {
       ctx.beginPath()
       ctx.moveTo(...screen(m.points[0]))
-      for (const line of m.lines) for (const v of line) ctx.lineTo(...screen(v.p))
+      m.lines.forEach((line, i) => {
+        if (!m.links[i].visible) ctx.moveTo(...screen(m.points[i + 1]))
+        else for (const v of line) ctx.lineTo(...screen(v.p))
+      })
       for (const tail of m.tails) {
         ctx.moveTo(...screen(tail[0]))
         for (const p of tail.slice(1)) ctx.lineTo(...screen(p))
@@ -88,17 +91,13 @@ function overview(model: Atlas, other: Atlas | null, compare: boolean, canvas: H
       ctx.fill()
       ctx.stroke()
     }
-    model.points.forEach((p,i) => {
+    model.points.forEach(p => {
       const [px,py] = screen(p)
       ctx.beginPath()
-      ctx.arc(px,py,13,0,Math.PI*2)
+      ctx.arc(px,py,8,0,Math.PI*2)
       ctx.fillStyle = '#fff'
       ctx.fill()
       ctx.stroke()
-      ctx.fillStyle = '#103738'
-      ctx.textAlign = 'center'
-      ctx.font = 'bold 15px -apple-system, sans-serif'
-      ctx.fillText(String(i+1),px,py+5)
     })
     const highlight = focus && locations.get(key(focus))
     if (highlight) {

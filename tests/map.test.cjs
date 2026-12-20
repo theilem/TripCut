@@ -232,3 +232,56 @@ test('GPS-only fixes shape the trajectory without adding clips, camera stops or 
   clips[1].gps = null
   assert.ok(atlas().points[1][1] < -1)
 })
+
+test('hidden connections break both strokes without changing marker motion or drawing stop numbers', t => {
+  const Base = global.Path2D
+  global.Path2D = class extends Base {
+    moveTo(x, y) { this.points.push([x, y, 'move']) }
+  }
+  t.after(() => { global.Path2D = Base })
+  const labels = []
+  t.mock.method(Context.prototype, 'fillText', text => labels.push(text))
+  const original = atlas()
+  clips[0].routeLine = false
+  const hidden = atlas()
+  assert.deepEqual(hidden.lines, original.lines)
+  assert.deepEqual(hidden.cameras, original.cameras)
+  const [a,b,c] = clips.map((_, i) => sceneLayout(i, hidden))
+  const first = paint(a,b,0.5).map
+  assert.equal(first.paths[0][1][2], 'move')
+  assert.equal(first.paths.at(-1).length, 1)
+  near(first.paths[0][0][0], 240 - 179 / 2)
+  near(first.arcs.find(dot => dot.color === '#ff991f').x, 240)
+  const second = paint(b,c,0.5).map
+  assert.equal(second.paths.at(-1)[1][2], 'move')
+  assert.ok(second.paths.at(-1).length > 2)
+  assert.ok(!labels.some(text => /^\d+$/.test(text)))
+})
+
+test('trip line settings respect the dateline, estimated stops, overrides and older projects', t => {
+  const { element } = require('./editor.cjs')
+  const { projectState, setMovie } = require('../build/history')
+  element('projectName').value = 'Test trip'
+  t.after(() => { element('hideLongLinks').checked = false })
+  clips[0].gps = [0,179.99]
+  clips[1].gps = [0,-179.99]
+  clips[2].gps = [0,-179.8]
+  const visible = () => atlas().links.map(link => link.visible)
+  assert.deepEqual(visible(), [true,true])
+  element('hideLongLinks').checked = true
+  assert.deepEqual(visible(), [true,false])
+  clips[0].routeLine = false
+  clips[1].routeLine = true
+  assert.deepEqual(visible(), [false,true])
+  const saved = JSON.parse(projectState())
+  assert.deepEqual(saved.clips.map(c => c.routeLine), [false,true,undefined])
+  delete clips[0].routeLine
+  delete clips[1].routeLine
+  clips[1].gps = null
+  setMovie({...saved.movie, hideLongLinks: undefined})
+  assert.deepEqual(visible(), [true,true])
+  setMovie(saved.movie)
+  assert.deepEqual(visible(), [false,false])
+  clips[1].routeLine = true
+  assert.deepEqual(visible(), [false,true])
+})

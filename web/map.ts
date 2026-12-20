@@ -68,6 +68,7 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
     return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
   })
   const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths)
+  const links = routeLinks(stops, $('hideLongLinks').checked)
   const cameras = positions.map((p, i) => {
     const auto = zooms[i]
     const c = stops[i],
@@ -96,12 +97,33 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
     full,
     wide: { x: 0, y: 0, z: min / 2.75 },
     lines,
+    links,
     extras, tails, ambiguous, trimmed, online
   }
 }
 
-// Intermediate GPS samples bend the route without creating cameras, numbered
-// markers or cuts. Only use unambiguous chronological spans.
+// Estimated stops share the gap between the surrounding recorded locations.
+// Each outgoing cut can override the trip setting without changing camera paths.
+function routeLinks(stops: Clip[], hideLong: boolean): Atlas['links'] {
+  const links: Atlas['links'] = []
+  const rad = Math.PI / 180
+  let left = 0
+  for (let right = 1; right < stops.length; right++) {
+    const b = stops[right].gps
+    if (!b) continue
+    const a = stops[left].gps!
+    const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2 +
+      Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2
+    const km = 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
+    for (let i = left; i < right; i++) {
+      links.push({ km, visible: stops[i].routeLine ?? !(hideLong && km >= 10) })
+    }
+    left = right
+  }
+  return links
+}
+
+// Intermediate GPS samples bend the route without creating cameras, markers or cuts.
 function routePaths(fixes: Clip[], points: Point[], samples: RouteFix[], project: (gps: GPS, anchor: Point) => Point) {
   const smooth = $('curve').checked
   const paths = geometry(points, smooth)
@@ -441,6 +463,11 @@ function paintMap(
   full.moveTo(...pts[0])
   past.moveTo(...pts[0])
   m.lines.forEach((line, k) => {
+    if (!m.links[k].visible) {
+      full.moveTo(...pts[k + 1])
+      if (k < i) past.moveTo(...pts[k + 1])
+      return
+    }
     for (let v of line) {
       let u = project(v.p)
       full.lineTo(...u)
@@ -451,7 +478,7 @@ function paintMap(
     full.moveTo(...project(tail[0]))
     for (const p of tail.slice(1)) full.lineTo(...project(p))
   }
-  past.lineTo(...anchor)
+  if (i === j || m.links[i].visible) past.lineTo(...anchor)
   h.lineJoin = 'round'
   h.lineCap = 'round'
   for (let [path, color, w] of [
@@ -475,17 +502,10 @@ function paintMap(
     const v = pts[k]
     if (v[0] < -24 || v[0] > 504 || v[1] < -24 || v[1] > 364) continue
     const nearest = pts.reduce((d, w, l) => (l === k ? d : Math.min(d, distance(v, w))), Infinity)
-    const r = clamp(nearest * 0.45 - 2, 4, k === active ? 20 : 16)
+    const r = clamp(nearest * 0.45 - 2, 4, k === active ? 10 : 6)
     dot(v, r + 2, ink)
     dot(v, r + 1, 'white')
     dot(v, r - 1, k === active ? gold : '#087568')
-    if (r >= 10) {
-      h.fillStyle = k === active ? ink : 'white'
-      h.font = 'bold ' + Math.min(r + 3, 18) + 'px -apple-system,sans-serif'
-      h.textAlign = 'center'
-      h.textBaseline = 'middle'
-      h.fillText(String(k + 1), v[0], v[1] + 1)
-    }
   }
   if (i !== j && t > 0 && t < 1) {
     const r = Math.min(1, t * 14, (1 - t) * 14)

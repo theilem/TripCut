@@ -23,6 +23,7 @@ const projectFields = [
   'zoom',
   'mapOffset',
   'mapEnd',
+  'routeLine',
   'transitionSeconds'
 ] as const satisfies readonly (keyof ClipSettings)[]
 
@@ -61,6 +62,7 @@ function editData(timeline = clips, fixes = routeFixes): Edit {
       progress: $('progress').checked,
       mode: mode(),
       autoZoomFactor: autoZoomFactor(),
+      hideLongLinks: $('hideLongLinks').checked,
       curve: $('curve').checked
     },
     clips: timeline.map((c) => ({
@@ -151,6 +153,7 @@ function recordEdit() {
       pane =
         JSON.stringify(before.movie.routeFixes) !== JSON.stringify(data.movie.routeFixes) ||
         before.movie.mode !== data.movie.mode ||
+        before.movie.hideLongLinks !== data.movie.hideLongLinks ||
         before.movie.curve !== data.movie.curve ||
         before.movie.autoZoomFactor !== data.movie.autoZoomFactor
           ? 'map'
@@ -174,7 +177,7 @@ function setMovie(opts: Movie) {
   $('autoZoom').value = String(Math.log2(opts.autoZoomFactor ?? 1))
   $('seconds').value = String(opts.seconds)
   $('locationMode').selectedIndex = opts.mode
-  for (const key of ['dates', 'progress', 'curve'] as const) $(key).checked = !!opts[key]
+  for (const key of ['dates', 'progress', 'curve', 'hideLongLinks'] as const) $(key).checked = !!opts[key]
 }
 
 function stepHistory(redo: boolean) {

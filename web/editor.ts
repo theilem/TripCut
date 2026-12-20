@@ -294,7 +294,7 @@ function initEditor() {
   $('sort').onclick = sort
   $('left').onclick = () => move(-1)
   $('right').onclick = () => move(1)
-  for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve'])
+  for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
     $(id).onchange = () => refresh()
   $('remove').onclick = removeClip
 }

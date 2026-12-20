@@ -174,3 +174,17 @@ test('rendered preview refreshes estimated locations after trip zoom changes', a
   const second = JSON.parse(await posts.get('/overlay/1').text())
   near(240 - second.routeStart[0], 2 * (240 - first.routeStart[0]))
 })
+
+test('rendered preview refreshes after changing trip or individual route lines', async t => {
+  t.after(() => { element('hideLongLinks').checked = false })
+  await renderMovie(true)
+  for (const change of [
+    () => { element('hideLongLinks').checked = true },
+    () => { clips[0].routeLine = true }
+  ]) {
+    posts.clear()
+    change()
+    await renderMovie(true)
+    assert.ok(posts.has('/overlay/0'))
+  }
+})

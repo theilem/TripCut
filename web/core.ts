@@ -72,6 +72,8 @@ interface Controls {
   progress: HTMLInputElement
   locationMode: HTMLSelectElement
   curve: HTMLInputElement
+  hideLongLinks: HTMLInputElement
+  routeLine: HTMLSelectElement
   autoZoom: HTMLInputElement
   resetAutoZoom: HTMLButtonElement
   auto: HTMLButtonElement
