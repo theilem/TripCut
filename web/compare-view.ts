@@ -74,10 +74,11 @@ export function comparisonView(actions: Actions) {
   }
   const shortcuts = new Map<string, HTMLButtonElement>()
   dialog.onkeydown = (e) => {
-    const key = e.key.toLowerCase()
+    const raw = e.key.toLowerCase()
+    const key = e.shiftKey && raw.startsWith('arrow') ? 'shift+' + raw : raw
     if ((e.metaKey || e.ctrlKey) && key === 'z') actions.undo(e.shiftKey)
     else if (e.metaKey || e.ctrlKey || e.altKey || !shortcuts.has(key)) return
-    else if (e.target === zoom && key.startsWith('arrow')) return
+    else if (e.target === zoom && raw.startsWith('arrow')) return
     else if (!e.repeat) shortcuts.get(key)!.click()
     e.preventDefault()
   }
@@ -141,11 +142,18 @@ export function comparisonView(actions: Actions) {
     shortcuts.clear()
     const pairButtons: HTMLButtonElement[] = []
     const both = round.pair.length === 2
+    const canKeepOne = both && round.seen < round.ids.length
     if (round.pair.length) {
+      if (canKeepOne) {
+        $('compareSummary').textContent += ' Shift + ← or → keeps that photo and replaces it with the next one.'
+        pairButtons.push(control('⇧← Keep A', 'Shift+ArrowLeft', () => actions.choose('keepLeft'), true))
+      }
       if (both) pairButtons.push(control('← Prefer A', 'ArrowLeft', () => actions.choose('left')))
       pairButtons.push(control(both ? '↑ Keep both · K' : '↑ Keep · K', 'ArrowUp K', () => actions.choose('keep'), both))
       pairButtons.push(control(both ? '↓ Skip both · S' : '↓ Skip · S', 'ArrowDown S', () => actions.choose('skip'), true))
       if (both) pairButtons.push(control('Prefer B →', 'ArrowRight', () => actions.choose('right')))
+      if (canKeepOne)
+        pairButtons.push(control('Keep B ⇧→', 'Shift+ArrowRight', () => actions.choose('keepRight'), true))
     } else {
       const available = picks.filter(id => !missing.has(id))
       if (next) control('Next moment · N', 'n', () => {

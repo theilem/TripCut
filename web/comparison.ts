@@ -10,7 +10,7 @@ export interface Round {
   seen: number
   steps: number
 }
-export type Choice = 'left' | 'right' | 'keep' | 'skip'
+export type Choice = 'left' | 'right' | 'keepLeft' | 'keepRight' | 'keep' | 'skip'
 
 export function canCompare(shot: Shot, filter: Draft['filter'], missing: Set<string>) {
   return !shot.video && shot.decision === (filter === 'keep' ? 'keep' : 'undecided') && !missing.has(shot.id)
@@ -89,11 +89,19 @@ export function advance(round: Round, choice: Choice) {
   const { pair, steps } = round
   let { ids, seen } = round
   const changes = new Map<string, Decision>()
-  if (!pair.length || (pair.length < 2 && (choice === 'left' || choice === 'right')))
+  const keepOne = choice === 'keepLeft' || choice === 'keepRight'
+  if (!pair.length || (pair.length < 2 && choice !== 'keep' && choice !== 'skip') ||
+      (keepOne && seen >= ids.length))
     throw Error('Invalid comparison')
   let next: string[]
   let challenger = 1
-  if (choice === 'left' || choice === 'right') {
+  if (keepOne) {
+    // Replace the confirmed pick, leaving its opponent in place.
+    challenger = choice === 'keepLeft' ? 0 : 1
+    changes.set(pair[challenger], 'keep')
+    next = pair.slice()
+    next[challenger] = ids[seen++]
+  } else if (choice === 'left' || choice === 'right') {
     const winner = choice === 'left' ? 0 : 1
     changes.set(pair[1 - winner], 'skip')
     if (seen === ids.length) {
@@ -109,7 +117,7 @@ export function advance(round: Round, choice: Choice) {
     next = ids.slice(seen, seen + 2)
     seen += next.length
   }
-  // A preferred shot stays in place, which can change the planned pairings.
+  // One shot can stay in place, which can change the planned pairings.
   if (next.length === 2 && seen < ids.length &&
       round.avoid?.some(([a,b]) => a === next[0] && b === next[1])) {
     ids = ids.slice()

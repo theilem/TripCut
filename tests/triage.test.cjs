@@ -259,3 +259,32 @@ test('explicit marks take priority across moments, even with just one selected',
   assert.deepEqual(target([], 'keep'), ['1', '2', '3', '4'])
   assert.deepEqual(target(['2', '3'], 'keep'), ['2', '3'])
 })
+
+
+test('keep one photo and compare the other two after a save, from either side', () => {
+  for (const [choice, kept, pair] of [
+    ['keepLeft', '1', ['3', '2']],
+    ['keepRight', '2', ['1', '3']]
+  ]) {
+    const shots = [shot(1), shot(2), shot(3)]
+    const first = startRound(shots)
+    const before = structuredClone(first)
+    const result = advance(first, choice)
+    assert.deepEqual(first, before)
+    assert.deepEqual([...result.changes], [[kept, 'keep']])
+    applyDecisions(shots.filter(s => result.changes.has(s.id)), result.changes)
+    const resumed = JSON.parse(JSON.stringify(result.round))
+    assert.deepEqual(resumed.pair, pair)
+    assert.equal(resumed.seen, 3)
+    assert.throws(() => advance(resumed, choice))
+    const last = advance(resumed, 'left')
+    assert.deepEqual(last.round.pair, [])
+    applyDecisions(shots.filter(s => last.changes.has(s.id)), last.changes)
+    assert.deepEqual(reviewSummary(shots, 3).picks, [kept, pair[0]].sort())
+    // Restore the two decision snapshots just as review undo does.
+    for (const change of [last, result]) {
+      for (const s of shots) if (change.changes.has(s.id)) s.decision = 'undecided'
+    }
+    assert.deepEqual(startRound(shots), before)
+  }
+})
