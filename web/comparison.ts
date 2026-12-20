@@ -4,6 +4,7 @@ export interface Round {
   // Keep the original alternatives accessible across passes.
   pool?: string[]
   pass?: number
+  fromPicks?: boolean
   avoid?: [string, string][]
   ids: string[]
   pair: string[]
@@ -56,6 +57,7 @@ export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undeci
   const round: Round = { ids, pair: [], seen: 0, steps: 0 }
   if (source === 'keep') {
     // Keep the filmstrip chronological. Shuffle the comparison queue only once.
+    round.fromPicks = true
     round.pool = ids.slice()
     const links = new Map(eligible.map(s => [s.id, s.keptWith]))
     const avoid = new Map<string, string>()
@@ -83,8 +85,6 @@ export function repeatRound(round: Round, shots: Shot[], missing: Set<string>) {
   return { ...next, pool, pass: (round.pass ?? 1) + 1 }
 }
 
-// The survivor is provisional until the last challenger. A tie retires both
-// candidates, leaving a possible unpaired final shot for an explicit decision.
 export function advance(round: Round, choice: Choice) {
   const { pair, steps } = round
   let { ids, seen } = round
@@ -101,20 +101,17 @@ export function advance(round: Round, choice: Choice) {
     changes.set(pair[challenger], 'keep')
     next = pair.slice()
     next[challenger] = ids[seen++]
-  } else if (choice === 'left' || choice === 'right') {
-    const winner = choice === 'left' ? 0 : 1
-    changes.set(pair[1 - winner], 'skip')
-    if (seen === ids.length) {
-      changes.set(pair[winner], 'keep')
-      next = []
-    } else {
-      next = pair.slice()
-      challenger = 1 - winner
-      next[challenger] = ids[seen++]
-    }
   } else {
-    for (const id of pair) changes.set(id, choice)
+    if (choice === 'left' || choice === 'right') {
+      changes.set(pair[0], choice === 'left' ? 'keep' : 'skip')
+      changes.set(pair[1], choice === 'right' ? 'keep' : 'skip')
+    } else {
+      for (const id of pair) changes.set(id, choice)
+    }
     next = ids.slice(seen, seen + 2)
+    // An unpaired pick advances without a second confirmation. A new shot
+    // still needs a decision before it can become a timeline pick.
+    if (round.fromPicks && next.length === 1) next = []
     seen += next.length
   }
   // One shot can stay in place, which can change the planned pairings.

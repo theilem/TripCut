@@ -106,23 +106,25 @@ test('paused import retains all decisions and retries just missing picks in eith
 })
 
 const { comparisonTarget, startRound, repeatRound, advance, applyDecisions } = require('../build/comparison')
-test('six-shot burst takes five choices, preserves sides and can undo the final choice', () => {
-  let round = startRound(Array.from({ length: 6 }, (_, i) => shot(i)))
-  const decisions = new Map()
-  for (let i = 0; i < 5; i++) {
-    assert.equal(round.pair[1], '1')
-    const before = JSON.stringify(round)
-    const result = advance(round, 'right')
-    assert.equal(JSON.stringify(round), before)
-    if (i === 4) assert.equal(advance(round, 'left').changes.get('5'), 'keep')
-    result.changes.forEach((v,k) => decisions.set(k,v))
-    round = result.round
+test('six photos play three disjoint matches, a semi-final with a bye and a final', t => {
+  t.mock.method(Math, 'random', () => 0.999)
+  const shots = Array.from({ length: 6 }, (_, i) => shot(i))
+  let round = startRound(shots)
+  for (const pairs of [[['0','1'], ['2','3'], ['4','5']], [['1','3']], [['3','5']]]) {
+    for (const pair of pairs) {
+      assert.deepEqual(round.pair, pair)
+      const before = structuredClone(round)
+      const result = advance(round, 'right')
+      assert.deepEqual(round, before)
+      assert.deepEqual([...result.changes], [[pair[0], 'skip'], [pair[1], 'keep']])
+      applyDecisions(shots.filter(s => result.changes.has(s.id)), result.changes)
+      round = JSON.parse(JSON.stringify(result.round))
+    }
+    assert.deepEqual(round.pair, [])
+    round = repeatRound(round, shots, new Set())
   }
-  assert.equal(round.steps, 5)
-  assert.deepEqual(round.pair, [])
-  assert.equal(decisions.size, 6)
-  assert.equal(decisions.get('1'), 'keep')
-  assert.equal([...decisions.values()].filter(v => v === 'skip').length, 5)
+  assert.equal(round, undefined)
+  assert.deepEqual(reviewSummary(shots, 3).picks, ['5'])
 })
 
 test('mixed moment protects picks and GPS, includes Live, and handles ties and a singleton', () => {
@@ -149,7 +151,10 @@ test('long day resumes a comparison without repeating or losing challengers', ()
   let round = startRound(Array.from({length: 360}, (_, i) => shot(i)))
   const visited = new Set()
   while (round.pair.length) {
-    round.pair.forEach(id => visited.add(id))
+    round.pair.forEach(id => {
+      assert.ok(!visited.has(id))
+      visited.add(id)
+    })
     round = advance(JSON.parse(JSON.stringify(round)), ['left','right','keep'][round.steps%3]).round
   }
   assert.equal(visited.size,360)
@@ -175,8 +180,7 @@ test('multiple passes preserve picks until an explicit choice and retain earlier
   assert.equal(round.pass,2)
   assert.equal(repeatRound(round,shots,new Set()),undefined)
   choose('left')
-  choose('keep')
-  choose('skip')
+  choose('left')
   assert.deepEqual(reviewSummary(shots,3).picks,['0','4','6'])
   shots[2].decision = 'keep'
   round = repeatRound(round,shots,new Set(['4']))
@@ -218,20 +222,30 @@ test('repeat rounds shuffle the queue and avoid pairs kept together, even with a
         assert.deepEqual(advance(resumed,'keep'),advance(next,'keep'))
         next = advance(resumed,'keep').round
       }
-      assert.equal(new Set(visited).size,n)
+      assert.equal(visited.length, n - n % 2)
+      assert.equal(new Set(visited).size, visited.length)
+      if (n % 2) assert.equal(shots[Number(next.ids.at(-1))].decision, 'keep')
     }
     assert.ok(orders.size > 1)
     assert.deepEqual(shots,original)
   }
 })
 
-test('a survivor keeps its side and gets a fresh challenger before a rematch', () => {
+test('a saved legacy survivor finishes its current match and waits for the next round', () => {
+  const prior = {ids:['a','b','c','d','e'], pair:['c','b'], seen:3, steps:1}
+  const { round, changes } = advance(prior, 'right')
+  assert.deepEqual([...changes], [['c','skip'], ['b','keep']])
+  assert.deepEqual(round.pair, ['d','e'])
+  assert.deepEqual(advance(round, 'left').round.pair, [])
+})
+
+test('keeping one side avoids a rematch when replacing that side', () => {
   const prior = {ids:['a','b','c','d'], pair:['a','b'], seen:2, steps:0,
     avoid:[['b','c'],['c','b']]}
-  const next = advance(prior,'right').round
+  const next = advance(prior,'keepLeft').round
   assert.deepEqual(prior.ids,['a','b','c','d'])
   assert.deepEqual(next.pair,['d','b'])
-  assert.deepEqual(advance(next,'right').round.pair,['c','b'])
+  assert.deepEqual(advance(next,'right').round.pair,['c'])
 })
 
 test('comparison follows the current moment, skips ineligible groups and wraps after decisions', () => {

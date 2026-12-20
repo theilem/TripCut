@@ -66,15 +66,15 @@ Press **C** in the grid or enlarged preview to compare the current moment. If fe
 
 For a custom pair or larger set, move with **←** and **→**, press **M** to select or deselect each still, then press **C**. Cmd-click also toggles selection across moments. Live Photos count as one shot. Videos and unavailable items stay out of comparisons. The first pass leaves existing picks untouched.
 
-After a round, press **N** to compare the next eligible moment or **Enter** to return to review. Choose **Compare picks again** (C) to narrow the selection further. Earlier alternatives remain in the filmstrip. To compare picks from multiple moments, return to the review, open **Picks**, then choose **Compare all picks** or Cmd-click a subset. Starting another pass leaves the picks in place until you explicitly skip a photo or prefer its neighbour.
+Each round pairs photos once. With eight photos, choose between 1 and 2, then 3 and 4, then 5 and 6, then 7 and 8. Press **C** to start the next round with the winners. Stop whenever you have enough picks with **N** for the next eligible moment or **Enter** to return to review. Earlier alternatives remain in the filmstrip. To compare picks from multiple moments, return to the review, open **Picks**, then choose **Compare all picks** or Cmd-click a subset. Starting another pass leaves the picks in place until you explicitly skip a photo or prefer its neighbour.
 
 - The first pass follows capture order. Subsequent rounds and comparisons from Picks shuffle the queue and avoid pairing photos kept together when another pairing is available. The filmstrip and timeline stay in capture order. Resuming a round preserves the shuffled queue.
-- Use **←** or **→** to prefer one side and skip the other. The survivor stays on its side for the next comparison. Winning the last comparison keeps the survivor.
+- Use **←** or **→** to prefer one side and skip the other. The winner is kept immediately and waits for the next round.
 - **Shift+←** keeps A and replaces it with the next photo. **Shift+→** does the same for B. The other photo stays in place. For example, with 1 and 2 on screen, Shift+← keeps 1 and shows 3 on the left against 2 on the right. These controls appear while another photo is waiting.
-- **↑** or **K** keeps both for the next pass. **↓** or **S** skips both. The same keys work on a lone remaining shot. When the zoom slider has focus, the arrows adjust zoom.
+- **↑** or **K** keeps both for the next pass. **↓** or **S** skips both. Use the same keys to decide on an unpaired shot in the first pass. In rounds of existing picks, an unpaired photo advances automatically. When the zoom slider has focus, the arrows adjust zoom.
 - Use linked zoom and drag to inspect the same area in both images. **Fit** resets the view. Choose **▶ Live** to play a Live Photo.
 - Click a skipped photo in the filmstrip to recover an alternative. Cmd+Z and Cmd+Shift+Z undo and redo decisions during the session.
-- **Save & close** preserves the current pair for **Resume review**. **All shots** or Escape ends the round and returns to the grid with completed decisions intact. An unfinished survivor keeps its previous decision.
+- **Save & close** preserves the current pair for **Resume review**. **All shots** or Escape ends the round and returns to the grid with completed decisions intact. The current pair keeps its previous decisions.
 
 Motion previews may need iCloud. They are cached temporarily for this session and do not add clips to the project.
 

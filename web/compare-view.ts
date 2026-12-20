@@ -128,11 +128,13 @@ export function comparisonView(actions: Actions) {
     const finished = !round.pair.length
     const pass = round.pass ?? 1
     $('compareTitle').textContent = (finished ? 'Picks' : 'Compare') + ' · Round ' + pass
-    $('compareProgress').textContent = round.seen + ' of ' + round.ids.length + ' seen · ' +
-      round.steps + (round.steps === 1 ? ' decision' : ' decisions')
+    const bye = finished && round.fromPicks && round.seen < round.ids.length
+    $('compareProgress').textContent = finished
+      ? 'Round complete' + (bye ? ' · One unpaired pick advanced' : '')
+      : round.seen + ' of ' + round.ids.length + ' seen'
     $('compareSummary').textContent = (picks.length ? picks.length + ' kept · ~' + length + ' s' : 'No picks yet') +
       ' · ' + skipped + ' skipped · ' + undecided + ' undecided' +
-      (round.pair.length === 2 ? ' · Prefer skips the other shot. Click a skipped shot below to recover it.' :
+      (round.pair.length === 2 ? ' · The winner advances. Click a skipped shot below to recover it.' :
         ' · Click a skipped shot below to recover it.')
     const showing = round.pair
     thumbs.disconnect()
@@ -156,15 +158,15 @@ export function comparisonView(actions: Actions) {
         pairButtons.push(control('Keep B ⇧→', 'Shift+ArrowRight', () => actions.choose('keepRight'), true))
     } else {
       const available = picks.filter(id => !missing.has(id))
+      if (available.length > 1)
+        control('Round ' + (pass + 1) + ' · ' + available.length + ' picks · C', 'c', () => {
+          fit()
+          actions.repeat()
+        })
       if (next) control('Next moment · N', 'n', () => {
         fit()
         next()
-      })
-      if (available.length > 1)
-        control('Compare ' + available.length + ' picks again · C', 'c', () => {
-          fit()
-          actions.repeat()
-        }, !!next)
+      }, available.length > 1)
       control('Return to review · Enter', 'Enter', () => actions.leave(false), !!next || available.length > 1)
       for (const id of picks) {
         const shot = shots.get(id)!
@@ -172,7 +174,7 @@ export function comparisonView(actions: Actions) {
         const caption = document.createElement('figcaption')
         img.alt = 'Kept photo'
         img.dataset.id = id
-        caption.textContent = '✓ Kept · ' + (shot.date.slice(11,19) || 'Undated') +
+        caption.textContent = (bye && id === round.ids.at(-1) ? 'Advanced unpaired · ' : '✓ Kept · ') + (shot.date.slice(11,19) || 'Undated') +
           (missing.has(id) ? ' · Unavailable' : '')
         figure.append(img, caption)
         pair.append(figure)
@@ -229,7 +231,7 @@ export function comparisonView(actions: Actions) {
     if (!finished) transform()
     const scroll = strip.scrollLeft
     strip.replaceChildren()
-    const upcoming = new Set(round.ids.slice(round.seen))
+    const upcoming = new Set(finished ? [] : round.ids.slice(round.seen))
     for (const shot of all) {
       const b = document.createElement('button'), img = new Image()
       const active = round.pair.includes(shot.id)
