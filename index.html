@@ -477,6 +477,11 @@
     <label id="albumFields">Album name
       <input id="albumName" aria-describedby="albumStatus" autocomplete="off" required />
     </label>
+    <label id="albumPair" hidden>
+      <input id="albumIncludeSkipped" type="checkbox" />
+      Also create a skipped items album
+      <small id="albumSkippedPreview"></small>
+    </label>
     <small role="status" id="albumStatus"></small>
     <button type="button" class="light" id="albumSuggestion" hidden></button>
     <div class="row">

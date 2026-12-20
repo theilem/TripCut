@@ -25,6 +25,7 @@ interface Controls {
   albumDialog: HTMLDialogElement
   albumForm: HTMLFormElement
   albumName: HTMLInputElement
+  albumIncludeSkipped: HTMLInputElement
   albumCreate: HTMLButtonElement
   albumCancel: HTMLButtonElement
   albumSuggestion: HTMLButtonElement

@@ -10,18 +10,25 @@ const errors = {
   unknown: 'TripCut could not confirm creation. Check Apple Photos before trying again to avoid a duplicate.'
 }
 
-export function openAlbum(draft: Draft, created: () => void, finish: () => void) {
-  const { picks } = importPlan(draft)
-  showAlbum(picks, 'Skipped, undecided and GPS-only items stay out.', created, finish)
-}
+const suffix = ' – Skipped'
+const itemCount = (n: number) => n + (n === 1 ? ' item' : ' items')
 
-export function openSkippedAlbum(draft: Draft, created: () => void, finish: () => void) {
+function skippedIds(draft: Draft) {
   const skipped = new Set(draft.shots.filter(s => s.decision === 'skip').map(s => s.id))
   // An ambiguous duplicate in a saved draft must never put a pick in this album.
   for (const shot of draft.shots) if (shot.decision !== 'skip') skipped.delete(shot.id)
+  return [...skipped]
+}
+
+export function openAlbum(draft: Draft, created: () => void, finish: () => void) {
+  const { picks } = importPlan(draft)
+  showAlbum(picks, 'Only kept items go into this album.', created, { finish, skipped: skippedIds(draft) })
+}
+
+export function openSkippedAlbum(draft: Draft, created: () => void, finish: () => void) {
   const project = $('projectName').value.trim()
-  showAlbum([...skipped], 'Only items marked Skipped are included. Nothing will be deleted.',
-    created, finish, project ? project + ' – Skipped' : 'Skipped')
+  showAlbum(skippedIds(draft), 'Only items marked Skipped are included. Nothing will be deleted.',
+    created, { finish, initialName: project ? project + suffix : 'Skipped' })
 }
 
 export function openTimelineAlbum(timeline: Clip[], created: () => void) {
@@ -35,35 +42,58 @@ export function openTimelineAlbum(timeline: Clip[], created: () => void) {
   let details = 'Each original appears once, without timeline edits or trims.'
   if (skipped) details += ' ' + skipped + (skipped === 1 ? ' clip has' : ' clips have') +
     ' no Photos identifier and will be skipped.'
-  showAlbum([...ids], details, created, undefined, $('projectName').value.trim())
+  showAlbum([...ids], details, created, { initialName: $('projectName').value.trim() })
 }
 
 const key = (name: string) => name.trim().normalize().toLowerCase()
 
-function suggestion(name: string, taken: Set<string>) {
-  if (!taken.has(key(name))) return ''
+function suggestion(name: string, conflict: (candidate: string) => string) {
+  if (!conflict(name)) return ''
   const numbered = name.match(/^(.+) \(([1-9]\d*)\)$/)
-  const base = numbered && taken.has(key(numbered[1])) ? numbered[1] : name
+  const base = numbered && conflict(numbered[1]) ? numbered[1] : name
   let n = 2
-  while (taken.has(key(base + ' (' + n + ')'))) n++
+  while (conflict(base + ' (' + n + ')')) n++
   return base + ' (' + n + ')'
 }
 
-function showAlbum(assets: string[], details: string, created: () => void, finish?: () => void, initialName = '') {
+interface AlbumOptions {
+  finish?: () => void
+  initialName?: string
+  skipped?: string[]
+}
+
+function showAlbum(assets: string[], details: string, created: () => void, options: AlbumOptions) {
   if (!assets.length) return
+  const { finish, initialName = '', skipped = [] } = options
   const dialog = $('albumDialog'), title = $('albumName'), submit = $('albumCreate')
   const cancel = $('albumCancel'), status = $('albumStatus')
-  const count = assets.length + (assets.length === 1 ? ' item' : ' items')
+  const count = itemCount(assets.length)
+  const include = $('albumIncludeSkipped')
+  include.checked = include.disabled = false
+  $('albumPair').hidden = !skipped.length
+  const paired = () => skipped.length > 0 && include.checked
   const use = $('albumSuggestion')
   let pending = false, complete = false, edited = false, ready = false
   let taken = new Set<string>()
-  $('albumHeading').textContent = 'Create album in Apple Photos'
+  function preview() {
+    const name = title.value.trim()
+    $('albumHeading').textContent = paired() ? 'Create two albums in Apple Photos' : 'Create album in Apple Photos'
+    submit.textContent = paired() ? 'Create both albums' : 'Create album'
+    $('albumSkippedPreview').textContent = itemCount(skipped.length) +
+      (name ? ' in “' + name + suffix + '”' : ' · Adds “' + suffix.trim() + '” to the name')
+  }
+  function conflict(name: string) {
+    if (!name) return ''
+    if (taken.has(key(name))) return name
+    return paired() && taken.has(key(name + suffix)) ? name + suffix : ''
+  }
   $('albumDetails').textContent = 'Add ' + count + ' to a new album. ' + details + ' Your originals and timeline stay unchanged.'
   $('albumFields').hidden = false
   $('albumFinish').hidden = true
   status.textContent = 'Checking album names…'
   use.hidden = true
   title.value = initialName
+  preview()
   title.disabled = false
   submit.hidden = false
   submit.disabled = true
@@ -71,20 +101,23 @@ function showAlbum(assets: string[], details: string, created: () => void, finis
   cancel.disabled = false
   function checkName(prefill = false) {
     const name = title.value.trim()
-    const next = suggestion(name, taken)
+    const duplicate = conflict(name)
+    const next = suggestion(name, conflict)
     if (next && prefill) {
       title.value = next
       title.select()
     }
+    preview()
     use.hidden = !next || prefill
     use.textContent = next ? 'Use “' + next + '”' : ''
-    status.textContent = next ? '“' + name + '” already exists in Photos. ' +
+    status.textContent = next ? '“' + duplicate + '” already exists in Photos. ' +
       (prefill ? 'We suggested an available name. You can edit it.' : 'Use the suggestion or enter another name.') : ''
     submit.disabled = !name || !use.hidden
   }
-  title.oninput = () => {
+  include.onchange = title.oninput = () => {
     edited = true
     if (ready) checkName()
+    else preview()
   }
   use.onclick = () => {
     checkName(true)
@@ -100,14 +133,16 @@ function showAlbum(assets: string[], details: string, created: () => void, finis
   $('albumForm').onsubmit = async e => {
     e.preventDefault()
     const name = title.value.trim()
-    if (!ready || !name || pending || complete || taken.has(key(name))) return
+    if (!ready || !name || pending || complete || conflict(name)) return
+    const both = paired()
+    const request = both ? { title: name, picks: assets, skipped } : { title: name, assets }
     pending = true
-    cancel.disabled = submit.disabled = title.disabled = true
-    status.textContent = 'Creating album in Apple Photos…'
-    const result = await post('create-album', JSON.stringify({ title: name, assets }))
+    include.disabled = cancel.disabled = submit.disabled = title.disabled = true
+    status.textContent = both ? 'Creating both albums in Apple Photos…' : 'Creating album in Apple Photos…'
+    const result = await post('create-album', JSON.stringify(request))
       .catch(() => ({ status: 'unknown' as const }))
     pending = false
-    cancel.disabled = false
+    include.disabled = cancel.disabled = false
     if (result.status === 'duplicate') {
       taken = new Set(result.titles.map(key))
       title.disabled = false
@@ -123,12 +158,13 @@ function showAlbum(assets: string[], details: string, created: () => void, finis
     }
     complete = true
     created()
-    $('albumHeading').textContent = 'Album created'
-    $('albumDetails').textContent = '“' + name + '” contains ' + count + ' in Apple Photos.'
+    $('albumHeading').textContent = both ? 'Both albums created' : 'Album created'
+    $('albumDetails').textContent = '“' + name + '” contains ' + count + ' in Apple Photos.' +
+      (both ? ' “' + name + suffix + '” contains ' + itemCount(skipped.length) + '.' : '')
     status.textContent = finish
       ? 'Go back to review to create another album or add picks to the timeline. Finish review clears the draft and returns to Browse Photos.'
       : 'Later changes to the timeline won’t change this album.'
-    $('albumFields').hidden = submit.hidden = true
+    $('albumPair').hidden = $('albumFields').hidden = submit.hidden = true
     $('albumFinish').hidden = !finish
     cancel.textContent = finish ? 'Back to review' : 'Done'
     cancel.focus()

@@ -10,7 +10,7 @@ struct BrowserRequest: Decodable {
     var album, filter, from, through, asset: String?
     var offset, pixels: Int?
     var tripZone, albumTitle: String?
-    var assets: [String]?
+    var assets, picks, skipped: [String]?
     var kind: String?
     var includeAlbums, network: Bool?
 
@@ -128,28 +128,38 @@ struct BrowserRequest: Decodable {
     // Resolve every pick before asking PhotoKit to create anything. Fetch order is
     // unspecified, so rebuild the selection in the order shown in review.
     private func createAlbum() -> Never {
-        guard let title = albumTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !title.isEmpty, let ids = assets, !ids.isEmpty, Set(ids).count == ids.count
+        guard let title = albumTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty
         else { finish("invalid") }
+        let groups: [(String, [String])]
+        if let assets, picks == nil, skipped == nil {
+            groups = [(title, assets)]
+        } else if let picks, let skipped, assets == nil {
+            groups = [(title, picks), (title + " – Skipped", skipped)]
+        } else { finish("invalid") }
+        let ids = groups.flatMap { $0.1 }
+        guard groups.allSatisfy({ !$0.1.isEmpty }), Set(ids).count == ids.count else { finish("invalid") }
         let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
         var byID = [String: PHAsset]()
         result.enumerateObjects { item, _, _ in
             if !item.isHidden { byID[item.localIdentifier] = item }
         }
-        let picks = ids.compactMap { byID[$0] }
-        guard picks.count == ids.count else { finish("missing") }
+        guard byID.count == ids.count else { finish("missing") }
+        let albums = groups.map { name, group in (name, group.compactMap { byID[$0] }) }
         // The user may have left the dialog open while another album was created.
         let titles = albumTitles()
-        if titles.contains(where: { $0.lowercased() == title.lowercased() }) {
+        let requested = Set(groups.map { $0.0.lowercased() })
+        if titles.contains(where: { requested.contains($0.lowercased()) }) {
             finish("duplicate", ["titles": titles])
         }
         do {
             try PHPhotoLibrary.shared().performChangesAndWait {
-                let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
-                album.addAssets(picks as NSArray)
+                for (name, items) in albums {
+                    let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: name)
+                    album.addAssets(items as NSArray)
+                }
             }
         } catch { finish("failed") }
-        finish("ok", ["count": picks.count])
+        finish("ok", ["count": ids.count])
     }
 
     func run() -> Never {

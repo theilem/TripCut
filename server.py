@@ -72,21 +72,29 @@ album_lock=threading.Lock()
 
 def create_album(request):
  title=request.get('title')
- assets=request.get('assets')
- if (not isinstance(title,str) or not title.strip() or not isinstance(assets,list) or not assets
-     or not all(isinstance(asset,str) and asset.strip() for asset in assets)
-     or len(set(assets))!=len(assets)):
+ # Keep paired requests distinct so an older server cannot create just one album.
+ paired='picks' in request or 'skipped' in request
+ keys=('picks','skipped') if paired else ('assets',)
+ if not isinstance(title,str) or not title.strip() or (paired and 'assets' in request):
   return dict(status='invalid')
+ data=dict(action='createAlbum',albumTitle=title.strip())
+ seen=set()
+ for key in keys:
+  ids=request.get(key)
+  if not isinstance(ids,list) or not ids:return dict(status='invalid')
+  for asset in ids:
+   if not isinstance(asset,str) or not asset.strip() or asset in seen:return dict(status='invalid')
+   seen.add(asset)
+  data[key]=ids
  # Album creation is one explicit operation, separate from read-only browse batches.
  with tempfile.TemporaryDirectory(dir=root) as folder:
   work=Path(folder)
-  data=dict(action='createAlbum',albumTitle=title.strip(),assets=assets)
   (work/'request.json').write_text(json.dumps(data))
   # Serialize the helper's name check and creation across TripCut tabs.
   with album_lock:response=photos_helper(work)
   if response['status']=='duplicate':return dict(status='duplicate',titles=response['matches']['titles'])
   if response['status']!='ok':return dict(status=response['status'])
-  if response['matches'].get('count')!=len(assets):return dict(status='unknown')
+  if response['matches'].get('count')!=len(seen):return dict(status='unknown')
   return dict(status='ok')
 
 def browse_photos(request):

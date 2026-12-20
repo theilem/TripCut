@@ -255,3 +255,74 @@ test('skipped album works without picks and never includes a cleared decision', 
   await submit()
   assert.deepEqual(calls,[{title:'Skipped',assets:['b']}])
 })
+
+test('paired albums are opt-in, share a collision-free name and submit once', async t => {
+  const { draft, name, submit } = fixture()
+  const include = element('albumIncludeSkipped')
+  const requests = []
+  const titles = ['Munich – Skipped','Munich (2)']
+  let created = 0
+  t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return {status:'ok',titles}
+    requests.push(JSON.parse(body))
+    return requests.length === 1
+      ? {status:'duplicate',titles:[...titles,'Munich (3) – Skipped']}
+      : {status:'ok'}
+  })
+  const open = () => openAlbum(draft,()=>created++,()=>{})
+  open()
+  await Promise.resolve()
+  assert.equal(element('albumPair').hidden,false)
+  assert.equal(include.checked,false)
+  name.value = 'Munich'
+  name.oninput()
+  assert.equal(element('albumCreate').disabled,false)
+  include.checked = true
+  include.onchange()
+  assert.match(element('albumStatus').textContent,/Munich – Skipped/)
+  await submit()
+  assert.deepEqual(requests,[])
+  element('albumSuggestion').onclick()
+  assert.equal(name.value,'Munich (3)')
+  assert.match(element('albumSkippedPreview').textContent,/1 item.*Munich \(3\) – Skipped/)
+  await submit()
+  assert.equal(created,0)
+  assert.equal(name.value,'Munich (4)')
+  assert.equal(include.checked,true)
+  const pending = submit()
+  assert.equal(include.disabled,true)
+  await submit()
+  await pending
+  assert.deepEqual(requests,['Munich (3)','Munich (4)'].map(title=>({title,picks:['0','4','5'],skipped:['1']})))
+  assert.equal(created,1)
+  assert.match(element('albumDetails').textContent,/Munich \(4\).*3 items.*Munich \(4\) – Skipped.*1 item/)
+  element('albumCancel').onclick()
+  open()
+  assert.equal(include.checked,false)
+  element('albumCancel').onclick()
+  draft.shots[1].decision = 'undecided'
+  open()
+  assert.equal(element('albumPair').hidden,true)
+})
+
+test('turning off the skipped album option submits only the picks', async t => {
+  const { draft, name, submit } = fixture()
+  const include = element('albumIncludeSkipped')
+  const calls = []
+  t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return {status:'ok',titles:['Day – Skipped']}
+    calls.push(JSON.parse(body))
+    return {status:'ok'}
+  })
+  openAlbum(draft,()=>{},()=>{})
+  await Promise.resolve()
+  include.checked = true
+  include.onchange()
+  name.value = 'Day'
+  name.oninput()
+  assert.equal(element('albumCreate').disabled,true)
+  include.checked = false
+  include.onchange()
+  await submit()
+  assert.deepEqual(calls,[{title:'Day',assets:['0','4','5']}])
+})

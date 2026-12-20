@@ -52,7 +52,9 @@ TripCut checks album names in Apple Photos. If **Munich** and **Munich (2)** alr
 
 From the timeline, choose **Export album…** beside **Export MP4**. Check the album name and item count, then choose **Create album**. Each Photos original appears once, without movie edits or trims. TripCut saves the Photos identifier for new **Copy originals now** imports so you can include them too. Files and older copies without a Photos identifier are skipped. The dialog shows how many clips will be skipped. The button is disabled if no clip has a Photos identifier.
 
-Before adding picks to the timeline, choose **Picks album…** or **Skipped items album…** in the review grid. Each album includes only items with that decision across all moments and filters, including videos and Live Photos. Undecided and GPS-only items stay out. Check the count and name, then confirm with **Create album**. To create both albums, choose **Back to review** after the first one and create the other.
+Before adding picks to the timeline, choose **Picks album…** or **Skipped items album…** in the review grid. Each album includes only items with that decision across all moments and filters, including videos and Live Photos. Undecided and GPS-only items stay out. Check the count and name, then confirm with **Create album**.
+
+To create both at once, choose **Picks album…** and tick **Also create a skipped items album**. Enter the name once. For example, **Munich** creates **Munich** and **Munich – Skipped**. Check both counts and choose **Create both albums**. TripCut checks both names and submits one Photos transaction. The checkbox starts unchecked and only appears when you have both picks and skipped items.
 
 The skipped album lets you review your decisions in Photos. TripCut never deletes anything from Photos. If you change your mind in TripCut later, the album still reflects your decisions at the time you created it.
 

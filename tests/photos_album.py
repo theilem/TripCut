@@ -14,8 +14,10 @@ import server
 # AGENTS.md before updating this allowlist. No PhotoKit calls run in this test.
 ALBUM_WRITE = """
     try PHPhotoLibrary.shared().performChangesAndWait {
-        let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
-        album.addAssets(picks as NSArray)
+        for (name, items) in albums {
+            let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: name)
+            album.addAssets(items as NSArray)
+        }
     }
 """
 WRITE_API = re.compile(r'\b(?:performChanges(?:AndWait)?|PH\w*(?:Change|Creation)Request|addAssets)\b')
@@ -53,6 +55,10 @@ def check():
         for bad in [{}, dict(title=' ', assets=ids), dict(title='Test', assets=[]),
                     dict(title='Test', assets=['a', 'a']), dict(title='Test', assets=[None])]:
             assert server.create_album(bad)['status'] == 'invalid'
+        pair = dict(title='Munich', picks=['a','b'], skipped=['c'])
+        for bad in [dict(pair, picks=[]), dict(pair, skipped=[]), dict(pair, skipped=['b']),
+                    dict(pair, skipped=['c','c']), dict(pair, assets=ids), dict(request, skipped=['c'])]:
+            assert server.create_album(bad)['status'] == 'invalid'
         for action in ['createAlbum', 'addAssets', 'deleteAssets', 'deleteAlbums', 'editMetadata']:
             try:
                 server.browse_photos(dict(request, action=action))
@@ -69,6 +75,15 @@ def check():
         helper.side_effect = create
         # Even with an existing album ID supplied, only a new album can be targeted.
         assert server.create_album(dict(request, album='existing', action='addAssets')) == dict(status='ok')
+        helper.assert_called_once()
+        def create_pair(work):
+            data = json.loads((work/'request.json').read_text())
+            assert data == dict(action='createAlbum', albumTitle='Munich', picks=['a','b'], skipped=['c'])
+            return dict(status='ok', matches=dict(count=3))
+
+        helper.reset_mock()
+        helper.side_effect = create_pair
+        assert server.create_album(pair) == dict(status='ok')
         helper.assert_called_once()
         helper.side_effect = None
         titles = ['München', 'München (2)']
