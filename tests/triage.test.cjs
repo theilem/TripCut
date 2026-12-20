@@ -105,7 +105,7 @@ test('paused import retains all decisions and retries just missing picks in eith
   assert.ok(!changed.picks.includes('0'))
 })
 
-const { startRound, repeatRound, advance, applyDecisions } = require('../build/comparison')
+const { comparisonTarget, startRound, repeatRound, advance, applyDecisions } = require('../build/comparison')
 test('six-shot burst takes five choices, preserves sides and can undo the final choice', () => {
   let round = startRound(Array.from({ length: 6 }, (_, i) => shot(i)))
   const decisions = new Map()
@@ -232,4 +232,30 @@ test('a survivor keeps its side and gets a fresh challenger before a rematch', (
   assert.deepEqual(prior.ids,['a','b','c','d'])
   assert.deepEqual(next.pair,['d','b'])
   assert.deepEqual(advance(next,'right').round.pair,['c','b'])
+})
+
+test('comparison follows the current moment, skips ineligible groups and wraps after decisions', () => {
+  const groups = [[shot(1), shot(2)], [shot(3), shot(4)], [shot(5), shot(6), shot(7)]]
+  groups[1][1].video = true
+  groups[2][1].live = true
+  const target = (id, filter = 'all') =>
+    comparisonTarget(groups, id, filter, new Set(), new Set(['5'])).shots.map(s => s.id)
+  assert.deepEqual(target('1'), ['1', '2'])
+  assert.deepEqual(target('3', 'undecided'), ['6', '7'])
+  groups[2][1].decision = 'keep'
+  assert.deepEqual(target('6'), ['1', '2'])
+  groups[0][0].decision = 'skip'
+  assert.deepEqual(target('6'), [])
+  assert.deepEqual(target('1', 'skip'), [])
+})
+
+test('explicit marks take priority across moments, even with just one selected', () => {
+  const groups = [[shot(1), shot(2)], [shot(3), shot(4)]]
+  const target = (ids, filter = 'all') =>
+    comparisonTarget(groups, '1', filter, new Set(ids), new Set()).shots.map(s => s.id)
+  assert.deepEqual(target(['4']), ['4'])
+  assert.deepEqual(target(['4', '1']), ['1', '4'])
+  groups.flat().forEach(s => s.decision = 'keep')
+  assert.deepEqual(target([], 'keep'), ['1', '2', '3', '4'])
+  assert.deepEqual(target(['2', '3'], 'keep'), ['2', '3'])
 })

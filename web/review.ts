@@ -1,7 +1,7 @@
 import { displayDate } from './dates'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
-import { advance, applyDecisions, repeatRound, startRound, type Round, type Choice } from './comparison'
+import { advance, applyDecisions, canCompare, comparisonTarget, repeatRound, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
@@ -227,10 +227,9 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       const pick = progress ? (progress.ready.has(shot.id) ? '✓ Ready' : 'Keep · Pending') : '✓ Keep'
       card.lastElementChild!.textContent = shot.decision === 'keep' ? pick : labels[shot.decision]
     }
-    const allPicks = draft.filter === 'keep' && !subset.size
-    const n = allPicks ? visible.filter(eligible).length : subset.size
-    $('compareSelected').disabled = n < 2
-    $('compareSelected').textContent = (allPicks ? 'Compare all picks' : 'Compare selected') + (n ? ' (' + n + ')' : '')
+    const { label, shots } = target()
+    $('compareSelected').disabled = shots.length < 2
+    $('compareSelected').textContent = label + (shots.length ? ' (' + shots.length + ')' : '') + ' · C'
     for (const [group, b] of compareButtons) {
       const n = group.filter(eligible).length
       b.hidden = n < 2
@@ -276,7 +275,14 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
   }
 
   const compareButtons = new Map<Shot[], HTMLButtonElement>()
-  const eligible = (shot: Shot) => !shot.video && shot.decision === (draft.filter === 'keep' ? 'keep' : 'undecided') && !unavailable.has(shot.id)
+  const eligible = (shot: Shot) => canCompare(shot, draft.filter, unavailable)
+  const target = () => comparisonTarget(groups, draft.current, draft.filter, subset, unavailable)
+
+  function toggleCandidate(shot: Shot) {
+    if (!subset.delete(shot.id)) subset.add(shot.id)
+    update()
+  }
+
   function render() {
     compareButtons.clear()
     observer.disconnect()
@@ -324,8 +330,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
         const card = button('', () => select(shot.id))
         card.onclick = e => {
           if ((e.metaKey || e.ctrlKey || e.shiftKey) && eligible(shot)) {
-            if (!subset.delete(shot.id)) subset.add(shot.id)
-            update()
+            toggleCandidate(shot)
           } else select(shot.id)
         }
         card.dataset.id = shot.id
@@ -368,7 +373,8 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
 
   function showRound() {
     const canUndo = pool(past.at(-1)?.round) === pool(draft.round)
-    compare.show(draft, canUndo, !!future.length, unavailable)
+    const next = !draft.round!.pair.length && draft.filter !== 'keep' ? target().shots : []
+    compare.show(draft, canUndo, !!future.length, unavailable, next.length ? () => start(next) : undefined)
   }
   function undo(redo = false) {
     const stack = redo ? future : past
@@ -406,8 +412,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     showRound()
     save()
   }
-  $('compareSelected').onclick = () =>
-    start(visible.filter(s => eligible(s) && (!subset.size || subset.has(s.id))))
+  $('compareSelected').onclick = () => start(target().shots)
 
   function applyRound(round: Round, changes: Map<string, Decision>) {
     const shots = draft.shots.filter(s => changes.has(s.id))
@@ -537,7 +542,11 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     const key = e.key.toLowerCase()
     if ((e.metaKey || e.ctrlKey) && key === 'z') undo(e.shiftKey)
     else if (e.metaKey || e.ctrlKey) return
-    else if (key === 'k') decide('keep')
+    else if (key === 'c') $('compareSelected').click()
+    else if (key === 'm') {
+      const shot = active()
+      if (shot && eligible(shot)) toggleCandidate(shot)
+    } else if (key === 'k') decide('keep')
     else if (key === 's') decide('skip')
     else if (key === 'r') decide('route')
     else if (key === 'u') decide('undecided')

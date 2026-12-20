@@ -11,7 +11,7 @@ The launcher installs locked web dependencies on first use and builds the editor
 ## Make a first movie
 
 1. Open **Browse Photos**, select a few shots and choose **Review selection**. For a quick edit, skip review with **Add to timeline** or import files with **Add media**.
-2. Keep the shots you want. Use **Compare** for similar photos. Open **Preview route** to see how skipped shots could fill gaps in the route, then choose **Use route** and **Add picks to timeline**.
+2. Press **C** to compare similar photos side by side. Use **←** or **→** to choose a favourite. Open **Preview route** to see how skipped shots could fill gaps in the route, then choose **Use route** and **Add picks to timeline**.
 3. Select a clip, adjust its motion and map, then press Shift+Space to preview from that clip. Choose **Export MP4** when the movie is ready.
 
 For project handoff, see [storage and backups](#projects-and-privacy), the [module map](#how-it-works), [development workflow](AGENTS.md) and [roadmap](plans/roadmap.md).
@@ -62,9 +62,11 @@ After choosing shots, open **Preview route**. The map includes existing timeline
 
 ### Compare similar shots
 
-Click **Compare** beside a moment, or Cmd-click undecided stills across moments and choose **Compare selected**. Live Photos count as one shot. Videos and unavailable items stay out of comparisons. The first pass leaves existing picks untouched.
+Press **C** in the grid or enlarged preview to compare the current moment. If fewer than two undecided stills are available, TripCut finds the next eligible moment, wrapping to the start. You can also click **Compare** beside a moment.
 
-After a round, the grid shows every kept shot from that comparison. Choose **Compare picks again** (C) to narrow the selection further. Earlier alternatives remain in the filmstrip. To compare picks from multiple moments, return to the review, open **Picks**, then choose **Compare all picks** or Cmd-click a subset. Starting another pass leaves the picks in place until you explicitly skip a photo or prefer its neighbour.
+For a custom pair or larger set, move with **←** and **→**, press **M** to select or deselect each still, then press **C**. Cmd-click also toggles selection across moments. Live Photos count as one shot. Videos and unavailable items stay out of comparisons. The first pass leaves existing picks untouched.
+
+After a round, press **N** to compare the next eligible moment or **Enter** to return to review. Choose **Compare picks again** (C) to narrow the selection further. Earlier alternatives remain in the filmstrip. To compare picks from multiple moments, return to the review, open **Picks**, then choose **Compare all picks** or Cmd-click a subset. Starting another pass leaves the picks in place until you explicitly skip a photo or prefer its neighbour.
 
 - The first pass follows capture order. Subsequent rounds and comparisons from Picks shuffle the queue and avoid pairing photos kept together when another pairing is available. The filmstrip and timeline stay in capture order. Resuming a round preserves the shuffled queue.
 - Use **←** or **→** to prefer one side and skip the other. The survivor stays on its side for the next comparison. Winning the last comparison keeps the survivor.

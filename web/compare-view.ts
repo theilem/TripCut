@@ -115,7 +115,7 @@ export function comparisonView(actions: Actions) {
     fit()
   }
 
-  function show(draft: Draft, undo: boolean, redo: boolean, missing: Set<string>) {
+  function show(draft: Draft, undo: boolean, redo: boolean, missing: Set<string>, next?: () => void) {
     const round = draft.round!
     const shots = new Map(draft.shots.map(s => [s.id, s]))
     const all = (round.pool ?? round.ids).map(id => shots.get(id)!)
@@ -147,12 +147,16 @@ export function comparisonView(actions: Actions) {
       if (both) pairButtons.push(control('Prefer B →', 'arrowright', () => actions.choose('right')))
     } else {
       const available = picks.filter(id => !missing.has(id))
+      if (next) control('Next moment · N', 'n', () => {
+        fit()
+        next()
+      })
       if (available.length > 1)
-        control('Compare ' + available.length + ' picks again', 'c', () => {
+        control('Compare ' + available.length + ' picks again · C', 'c', () => {
           fit()
           actions.repeat()
-        })
-      control('Return to review', 'enter', () => actions.leave(false), available.length > 1)
+        }, !!next)
+      control('Return to review · Enter', 'enter', () => actions.leave(false), !!next || available.length > 1)
       for (const id of picks) {
         const shot = shots.get(id)!
         const figure = document.createElement('figure'), img = new Image()

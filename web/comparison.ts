@@ -1,4 +1,4 @@
-import type { Shot, Decision } from './triage'
+import type { Shot, Decision, Draft } from './triage'
 
 export interface Round {
   // Keep the original alternatives accessible across passes.
@@ -11,6 +11,29 @@ export interface Round {
   steps: number
 }
 export type Choice = 'left' | 'right' | 'keep' | 'skip'
+
+export function canCompare(shot: Shot, filter: Draft['filter'], missing: Set<string>) {
+  return !shot.video && shot.decision === (filter === 'keep' ? 'keep' : 'undecided') && !missing.has(shot.id)
+}
+
+export function comparisonTarget(
+  groups: Shot[][], current: string, filter: Draft['filter'], subset: Set<string>, missing: Set<string>
+) {
+  const eligible = (shot: Shot) => canCompare(shot, filter, missing)
+  if (subset.size || filter === 'keep') {
+    const shots = groups.flat().filter(s => (!subset.size || subset.has(s.id)) && eligible(s))
+    return { label: subset.size ? 'Compare selected' : 'Compare all picks', shots }
+  }
+  if (filter === 'all' || filter === 'undecided') {
+    const start = Math.max(0, groups.findIndex(group => group.some(s => s.id === current)))
+    for (let offset = 0; offset < groups.length; offset++) {
+      const shots = groups[(start + offset) % groups.length].filter(eligible)
+      if (shots.length >= 2)
+        return { label: offset ? 'Compare next moment' : 'Compare moment', shots }
+    }
+  }
+  return { label: 'Compare moment', shots: [] }
+}
 
 function swap(ids: string[], a: number, b: number) {
   const temp = ids[a]
