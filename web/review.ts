@@ -1,4 +1,5 @@
 import { displayDate, localDate } from './dates'
+import { openAlbum } from './review-album'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
 import { advance, applyDecisions, canCompare, comparisonTarget, momentCandidates, repeatRound, startRound, type Round, type Choice } from './comparison'
@@ -31,7 +32,11 @@ function button(text: string, click: () => void) {
   return b
 }
 
-export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draft) => void) {
+export function initReview(
+  onClose: (exit: boolean, finished?: boolean) => void,
+  apply: (draft: Draft) => void,
+  albumCreated: () => void
+) {
   const dialog = $('review'),
     grid = $('reviewGrid'),
     status = $('reviewStatus')
@@ -253,6 +258,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     $('reviewHint').textContent = draft.allLocations
       ? 'Skipped and undecided shots can contribute GPS. Only picks become clips.'
       : 'Only kept items become clips. Preview the route to include locations from skipped shots.'
+    $('reviewAlbum').disabled = !picks.length
     $('reviewApply').disabled = !picks.length && !additions.length
     $('reviewApply').textContent = !picks.length ? 'Add route points' :
       progress ? 'Resume import · ' + progress.ready.size + '/' + picks.length : 'Add picks to timeline'
@@ -595,14 +601,14 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     $('moments').replaceChildren()
   }
 
-  async function leave(exit: boolean, discard = false) {
+  async function leave(exit: boolean, action: 'save' | 'discard' | 'album' = 'save') {
     if (loading) {
       close()
       onClose(false)
       return
     }
-    if (discard) {
-      if (
+    if (action !== 'save') {
+      if (action === 'discard' &&
         !confirm(
           'Discard this review and its decisions? Your timeline and Photos library will stay unchanged.'
         )
@@ -618,14 +624,17 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       editorState.review = draft
       changed()
       if (draft.round) showRound()
-      status.textContent = 'Save failed. Your draft is still open.'
+      status.textContent = action === 'album'
+        ? 'Album created. Could not clear the draft, so your review is still open.'
+        : 'Save failed. Your draft is still open.'
       return
     }
     close()
-    onClose(exit)
+    onClose(exit, action === 'album')
   }
   $('reviewBack').onclick = () => leave(false)
-  $('reviewDiscard').onclick = () => leave(false, true)
+  $('reviewDiscard').onclick = () => leave(false, 'discard')
+  $('reviewAlbum').onclick = () => openAlbum(draft, albumCreated, () => leave(false, 'album'))
   $('reviewClose').onclick = () => leave(true)
   dialog.oncancel = (e) => {
     e.preventDefault()
@@ -668,6 +677,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       'reviewRedo',
       'reviewDiscard',
       'reviewApply',
+      'reviewAlbum',
       'reviewOptions',
       'reviewClose'
     ])

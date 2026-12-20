@@ -259,11 +259,14 @@ export function initPhotos() {
   }
 
   const openReview = initReview(
-    (exit) => {
+    (exit, finished) => {
+      if (finished) selected.clear()
       update()
       if (exit) close()
+      else if (!albums) load()
     },
-    (draft) => importSelection(false, draft)
+    (draft) => importSelection(false, draft),
+    () => { albums = undefined }
   )
   $('reviewSelection').onclick = () => openReview([...selected], $('copyOriginals').checked)
   $('resumeImport').onclick = () => {

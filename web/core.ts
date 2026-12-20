@@ -20,6 +20,12 @@ interface Controls {
   compareRedo: HTMLButtonElement
   compareZoom: HTMLInputElement
   compareSelected: HTMLButtonElement
+  reviewAlbum: HTMLButtonElement
+  albumDialog: HTMLDialogElement
+  albumForm: HTMLFormElement
+  albumName: HTMLInputElement
+  albumCreate: HTMLButtonElement
+  albumCancel: HTMLButtonElement
   review: HTMLDialogElement
   reviewSelection: HTMLButtonElement
   resumeReview: HTMLButtonElement
@@ -139,6 +145,7 @@ const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')
 interface Responses {
   'review-motion': { file: string }
   'upgrade-previews': string[]
+  'create-album': { status: 'ok' | 'missing' | 'denied' | 'failed' | 'invalid' | 'unknown' }
   'photos-browser': import('./photos').PhotoResponse
   'trash-project': { conflict: boolean }
   projects: { revision: number; id: string; name: string; count: number; modified: string }[]

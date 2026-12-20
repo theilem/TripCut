@@ -68,6 +68,23 @@ def photos_helper(work):
  sp.run(['/usr/bin/open','-n','-g','-W',str(app),'--args',str(work)],timeout=300)
  return json.loads((work/'result.json').read_text())
 
+def create_album(request):
+ title=request.get('title')
+ assets=request.get('assets')
+ if (not isinstance(title,str) or not title.strip() or not isinstance(assets,list) or not assets
+     or not all(isinstance(asset,str) and asset.strip() for asset in assets)
+     or len(set(assets))!=len(assets)):
+  return dict(status='invalid')
+ # Album creation is one explicit operation, separate from read-only browse batches.
+ with tempfile.TemporaryDirectory(dir=root) as folder:
+  work=Path(folder)
+  data=dict(action='createAlbum',albumTitle=title.strip(),assets=assets)
+  (work/'request.json').write_text(json.dumps(data))
+  response=photos_helper(work)
+  if response['status']!='ok':return dict(status=response['status'])
+  if response['matches'].get('count')!=len(assets):return dict(status='unknown')
+  return dict(status='ok')
+
 def browse_photos(request):
  action=request.get('action')
  batches=('link','metadata','review','contact')
@@ -428,6 +445,7 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(dict(file=name))
    if op=='review-motion':return self.reply(review_motion(json.loads(self.rfile.read(n))))
    if op=='upgrade-previews':return self.reply(upgrade_previews(json.loads(self.rfile.read(n))))
+   if op=='create-album':return self.reply(create_album(json.loads(self.rfile.read(n))))
    if op=='photos-browser':return self.reply(browse_photos(json.loads(self.rfile.read(n))))
    if op=='photos-live':return self.reply(lookup_live(json.loads(self.rfile.read(n))))
    if op=='pair-live':

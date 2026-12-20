@@ -461,9 +461,25 @@
     <strong id="reviewCount"></strong>
     <button id="reviewPreviewRoute" class="light">Preview route</button>
     <label class="push" id="reviewOptions"><input id="reviewCopy" type="checkbox" /> Copy originals now</label>
+    <button id="reviewAlbum" class="light" disabled>Create Photos album…</button>
     <button id="reviewApply" disabled>Add picks to timeline</button>
     <small id="reviewHint">Only kept items become clips. GPS only saves time and location. Skipping leaves Photos untouched.</small>
   </div>
+</dialog>
+<dialog id="albumDialog" class="prompt" aria-labelledby="albumHeading" aria-describedby="albumDetails">
+  <form id="albumForm">
+    <h2 id="albumHeading">Create album in Apple Photos</h2>
+    <p id="albumDetails"></p>
+    <label id="albumFields">Album name
+      <input id="albumName" autocomplete="off" required />
+    </label>
+    <small role="status" id="albumStatus"></small>
+    <div class="row">
+      <button type="button" class="light push" id="albumCancel">Cancel</button>
+      <button id="albumCreate" disabled>Create album</button>
+      <button type="button" id="albumFinish" hidden>Finish review</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="routeReview" aria-labelledby="routeTitle">
   <header>

@@ -35,7 +35,7 @@ All clips use the trip clock unless you choose **Clip → Edit date & time** and
 
 For older projects and files without an offset, open **Movie → Times without a recorded offset**. Set **Original time zone** to the Mac’s zone at import for older Photos projects, or the camera’s zone for local files. It defaults to the Mac’s zone when the project is first opened with this feature. If sources used different clocks, correct individual clips as needed.
 
-The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. The helper reads the library without modifying it. Use **Add media** for file import without Photos access.
+The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. Photos access is read-only except when you explicitly confirm creation of a new album. Use **Add media** for file import without Photos access.
 
 ## Review before importing
 
@@ -45,6 +45,12 @@ In **Browse Photos**, select candidates across albums or pages, then choose **Re
 - Use the arrow keys to navigate, Space to enlarge the current preview, and Cmd+Z or Cmd+Shift+Z to undo or redo decisions within the open review. For a video or Live Photo, enlarge the shot and choose Play to fetch its recording on demand. The grid shows local thumbnails first, then requests 512-pixel previews for nearby items. Space requests up to 1800 pixels. Both can use iCloud.
 - **Save & close** leaves one resumable draft in the project. Open **Browse Photos → Resume review** to return to the last shot. The draft includes Photos identifiers, dates, locations and decisions. Images are requested as needed. Discarding clears the current draft. The previous project backup may retain a prior revision.
 - **Add picks to timeline** imports kept shots and GPS-only points as one movie edit. Review the undecided count first. If some imports fail, resume to retry the remaining picks. You can also use direct import or **Use GPS only** without a review.
+
+### Create an Apple Photos album
+
+After triage, choose **Create Photos album…** in the review grid before adding picks to the timeline. Check the count, enter a name and confirm with **Create album**. The new album includes each kept Photos item once across all review filters, including videos and Live Photos. Skipped, undecided and GPS-only items stay out. This uses the existing originals without copying them or changing their contents.
+
+Choose **Finish review** to clear the draft and return to Browse Photos without adding anything to the timeline. Choose **Back to review** to keep the draft or add the picks to your movie. The album is a snapshot of your picks. Manage it in Apple Photos, where it stays even if you undo decisions in TripCut.
 
 ### Resume an interrupted review import
 
@@ -89,7 +95,7 @@ Motion previews may need iCloud. They are cached temporarily for this session an
 
 Drag a Live Photo from Photos into TripCut. Choose **Play Live Photo** under **Photo motion** to use the recording. To retry or update an existing still, choose **Find Live Photo in Photos**.
 
-Safari can supply just a still. For drops of unpaired photos (including Finder drops), TripCut Photos asks for Photos access on first use. The helper reads the system photo library locally, using asset identifiers or capture time / filename and a thumbnail comparison. It never edits the library. A matched recording may download from iCloud. If access is denied or no unique match is found, the still stays usable. Use Add media to import files without library lookup.
+Safari can supply just a still. For drops of unpaired photos (including Finder drops), TripCut Photos asks for Photos access on first use. The helper reads the system photo library locally, using asset identifiers or capture time / filename and a thumbnail comparison. Live Photo lookup leaves the library unchanged. A matched recording may download from iCloud. If access is denied or no unique match is found, the still stays usable. Use Add media to import files without library lookup.
 
 For manual pairing, in Photos, choose **File → Export → Export Unmodified Original**. Import the original image and its MOV together. TripCut pairs them by Apple content identifier. When identifiers are missing it accepts a unique matching filename stem and a MOV up to five seconds long. Import files separately to keep them as independent clips.
 
@@ -136,7 +142,7 @@ The editor runs on your Mac. Photos may download media from iCloud and Apple Map
 | Frontend | [Layout](index.html), [styles](web/styles.css) and [startup](web/app.ts). [Core](web/core.ts) holds editor state and API helpers. [Types](web/types.ts) and [dates](web/dates.ts) define shared formats. |
 | Local services | [server.py](server.py) serves the Vite build and session API and runs FFmpeg. [Media.swift](Media.swift) reads metadata, orients previews, requests MapKit snapshots and moves projects to Trash. |
 | Photos | [Browser and direct imports](web/photos.ts), [Live Photo pairing](web/live-photo.ts) and the [PhotoKit browser](PhotosBrowser.swift) and [lookup helper](PhotosLookup.swift). |
-| Review | [Grouping and import choices](web/triage.ts), [review grid](web/review.ts), [comparison rounds](web/comparison.ts) and [side-by-side view](web/compare-view.ts). |
+| Review | [Grouping and import choices](web/triage.ts), [review grid](web/review.ts), [comparison rounds](web/comparison.ts), [side-by-side view](web/compare-view.ts) and [Photos album creation](web/review-album.ts). |
 | Saving | [Review checkpoints](web/review-import.ts) prepare picks. [History](web/history.ts) and [project UI](web/projects.ts) apply the combined edit after [projects.py](projects.py) saves it with revision checks. |
 | Route | [Route planning](web/route-plan.ts) and [route preview](web/route-review.ts) share [map geometry and cameras](web/map.ts) with playback. See [gestures](web/map-controls.ts), [location adjustments](web/location-editor.ts) and [snapshot cache](web/snapshots.ts). |
 | Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts) and [both timelines](web/timeline.ts). |
