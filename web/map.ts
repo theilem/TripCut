@@ -1,6 +1,6 @@
 import { routeSpans } from './route-plan'
 import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
-import { routeFixes, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
+import { routeFixes, routeGapKm, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
 import { sheet } from './snapshots'
 
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -68,7 +68,7 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
     return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
   })
   const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths)
-  const links = routeLinks(stops, $('hideLongLinks').checked)
+  const links = routeLinks(stops, $('hideLongLinks').checked ? routeGapKm() : Infinity)
   const cameras = positions.map((p, i) => {
     const auto = zooms[i]
     const c = stops[i],
@@ -104,7 +104,7 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
 
 // Estimated stops share the gap between the surrounding recorded locations.
 // Each outgoing cut can override the trip setting without changing camera paths.
-function routeLinks(stops: Clip[], hideLong: boolean): Atlas['links'] {
+function routeLinks(stops: Clip[], thresholdKm: number): Atlas['links'] {
   const links: Atlas['links'] = []
   const rad = Math.PI / 180
   let left = 0
@@ -116,7 +116,7 @@ function routeLinks(stops: Clip[], hideLong: boolean): Atlas['links'] {
       Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2
     const km = 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
     for (let i = left; i < right; i++) {
-      links.push({ km, visible: stops[i].routeLine ?? !(hideLong && km >= 10) })
+      links.push({ km, visible: stops[i].routeLine ?? (km < thresholdKm) })
     }
     left = right
   }

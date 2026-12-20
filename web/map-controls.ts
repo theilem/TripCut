@@ -1,5 +1,5 @@
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
-import { routeFixes, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
+import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
 import { configureClip, stopMotion, drawSource, showPane } from './clips'
 import { atlas, paintMap } from './map'
 import { refresh, changeClip } from './editor'
@@ -33,6 +33,12 @@ function configure(c: Clip) {
   const view = viewFor(c),
     m = atlas(editingEnd(c)),
     cam = m?.cameras[m.stops.indexOf(c)]
+  $('routeGapRow').hidden = !$('hideLongLinks').checked
+  const gapLabel = routeGapKm() + ' km'
+  $('routeGapValue').textContent = gapLabel
+  $('routeGap').setAttribute('aria-valuetext', gapLabel)
+  const links = m?.links ?? []
+  $('routeGapCount').textContent = links.filter(link => !link.visible).length + ' of ' + links.length + ' lines hidden'
   if (m?.ambiguous) $('routeCount').textContent += ' · ' + m.ambiguous + ' unused due to timing or clip order'
   $('clipConfig').hidden = !c || !mode()
   $('scope').textContent = 'Clip ' + (editorState.current + 1) + ' · ' + (c?.video ? 'Video' : 'Photo')
@@ -243,6 +249,7 @@ function initMapControls() {
     }, 260)
   }
   $('zoom').oninput = () => adjustZoom(() => changeClip('zoom', 2 ** +$('zoom').value))
+  $('routeGap').oninput = () => refresh(editorState.editScene)
   $('autoZoom').oninput = () => adjustZoom(() => refresh(editorState.editScene))
   $('resetAutoZoom').onclick = () => {
     $('autoZoom').value = '0'

@@ -285,3 +285,28 @@ test('trip line settings respect the dateline, estimated stops, overrides and ol
   clips[1].routeLine = true
   assert.deepEqual(visible(), [false,true])
 })
+
+test('each trip remembers its gap threshold while individual lines override the slider', t => {
+  const { element } = require('./editor.cjs')
+  const { projectState, setMovie } = require('../build/history')
+  element('projectName').value = 'Test trip'
+  const legacy = { seconds: 3, mode: 1, curve: true, hideLongLinks: true }
+  t.after(() => setMovie({ ...legacy, hideLongLinks: false }))
+  clips[1].gps = [60, 8.1]
+  clips[2].gps = [60, 9]
+  const visible = () => atlas().links.map(link => link.visible)
+  setMovie(legacy)
+  assert.equal(element('routeGap').value, '10')
+  assert.deepEqual(visible(), [true,false])
+  element('routeGap').value = '4.5'
+  assert.deepEqual(visible(), [false,false])
+  const saved = JSON.parse(projectState()).movie
+  assert.equal(saved.routeGapKm, 4.5)
+  element('routeGap').value = '100'
+  assert.deepEqual(visible(), [true,true])
+  clips[0].routeLine = false
+  clips[1].routeLine = true
+  setMovie(saved)
+  assert.equal(element('routeGap').value, '4.5')
+  assert.deepEqual(visible(), [false,true])
+})

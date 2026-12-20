@@ -53,6 +53,7 @@ export interface Movie {
   mode: number
   curve: boolean
   hideLongLinks?: boolean
+  routeGapKm?: number
   autoZoomFactor?: number
 }
 export interface Edit {

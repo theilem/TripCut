@@ -73,6 +73,7 @@ interface Controls {
   locationMode: HTMLSelectElement
   curve: HTMLInputElement
   hideLongLinks: HTMLInputElement
+  routeGap: HTMLInputElement
   routeLine: HTMLSelectElement
   autoZoom: HTMLInputElement
   resetAutoZoom: HTMLButtonElement
@@ -112,6 +113,7 @@ export const routeFixes: import('./types').RouteFix[] = []
 
 const msg = (t: string) => ($('status').textContent = t)
 // The slider is logarithmic so its midpoint is the original 1× framing.
+export const routeGapKm = () => Number($('routeGap').value || 10)
 export const autoZoomFactor = () => 2 ** Number($('autoZoom').value || 0)
 const mode = () => $('locationMode').selectedIndex
 const secs = () => Math.min(120, Math.max(0.5, +$('seconds').value || 3))

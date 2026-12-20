@@ -3,6 +3,7 @@ import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
 import {
   routeFixes,
+  routeGapKm,
   autoZoomFactor,
   ease,
   editorState,
@@ -66,7 +67,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     autoZoomFactor(),
     routeFixes,
     $('curve').checked,
-    $('hideLongLinks').checked,
+    $('hideLongLinks').checked ? routeGapKm() : null,
     $('dates').checked,
     $('progress').checked
   ])

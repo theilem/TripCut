@@ -176,11 +176,12 @@ test('rendered preview refreshes estimated locations after trip zoom changes', a
 })
 
 test('rendered preview refreshes after changing trip or individual route lines', async t => {
-  t.after(() => { element('hideLongLinks').checked = false })
+  t.after(() => { element('hideLongLinks').checked = false; element('routeGap').value = '10' })
   await renderMovie(true)
   for (const change of [
     () => { element('hideLongLinks').checked = true },
-    () => { clips[0].routeLine = true }
+    () => { element('routeGap').value = '75' },
+    () => { clips[0].routeLine = false }
   ]) {
     posts.clear()
     change()

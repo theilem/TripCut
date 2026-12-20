@@ -1,5 +1,5 @@
 import type { Clip, Source, Edit, ClipSettings, HistoryEntry, Project, Movie, Gesture } from './types'
-import { routeFixes, autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
+import { routeFixes, routeGapKm, autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
 
@@ -63,6 +63,7 @@ function editData(timeline = clips, fixes = routeFixes): Edit {
       mode: mode(),
       autoZoomFactor: autoZoomFactor(),
       hideLongLinks: $('hideLongLinks').checked,
+      routeGapKm: routeGapKm(),
       curve: $('curve').checked
     },
     clips: timeline.map((c) => ({
@@ -153,6 +154,7 @@ function recordEdit() {
       pane =
         JSON.stringify(before.movie.routeFixes) !== JSON.stringify(data.movie.routeFixes) ||
         before.movie.mode !== data.movie.mode ||
+        before.movie.routeGapKm !== data.movie.routeGapKm ||
         before.movie.hideLongLinks !== data.movie.hideLongLinks ||
         before.movie.curve !== data.movie.curve ||
         before.movie.autoZoomFactor !== data.movie.autoZoomFactor
@@ -174,6 +176,7 @@ function recordEdit() {
 
 function setMovie(opts: Movie) {
   routeFixes.splice(0, routeFixes.length, ...(opts.routeFixes ?? []))
+  $('routeGap').value = String(opts.routeGapKm ?? 10)
   $('autoZoom').value = String(Math.log2(opts.autoZoomFactor ?? 1))
   $('seconds').value = String(opts.seconds)
   $('locationMode').selectedIndex = opts.mode

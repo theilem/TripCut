@@ -282,6 +282,7 @@ h2 {
 #curveRow {
   margin: 8px 0;
 }
+#routeGapRow label,
 #autoZoomRow label {
   margin: 0;
   font-size: 13px;
@@ -289,6 +290,7 @@ h2 {
 }
 #autoZoomRow .row { gap: 6px; }
 #resetAutoZoom { padding: 6px 9px; }
+#routeGapRow small,
 #autoZoomRow small { font-size: 12px; }
 #clipConfig {
   padding: 14px;
@@ -296,6 +298,7 @@ h2 {
   border-radius: 12px;
   margin: 12px 0 6px;
 }
+#routeGap,
 #autoZoom,
 #clipConfig input[type='range'] {
   width: 100%;
@@ -305,6 +308,7 @@ h2 {
   font-size: 13px;
   margin: 10px 0 0;
 }
+#routeGapValue,
 #autoZoomValue,
 #clipConfig output {
   float: right;
