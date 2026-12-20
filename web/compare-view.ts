@@ -151,6 +151,8 @@ export function comparisonView(actions: Actions) {
     pair.replaceChildren()
     controls.replaceChildren()
     shortcuts.clear()
+    const back = $('compareBack') as HTMLButtonElement
+    back.textContent = finished && next ? '‹ Return to review · Enter' : '‹ All shots'
     const pairButtons: HTMLButtonElement[] = []
     const both = round.pair.length === 2
     const canKeepOne = both && round.seen < round.ids.length
@@ -174,13 +176,13 @@ export function comparisonView(actions: Actions) {
           fit()
           actions.repeat()
         })
-      control(next ? 'Keep all & next · N →' : 'Keep all & return · Enter →',
-        next ? 'ArrowRight ArrowUp K N' : 'ArrowRight ArrowUp K Enter', proceed, available.length > 1)
       control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
         actions.skipAll(picks)
         proceed()
       }, true)
-      if (next) control('Return to review · Enter', 'Enter', leave, true)
+      control(next ? 'Keep all & next · N →' : 'Keep all & return · Enter →',
+        next ? 'ArrowRight ArrowUp K N' : 'ArrowRight ArrowUp K Enter', proceed, available.length > 1)
+      if (next) shortcuts.set('enter', back)
       for (const id of picks) {
         const shot = shots.get(id)!
         const figure = document.createElement('figure'), img = new Image()
