@@ -1,11 +1,10 @@
+import { captureMs as ms, displayDate, tripZone, wallTime } from './dates'
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas } from './map'
 import { showPane } from './clips'
 import { chooseClip } from './editor'
 import { playsVideo, durationOf, sideFrames } from './clip-settings'
-
-const ms = (c?: Clip) => (c?.date ? Date.parse(c.date + 'Z') : NaN)
 
 function timeScale() {
   const times = clips.map(ms).filter(Number.isFinite)
@@ -14,15 +13,12 @@ function timeScale() {
   return { min, max, pos: (v: number) => (max === min ? 0.5 : (v - min) / (max - min)) }
 }
 
-const stampAt = (v: number, short = false) =>
-  new Date(v).toLocaleString('en-GB', {
-    timeZone: 'UTC',
-    day: 'numeric',
-    month: 'short',
-    ...(short ? {} : { hour: '2-digit', minute: '2-digit' })
-  })
+function stampAt(v: number, short = false, zone = tripZone) {
+  const local = wallTime(v, zone)
+  return short ? displayDate(local).slice(0, 5) : displayDate(local) + ' ' + local.slice(11, 16)
+}
 
-const hhmm = (v: number) => new Date(v).toISOString().slice(11, 16)
+const hhmm = (v: number, zone = tripZone) => wallTime(v, zone).slice(11, 16)
 
 function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
   const dates = $('dates').checked,
@@ -58,7 +54,7 @@ function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
       g.stroke()
     }
     for (const c of clips)
-      if (c.date) {
+      if (Number.isFinite(ms(c))) {
         g.beginPath()
         g.arc(x(ms(c)), 960, 8, 0, Math.PI * 2)
         g.fillStyle = ms(c) <= now ? gold : 'white'
@@ -94,7 +90,7 @@ function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
     }
     g.textAlign = axis ? 'center' : 'left'
     g.fillStyle = axis ? gold : 'white'
-    g.fillText(stampAt(now), axis ? 960 : 88, axis ? 1001 : 984)
+    g.fillText(stampAt(now, false, (t < 0.5 ? a.c : b.c).captureZone), axis ? 960 : 88, axis ? 1001 : 984)
   }
   g.restore()
 }
@@ -150,14 +146,13 @@ function rail(model = atlas()) {
       [
         60000, 300000, 900000, 3600000, 10800000, 21600000, 43200000, 86400000, 604800000, 2592000000
       ].find((x) => x >= ((max - min) * 95) / axisWidth) || Math.max(1, (max - min) / 5)
+    let day = wallTime(min).slice(0, 10)
     for (let t = Math.ceil(min / step) * step; t < max; t += step) {
-      let d = elem(
-        'span',
-        'tick',
-        X(t),
-        step >= 86400000 || t % 86400000 === 0 ? stampAt(t, true) : hhmm(t)
-      )
-      if (t % 86400000 === 0) d.classList.add('day')
+      const current = wallTime(t).slice(0, 10)
+      const showDay = step >= 86400000 || current !== day
+      const tick = elem('span', 'tick', X(t), showDay ? stampAt(t, true) : hhmm(t))
+      if (showDay) tick.classList.add('day')
+      day = current
     }
     const pointer = elem('div', 'pointer', 0)
     pointer.id = 'cursor'
@@ -200,7 +195,7 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number) {
   const badge = document.createElement('b')
   badge.textContent = i + 1 + (playsVideo(c) ? ' ▶' : '')
   const time = document.createElement('span')
-  time.textContent = c.date ? hhmm(v) : 'No date'
+  time.textContent = Number.isFinite(v) ? hhmm(v, c.captureZone) : 'No date'
   tile.append(c.img, badge, time)
   tile.onclick = () => chooseClip(i)
   slot.append(tile)
@@ -217,7 +212,7 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number) {
   return slot
 }
 
-function cursorAt(v: number) {
+function cursorAt(v: number, clip = clips[editorState.current]) {
   let pointer = document.getElementById('cursor')
   if (pointer) {
     pointer.hidden = !Number.isFinite(v)
@@ -229,7 +224,7 @@ function cursorAt(v: number) {
         .style.setProperty('--pos', f * 100 + '%')
     }
   }
-  $('live').textContent = Number.isFinite(v) ? stampAt(v) : 'Undated'
+  $('live').textContent = Number.isFinite(v) ? stampAt(v, false, clip?.captureZone) : 'Undated'
 }
 
 function follow(time: number) {
@@ -238,16 +233,17 @@ function follow(time: number) {
   for (let i = Math.max(0, editorState.previewStart - 1); i < clips.length; i++) {
     end += durationOf(clips[i])
     const half = sideFrames(i) / 30
-    if (half && Math.abs(time - end) <= half && clips[i].date && clips[i + 1].date) {
-      cursorAt(mix(ms(clips[i]), ms(clips[i + 1]), ease((time - end + half) / (2 * half))))
+    if (half && Math.abs(time - end) <= half && Number.isFinite(ms(clips[i]) + ms(clips[i + 1]))) {
+      cursorAt(mix(ms(clips[i]), ms(clips[i + 1]), ease((time - end + half) / (2 * half))),
+        time < end ? clips[i] : clips[i + 1])
       return
     }
     if (time < end) {
-      cursorAt(ms(clips[i]))
+      cursorAt(ms(clips[i]), clips[i])
       return
     }
   }
-  cursorAt(ms(clips.at(-1)))
+  cursorAt(ms(clips.at(-1)), clips.at(-1))
 }
 
 function initTimeline() {

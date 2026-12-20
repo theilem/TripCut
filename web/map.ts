@@ -1,3 +1,4 @@
+import { captureKey, captureMs } from './dates'
 import { anchors, projectLocation, unprojectLocation } from './location'
 import { routeSpans } from './route-plan'
 import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
@@ -127,7 +128,7 @@ function routePaths(fixes: Clip[], points: Point[], samples: RouteFix[], project
   const paths = geometry(points, smooth)
   const extras: Atlas['extras'] = []
   const tails: Point[][] = []
-  const { spans, before, after, ambiguous, trimmed } = routeSpans(fixes.map(c => c.date), samples)
+  const { spans, before, after, ambiguous, trimmed } = routeSpans(fixes.map(captureKey), samples)
   function append(via: Point[], fixes: RouteFix[]) {
     for (const fix of fixes) {
       const point = project(fix.mapLocation ?? fix.gps, via.at(-1)!)
@@ -175,7 +176,7 @@ function interpolateStops(
     const right = stops.indexOf(fixes[i + 1], left + 1)
     if (right === left + 1) lines.push(path)
     else {
-      const times = stops.slice(left, right + 1).map((c) => Date.parse(c.date + 'Z'))
+      const times = stops.slice(left, right + 1).map(captureMs)
       const timed = times.every((v, k) => !k || v > times[k - 1])
       const from = fixes[i].mapEnd ?? fixes[i]
       const z0 = clamp(from.zoom ?? defaults[i], min, max)

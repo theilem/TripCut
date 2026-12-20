@@ -1,4 +1,5 @@
-import { insertDated } from './route-plan'
+import { captureKey } from './dates'
+import { captureOrder, insertDated } from './route-plan'
 import type { Clip, ClipSettings, Scene } from './types'
 import {
   clips,
@@ -190,7 +191,7 @@ function finishImport(imported: Clip[], bad: string[], notice: string) {
       (imported.some((c) => c.live || c.linkedLive)
         ? 'Live Photo paired. Choose Play Live Photo under Photo motion. '
         : '') +
-      clips.filter((x) => !x.date).length +
+      clips.filter((x) => !captureKey(x)).length +
       ' missing dates · ' +
       clips.filter((x) => !x.gps).length +
       ' missing GPS. ' +
@@ -218,6 +219,8 @@ async function attachLive(photo: Clip, file?: File) {
     paired.motion = 'live'
     rememberMedia(paired)
     clips[editorState.current] = paired
+    clips.sort(captureOrder)
+    editorState.current = clips.indexOf(paired)
     refresh()
     msg('Live Photo attached. Choose a pan, zoom or still to return to the photo.')
   } catch {

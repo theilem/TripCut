@@ -11,6 +11,11 @@ from projects import Conflict, Projects
 
 
 def check():
+    for raw, offset in [('2026-05-01T10:00:00+0200',''), ('2026:05:01 13:30:00','+05:30'),
+                        ('2026-05-01T08:00:00.000000Z','')]:
+        info = dict(date=raw, offset=offset)
+        server.capture_time(info)
+        assert info['capturedAt'] == '2026-05-01T08:00:00Z'
     requests = []
     server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x48',
                '-frames:v', '1', 'poster.jpg')
@@ -19,7 +24,7 @@ def check():
     server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=30',
                '-t', '1', '-c:v', 'libx264', 'video.mov')
     poster, original, video = [(server.root/name).read_bytes() for name in ('poster.jpg', 'original.jpg', 'video.mov')]
-    fix = dict(date='2026-05-01T10:00:00', gps=[60, 10])
+    fix = dict(date='2026-05-01T10:00:00', capturedAt='2026-05-01T08:00:00Z', gps=[60, 10])
 
     def helper(work):
         req = json.loads((work/'request.json').read_text())
@@ -73,6 +78,7 @@ def check():
         home = server.root/'projects'
         doc = dict(id=pid, name='test', revision=0, clips=clips, movie=dict(routeFixes=fixes))
         clips[0]['omitGPS'] = True
+        clips[0].update(captureZone='Asia/Tokyo', captureOverride='2026-04-30T14:00:00.000Z')
         clips[1]['mapLocation'] = 'estimate'
         clips[2]['mapLocation'] = [61, 11]
         draft = dict(shots=candidates, current='b', filter='all', copy=False, allLocations=True, tails=True)
@@ -85,6 +91,9 @@ def check():
             saved = library.load(pid)
             assert saved['movie']['routeFixes'] == fixes and saved['review'] == draft
             assert saved['clips'][0]['gps'] is None and server.items[photo]['gps'] is None
+            assert saved['clips'][0]['captureZone'] == 'Asia/Tokyo'
+            assert saved['clips'][0]['captureOverride'] == clips[0]['captureOverride']
+            assert server.items[photo]['capturedAt'] == fix['capturedAt']
             assert saved['clips'][1]['gps'] == fix['gps']
             assert saved['clips'][1]['mapLocation'] == 'estimate'
             assert saved['clips'][2]['mapLocation'] == [61, 11]

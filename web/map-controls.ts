@@ -1,4 +1,4 @@
-import { displayDate } from './dates'
+import { displayDate, localDate, tripZone, sourceZone } from './dates'
 import { adjustLocation } from './location-editor'
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
 import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
@@ -22,16 +22,20 @@ function zoomLabel(z: number) {
   return (z >= 1 ? z.toFixed(1) : Number(z.toPrecision(2))) + '×'
 }
 
+let listedZones = ''
 let listedFixes: typeof routeFixes = []
 function configure(c: Clip) {
   configureClip(c)
   $('extraRoute').hidden = !routeFixes.length
   $('adjustFix').hidden = !mode() || !c
-  if (listedFixes.length !== routeFixes.length || listedFixes.some((fix,i) => fix !== routeFixes[i])) {
+  const zones = tripZone + sourceZone
+  if ((routeFixes.length && listedZones !== zones) || listedFixes.length !== routeFixes.length || listedFixes.some((fix,i) => fix !== routeFixes[i])) {
+    listedZones = zones
     listedFixes = routeFixes.slice()
     $('adjustFix').replaceChildren(new Option('Adjust GPS-only point…', ''))
     routeFixes.forEach((fix,i) => {
-      const label = displayDate(fix.date) + ' ' + fix.date.slice(11,19) + (fix.mapLocation ? ' · Adjusted' : '')
+      const date = localDate(fix)
+      const label = displayDate(date) + ' ' + date.slice(11,19) + (fix.mapLocation ? ' · Adjusted' : '')
       $('adjustFix').add(new Option(label, String(i)))
     })
   }

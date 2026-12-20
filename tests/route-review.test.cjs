@@ -93,3 +93,14 @@ test('existing clips and GPS points merge in timeline order across the dateline'
   assert.equal(atlas(),null)
   assert.ok(previewModels(draft,existing,{}).enriched)
 })
+
+test('GPS-only fixes use absolute capture time across time zones and clip corrections', () => {
+  const start = {...shot(1,'keep'),capturedAt:'2026-01-01T10:00:00Z'}
+  const via = {...shot(5,'route'),capturedAt:'2026-01-01T10:30:00Z'}
+  const end = {...shot(2,'keep'),capturedAt:'2026-01-01T11:00:00Z'}
+  const fixes = routeAdditions({shots:[via]})
+  assert.equal(fixes[0].capturedAt,via.capturedAt)
+  assert.equal(routeModel([start,end],fixes).extras.length,1)
+  end.captureOverride = '2026-01-01T10:15:00.000Z'
+  assert.equal(routeModel([start,end],fixes).extras.length,0)
+})

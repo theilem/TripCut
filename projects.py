@@ -165,7 +165,7 @@ class Projects:
      try:os.link(source,target)
      except FileExistsError:pass
      except OSError:copy_file(source,target)
-   self.items[row['id']]={k:row[k] for k in ('id','video','date','gps','audio','duration','convertedOnly','contentId','live','photosId','linkedLive') if k in row}
+   self.items[row['id']]={k:row[k] for k in ('id','video','date','capturedAt','gps','audio','duration','convertedOnly','contentId','live','photosId','linkedLive') if k in row}
   return doc
 
  def save(self,data):

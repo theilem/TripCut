@@ -2,7 +2,7 @@ import { $, clamp, clips, mode, routeFixes, stamp } from './core'
 import { projectLocation, unprojectLocation } from './location'
 import { routeModel } from './map'
 import { sheet } from './snapshots'
-import { displayDate } from './dates'
+import { displayDate, localDate } from './dates'
 import type { Clip, Point, RouteFix, Sheet } from './types'
 
 type Location = Clip['mapLocation']
@@ -184,7 +184,7 @@ export function adjustLocation(clip: Clip, apply: (value: Location) => void, fix
   if (!fix) $('locationPhoto').src = clip.img.src
   $('locationEstimate').hidden = !!fix
   $('locationCaption').textContent = fix
-    ? 'GPS only · ' + displayDate(fix.date) + ' ' + fix.date.slice(11,19)
+    ? 'GPS only · ' + displayDate(localDate(fix)) + ' ' + localDate(fix).slice(11,19)
     : 'Clip ' + (index + 1) + ' · ' + stamp(clip)
   $('locationOriginal').onclick = () => reset(undefined)
   $('locationEstimate').onclick = () => reset('estimate')

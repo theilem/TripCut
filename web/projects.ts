@@ -153,9 +153,9 @@ async function switchTo(id?: string | null) {
     movie.removeAttribute('src')
     movie.load()
     previewFiles.clear()
-    restoreTimeline(restored, doc?.current || 0)
     const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
     setMovie(opts)
+    restoreTimeline(restored, doc?.current || 0)
     editorState.review = doc?.review
     startHistory(doc, [...restored, ...archived])
     $('projectName').value = String(doc?.name || 'Untitled trip')

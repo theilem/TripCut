@@ -101,6 +101,10 @@
           ><button class="push light" id="resetClip">Reset</button>
         </div>
         <div id="clipTools">
+          <div class="row" id="captureRow">
+            <small id="captureSummary"></small>
+            <button id="editCapture" class="light push">Edit date &amp; time</button>
+          </div>
           <div id="videoTools">
             <label class="row"
               >Speed<select class="push" id="speed">
@@ -171,6 +175,13 @@
       </div>
       <div id="globalPane" hidden>
         <h2>Movie settings</h2>
+        <label>Trip time zone<select id="tripZone"></select></label>
+        <small>Sets the clock for the movie and timeline. Individual clips can use their own zone.</small>
+        <details id="sourceSettings">
+          <summary>Times without a recorded offset</summary>
+          <label>Original time zone<select id="sourceZone"></select></label>
+          <small>Use the import zone for older Photos projects, or the camera zone for files with no offset. Changing this can reorder clips.</small>
+        </details>
         <label
           >Default photo length (s)<input
             type="number"
@@ -281,6 +292,24 @@
     </aside>
   </div>
 </main>
+<dialog id="captureDialog" class="prompt" aria-labelledby="captureTitle">
+  <form id="captureForm">
+    <h2 id="captureTitle">Edit capture date &amp; time</h2>
+    <small id="captureOriginal"></small>
+    <label>Time zone<select id="captureZone"></select></label>
+    <div class="row">
+      <label>Date<input id="captureDay" placeholder="DD.MM.YYYY" maxlength="10" autocomplete="off" required /></label>
+      <label>Time (24 h)<input id="captureClock" placeholder="HH:MM:SS" maxlength="8" autocomplete="off" required /></label>
+    </div>
+    <label id="occurrenceRow" hidden>Repeated local time<select id="captureOccurrence"></select></label>
+    <small id="captureHint" role="status"></small>
+    <div class="row">
+      <button type="button" class="light" id="captureRestore">Restore original</button>
+      <button type="button" class="light push" id="captureCancel">Cancel</button>
+      <button>Apply</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="locationDialog" class="prompt" aria-labelledby="locationTitle">
   <div class="row">
     <img id="locationPhoto" alt="" />

@@ -1,4 +1,4 @@
-import { displayDate, parseDate } from './dates'
+import { displayDate, parseDate, tripZone } from './dates'
 import { mergeFixes } from './route-plan'
 export { mergeFixes } from './route-plan'
 import { initReview } from './review'
@@ -223,7 +223,7 @@ export function initPhotos() {
       const page = await post(
         'photos-browser',
         JSON.stringify({
-          action: 'page',
+          action: 'page', tripZone,
           filter,
           album,
           from,

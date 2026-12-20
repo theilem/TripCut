@@ -1,3 +1,4 @@
+import { localDate } from './dates'
 import { $, apiRoot, post, secs } from './core'
 import { reviewSummary, type Shot, type Draft } from './triage'
 import type { Choice } from './comparison'
@@ -189,7 +190,7 @@ export function comparisonView(actions: Actions) {
         const caption = document.createElement('figcaption')
         img.alt = shot.video ? 'Kept video' : 'Kept photo'
         img.dataset.id = id
-        caption.textContent = '✓ Kept · ' + (shot.date.slice(11,19) || 'Undated') +
+        caption.textContent = '✓ Kept · ' + (localDate(shot).slice(11,19) || 'Undated') +
           (missing.has(id) ? ' · Unavailable' : '')
         figure.append(img, caption)
         pair.append(figure)
@@ -204,7 +205,7 @@ export function comparisonView(actions: Actions) {
       const shot = shots.get(id)!
       const figure = document.createElement('figure'), box = document.createElement('div')
       const caption = document.createElement('figcaption'), img = new Image()
-      const name = (both ? (index ? 'B' : 'A') + ' · ' : '') + (shot.date.slice(11,19) || 'Undated')
+      const name = (both ? (index ? 'B' : 'A') + ' · ' : '') + (localDate(shot).slice(11,19) || 'Undated')
       img.alt = name
       img.draggable = false
       caption.textContent = name + ' · Loading…'

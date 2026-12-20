@@ -9,6 +9,7 @@ struct BrowserRequest: Decodable {
     let action: String
     var album, filter, from, through, asset: String?
     var offset, pixels: Int?
+    var tripZone: String?
     var assets: [String]?
     var kind: String?
     var includeAlbums, network: Bool?
@@ -52,11 +53,13 @@ struct BrowserRequest: Decodable {
     private func batch(_ ids: [String], _ format: DateFormatter) -> Never {
         guard ids.count <= 256 else { finish("invalid") }
         var rows = [String: Any]()
+        let utc = ISO8601DateFormatter()
         let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
         result.enumerateObjects { item, _, _ in
             autoreleasepool {
                 guard !item.isHidden, let index = ids.firstIndex(of: item.localIdentifier) else { return }
                 var row: [String: Any] = ["date": item.creationDate.map(format.string(from:)) ?? ""]
+                if let date = item.creationDate { row["capturedAt"] = utc.string(from: date) }
                 if let point = item.location?.coordinate { row["gps"] = [point.latitude, point.longitude] }
                 if action == "review" {
                     row["video"] = item.mediaType == .video
@@ -124,6 +127,11 @@ struct BrowserRequest: Decodable {
             exportAsset(id, format)
         }
         guard action == "page", let start = offset, start >= 0 else { finish("invalid") }
+        var calendar = Calendar(identifier: .gregorian)
+        if let zone = tripZone.flatMap(TimeZone.init(identifier:)) {
+            format.timeZone = zone
+            calendar.timeZone = zone
+        }
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         var predicates = [NSPredicate]()
@@ -138,7 +146,7 @@ struct BrowserRequest: Decodable {
             predicates.append(NSPredicate(format: "creationDate >= %@", date as NSDate))
         }
         if let date = format.date(from: through ?? ""),
-           let end = Calendar.current.date(byAdding: .day, value: 1, to: date) {
+           let end = calendar.date(byAdding: .day, value: 1, to: date) {
             predicates.append(NSPredicate(format: "creationDate < %@", end as NSDate))
         }
         if !predicates.isEmpty { options.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: predicates) }
@@ -186,6 +194,7 @@ struct BrowserRequest: Decodable {
         let live = item.mediaSubtypes.contains(.photoLive)
         var row: [String: Any] = ["name": resource.originalFilename, "video": video, "live": live,
                                   "date": item.creationDate.map(format.string(from:)) ?? ""]
+        if let date = item.creationDate { row["capturedAt"] = ISO8601DateFormatter().string(from: date) }
         if let point = item.location?.coordinate { row["gps"] = [point.latitude, point.longitude] }
         if live { row["recording"] = copyRecording(item, to: file("media.mov")) }
         finish("ok", row)

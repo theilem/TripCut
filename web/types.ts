@@ -6,6 +6,8 @@ export interface View {
   mapOffset?: Point | null
 }
 export interface ClipSettings extends View, Partial<Record<Edge, number>> {
+  captureOverride?: string
+  captureZone?: string
   omitGPS?: boolean
   mapLocation?: GPS | 'estimate'
   id: string
@@ -27,6 +29,7 @@ export interface Media {
   photosId?: string
   linkedLive?: boolean
   id: string
+  capturedAt?: string
   date: string
   gps?: GPS | null
   audio?: boolean
@@ -42,12 +45,15 @@ export type Clip = Source &
     head?: number
   }
 export interface RouteFix {
+  capturedAt?: string
   mapLocation?: GPS
   tail?: boolean
   date: string
   gps: GPS
 }
 export interface Movie {
+  tripZone?: string
+  sourceZone?: string
   routeFixes?: RouteFix[]
   seconds: number
   dates: boolean

@@ -12,6 +12,21 @@ from projects import Projects,Conflict
 library=Projects(base/'Projects',root,items)
 def run(*a,timeout=3600):
  return sp.check_output(a,cwd=root,timeout=timeout,stderr=sp.PIPE)
+def capture_time(info):
+ raw=info['date']
+ offset=info.pop('offset','') or raw[19:]
+ try:stamp=datetime.datetime.strptime(raw[:10].replace(':','-')+raw[10:19].replace('T',' '),'%Y-%m-%d %H:%M:%S')
+ except ValueError:
+  info['date']=''
+  return
+ info['date']=stamp.isoformat()
+ # QuickTime can use +HHMM, EXIF uses +HH:MM and ffprobe often reports fractional UTC.
+ zone=re.fullmatch(r'(?:[.]\d+)?(Z|[+-]\d{2}:?\d{2})',offset)
+ if zone:
+  try:instant=datetime.datetime.strptime(info['date']+zone[1],'%Y-%m-%dT%H:%M:%S%z')
+  except ValueError:return
+  info['capturedAt']=instant.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
 def ingest(i,video):
  src=i+'.input'
  if video:
@@ -26,8 +41,7 @@ def ingest(i,video):
  else:
   info=json.loads(run(base/'Media','photo',src,i+'.jpg'))
 
- try: info['date']=datetime.datetime.strptime(info['date'][:10].replace(':','-')+info['date'][10:19].replace('T',' '),'%Y-%m-%d %H:%M:%S').isoformat()
- except ValueError: info['date']=''
+ capture_time(info)
  info.update(id=i,video=video)
  items[i]=info
  return info
@@ -77,13 +91,14 @@ def browse_photos(request):
      rows.append(dict(row,id=asset))
      continue
     if action=='metadata':
-     if row.get('gps') and row.get('date'):rows.append(dict(date=row['date'],gps=row['gps']))
+     if row.get('gps') and row.get('date'):rows.append({k:row[k] for k in ('date','gps','capturedAt') if k in row})
      continue
     i=secrets.token_hex(8)
     if row['video'] and row['duration']<=0:continue
     os.replace(work/(str(index)+'.jpg'),root/(i+'.jpg'))
     info=dict(id=i,photosId=asset,video=row['video'],date=row['date'],gps=row.get('gps'),
               linkedLive=row['linkedLive'])
+    if row.get('capturedAt'):info['capturedAt']=row['capturedAt']
     if row['video']:info['duration']=row['duration']
     items[i]=info
     rows.append(dict(name=row['name'],source=info,asset=asset))
@@ -98,6 +113,8 @@ def browse_photos(request):
   else:
    if not source['date']:source['date']=data['date']
    if data.get('gps'):source['gps']=data['gps']
+  if data.get('capturedAt') and (request.get('reviewed') or not source.get('capturedAt')):
+   source['capturedAt']=data['capturedAt']
   if data.get('recording'):
    try:
     paired=attach_recording(i,work/'media.mov')
@@ -215,7 +232,7 @@ def lookup_live(rows):
    if i not in requests:continue
    try:
     paired=attach_recording(i,work/(i+'.mov'))
-    for key in ('date','gps'):
+    for key in ('date','gps','capturedAt'):
      if not paired.get(key) and metadata.get(key):paired[key]=metadata[key]
     result['matches'][i]=paired
    except (OSError,ValueError,KeyError,sp.SubprocessError):

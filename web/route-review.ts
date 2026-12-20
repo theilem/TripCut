@@ -1,5 +1,5 @@
 import { clipGPS } from './location'
-import { displayDate } from './dates'
+import { displayDate, localDate, captureKey, type Capture } from './dates'
 import { $, clips, mode, routeFixes } from './core'
 import { routeModel } from './map'
 import { sheet } from './snapshots'
@@ -8,7 +8,7 @@ import type { Draft, Shot } from './triage'
 import type { Atlas, Clip, Point, Sheet } from './types'
 
 const labels = { keep: 'Keep', route: 'GPS only', skip: 'Skip', undecided: 'Undecided' }
-const key = (s: { date: string; gps?: number[] | null }) => JSON.stringify([s.date, s.gps])
+const key = (s: Capture & { gps?: number[] | null }, gps = s.gps) => JSON.stringify([captureKey(s), gps])
 
 // Build the prospective timeline without adding media, touching history or changing editor settings.
 export function previewModels(draft: Draft, existing: Clip[], img: HTMLImageElement) {
@@ -16,7 +16,7 @@ export function previewModels(draft: Draft, existing: Clip[], img: HTMLImageElem
   for (const shot of draft.shots) {
     if (shot.decision !== 'keep') continue
     const clip: Clip = {
-      id: shot.id, name: '', img, date: shot.date, gps: shot.excludeGPS ? null : shot.gps, video: false
+      id: shot.id, name: '', img, date: shot.date, capturedAt: shot.capturedAt, gps: shot.excludeGPS ? null : shot.gps, video: false
     }
     insertDated(timeline, clip)
   }
@@ -43,7 +43,7 @@ function overview(model: Atlas, other: Atlas | null, compare: boolean, canvas: H
   }
   model.stops.forEach((s,i) => {
     const gps = clipGPS(s)
-    if (gps) locations.set(key({ date: s.date, gps }), model.points[i])
+    if (gps) locations.set(key(s, gps), model.points[i])
   })
   for (const extra of model.extras) locations.set(key(extra.fix), extra.p)
   const x = (l + r) / 2, y = (top + bottom) / 2
@@ -198,7 +198,7 @@ export function previewRoute(source: Draft, thumbnails: Map<string,string>, acce
       label.append(image)
     }
     const text = document.createElement('span'), detail = document.createElement('small')
-    text.textContent = labels[shot.decision] + ' · ' + (shot.date ? displayDate(shot.date) + ' ' + shot.date.slice(11,19) : 'Undated')
+    text.textContent = labels[shot.decision] + ' · ' + (shot.date ? displayDate(localDate(shot)) + ' ' + localDate(shot).slice(11,19) : 'Undated')
     detail.textContent = shot.gps ? shot.gps.map(n => n.toFixed(4)).join(', ') : 'No GPS'
     text.append(detail)
     label.append(text)

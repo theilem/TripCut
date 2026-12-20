@@ -127,7 +127,10 @@ func lookup(_ drops: [Drop]) -> Never {
             guard let asset = match else { return }
             guard copyRecording(asset, to: file(drop.id + ".mov")) else { status = "partial"; return }
             var metadata = [String: Any]()
-            if let date = asset.creationDate { metadata["date"] = formatter.string(from: date) }
+            if let date = asset.creationDate {
+                metadata["date"] = formatter.string(from: date)
+                metadata["capturedAt"] = ISO8601DateFormatter().string(from: date)
+            }
             if let point = asset.location?.coordinate { metadata["gps"] = [point.latitude, point.longitude] }
             matches[drop.id] = metadata
         }

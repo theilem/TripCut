@@ -1,3 +1,4 @@
+import { captureSummary, initCaptureEditor } from './capture-editor'
 import type { Clip } from './types'
 import {
   apiRoot,
@@ -37,6 +38,7 @@ function configureClip(c: Clip) {
     ? 'Clip ' + (editorState.current + 1) + ' · ' + (c.video ? 'Video' : c.live ? 'Live Photo' : 'Photo')
     : 'Select a clip'
   if (!c) return
+  $('captureSummary').textContent = captureSummary(c)
   $('clipDuration').textContent =
     'In movie · ' + two(durationOf(c)) + ' s' + (c.video ? ' of ' + two(c.duration) + ' s source' : '')
   if (c.photosId) $('clipDuration').textContent += ' · Linked to Photos'
@@ -150,6 +152,7 @@ function trim(which: string, time: number) {
 }
 
 function initClips() {
+  initCaptureEditor()
   for (let button of document.querySelectorAll<HTMLButtonElement>('#tabs button'))
     button.onclick = () => {
       if (!movie.hidden && button.dataset.pane !== 'global') refresh()

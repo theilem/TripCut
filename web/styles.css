@@ -171,7 +171,8 @@ select {
   font: inherit;
 }
 select,
-input[type='number'] {
+input[type='number'],
+#captureForm input {
   background: #f6f6f1;
   border: 1px solid #ddd;
   border-radius: 8px;
@@ -858,6 +859,15 @@ header {
     padding: 9px 10px;
   }
 }
+#captureRow { margin: 12px 0; flex-wrap: wrap; }
+#captureSummary { white-space: pre-line; }
+#sourceSettings { margin: 14px 0; font-size: 13px; }
+#sourceSettings summary { cursor: pointer; }
+#captureForm h2 { margin: 0 0 8px; }
+#captureForm .row { flex-wrap: wrap; gap: 8px; }
+#captureForm .row label { flex: 1; min-width: 115px; margin: 0; }
+#captureHint { display: block; margin: 14px 0; }
+#captureForm button { padding: 10px 12px; }
 .prompt {
   border: none;
   border-radius: 18px;

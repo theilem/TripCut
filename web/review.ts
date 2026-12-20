@@ -1,4 +1,4 @@
-import { displayDate } from './dates'
+import { displayDate, localDate } from './dates'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
 import { advance, applyDecisions, canCompare, comparisonTarget, momentCandidates, repeatRound, startRound, type Round, type Choice } from './comparison'
@@ -16,7 +16,7 @@ type Edit = {
   current: string
   round?: Round
 }
-const time = (s: Shot) => s.date.slice(11, 19) || 'Undated'
+const time = (s: Shot) => localDate(s).slice(11, 19) || 'Undated'
 const duration = (n: number) =>
   Math.floor(Math.round(n) / 60) + ':' + String(Math.round(n) % 60).padStart(2, '0')
 const caption = (s: Shot) =>
@@ -209,7 +209,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     const current = active()
     $('reviewKeep').disabled = !!current && unavailable.has(current.id)
     for (const [group, btn] of nav) {
-      const start = group[0].date.slice(11, 16) || 'Undated'
+      const start = localDate(group[0]).slice(11, 16) || 'Undated'
       const summary = reviewSummary(group, secs())
       const kept = summary.picks.length
       btn.textContent = start + ' · ' + kept + ' of ' + group.length + ' kept' +
@@ -302,7 +302,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     for (const group of groups) {
       const shots = group.filter((s) => draft.filter === 'all' || draft.filter === s.decision)
       if (!shots.length) continue
-      const date = displayDate(group[0].date) || 'Undated'
+      const date = displayDate(localDate(group[0])) || 'Undated'
       if (day !== date) {
         day = date
         const title = document.createElement('strong')

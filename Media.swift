@@ -24,6 +24,7 @@ func importPhoto(source: URL, destination: URL) throws {
     let gps = properties?["{GPS}"] as? [String: Any]
     let exif = properties?["{Exif}"] as? [String: Any]
     var result: [String: Any] = ["date": exif?["DateTimeOriginal"] as? String ?? ""]
+    if let offset = exif?["OffsetTimeOriginal"] as? String { result["offset"] = offset }
     if let maker = properties?["{MakerApple}"] as? [String: Any],
        let identifier = maker["17"] as? String {
         result["contentId"] = identifier

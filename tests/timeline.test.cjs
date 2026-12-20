@@ -117,3 +117,31 @@ test('restoring manual order keeps selection and inserts new clips by capture ti
   restoreTimeline([], 0)
   assert.equal(editorState.current, 0)
 })
+
+test('capture corrections change spacing and route timing without changing source dates', t => {
+  const { atlas } = require('../build/map')
+  const { startHistory, recordEdit, projectState, restoreTimeline } = require('../build/history')
+  const { setZones } = require('../build/dates')
+  element('projectName').value = 'Test trip'
+  setZones('Asia/Tokyo','UTC')
+  t.after(() => setZones('UTC','UTC'))
+  clips[1].gps = null
+  startHistory(null,clips)
+  clips[1].captureOverride = '2026-01-03T12:00:00.000Z'
+  clips[1].captureZone = 'America/New_York'
+  recordEdit()
+  assert.deepEqual(axis(0,1,0.5),[100,960,1820,530])
+  near(atlas().points[1][0],0)
+  const saved = JSON.parse(projectState())
+  assert.equal(saved.movie.tripZone,'Asia/Tokyo')
+  assert.equal(saved.movie.sourceZone,'UTC')
+  assert.equal(saved.clips[1].captureOverride,clips[1].captureOverride)
+  assert.equal(saved.clips[1].captureZone,'America/New_York')
+  assert.equal(saved.edits.past.at(-1).clips[1].captureOverride,undefined)
+  const changed = clips[1]
+  changed.captureOverride = '2025-12-31T23:59:59.000Z'
+  restoreTimeline(clips.slice(),1)
+  assert.equal(editorState.current,0)
+  assert.equal(clips[0],changed)
+  assert.equal(changed.date,'2026-01-02T12:00:00')
+})

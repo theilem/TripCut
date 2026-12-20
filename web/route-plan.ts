@@ -1,24 +1,31 @@
+import { captureKey, type Capture } from './dates'
 import type { Draft, Shot } from './triage'
 import type { RouteFix } from './types'
 
 export function mergeFixes(existing: RouteFix[], additions: RouteFix[]) {
   const unique = new Map<string, RouteFix>()
   for (const point of [...existing, ...additions]) {
-    const key = JSON.stringify([point.date, point.gps])
+    const key = JSON.stringify([captureKey(point), point.gps])
     if (!unique.has(key) || point.tail) unique.set(key, point)
   }
-  return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date))
+  return [...unique.values()].sort(captureOrder)
 }
 
-// Capture dates are local ISO strings. Keep ties stable and undated clips last.
-export function captureOrder(a: { date: string }, b: { date: string }) {
-  if (!a.date || !b.date) return Number(!!b.date) - Number(!!a.date)
-  return a.date < b.date ? -1 : a.date > b.date ? 1 : 0
+// Keep ties stable and undated clips last, even across changes of time zone.
+export function captureOrder(a: Capture, b: Capture) {
+  const left = captureKey(a), right = captureKey(b)
+  if (!left || !right) return Number(!!right) - Number(!!left)
+  return left < right ? -1 : left > right ? 1 : 0
 }
 
 export function insertDated<T extends { date: string }>(list: T[], item: T) {
-  const at = item.date ? list.findIndex(c => captureOrder(c, item) > 0) : -1
-  list.splice(at < 0 ? list.length : at, 0, item)
+  let start = 0, end = list.length
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2)
+    if (captureOrder(list[mid], item) > 0) end = mid
+    else start = mid + 1
+  }
+  list.splice(start, 0, item)
 }
 
 export function included(shot: Shot, all: boolean) {
@@ -32,6 +39,7 @@ export function routeAdditions(draft: Draft, all = !!draft.allLocations) {
   for (const shot of draft.shots) {
     if (shot.decision === 'keep' || !included(shot, all)) continue
     const fix: RouteFix = { date: shot.date, gps: shot.gps! }
+    if (shot.capturedAt) fix.capturedAt = shot.capturedAt
     if (draft.tails && all) fix.tail = true
     points.push(fix)
   }
@@ -56,10 +64,11 @@ export function routeSpans(dates: string[], fixes: RouteFix[]) {
       dates[i + 1] === earliest[i + 1]
   })
   const ordered = dates.every((d,i) => d && (!i || d > dates[i-1]))
+  const times = fixes.map(captureKey)
   let slot = 0
   for (let i = 0; i < fixes.length; i++) {
-    const fix = fixes[i], t = fix.date
-    if (!t || t === fixes[i-1]?.date || t === fixes[i+1]?.date) {
+    const fix = fixes[i], t = times[i]
+    if (!t || t === times[i-1] || t === times[i+1]) {
       ambiguous++
       continue
     }

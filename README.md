@@ -18,7 +18,7 @@ For project handoff, see [storage and backups](#projects-and-privacy), the [modu
 
 ## Browse Photos
 
-Choose **Browse Photos** and grant TripCut Photos access if prompted. Search album names, expand nested folders, or choose All Photos, Favorites, Videos or Live Photos. Enter dates as DD.MM.YYYY. Both date boundaries are inclusive in your Mac’s time zone. The browser loads 48 items at a time, newest first. It uses local thumbnails, so some iCloud items may show **No preview**.
+Choose **Browse Photos** and grant TripCut Photos access if prompted. Search album names, expand nested folders, or choose All Photos, Favorites, Videos or Live Photos. Enter dates as DD.MM.YYYY. Both date boundaries are inclusive in the trip time zone. The browser loads 48 items at a time, newest first. It uses local thumbnails, so some iCloud items may show **No preview**.
 
 Click to toggle items or Shift-click to select a range. **Select loaded** includes all loaded pages in the current view. Selections persist across albums and filters until you close the dialog. The browser requests higher-quality thumbnails sized for the display. iCloud-only media may have a smaller local preview or none.
 
@@ -27,7 +27,9 @@ Click to toggle items or Shift-click to select a range. **Select loaded** includ
 - **Use GPS only** reads selected coordinates and capture times in batches of 256. It saves no image, video or Photos identifier. These points shape the line between chronologically ordered, dated GPS stops without adding clips, markers or time. Missing fixes or dates are skipped. The Map tab shows the saved count and lets you clear these points. Undo and redo cover these changes. GPS points can remain in undo history.
 - **Stop after batch** keeps completed batches. Copied originals can be stopped after the current item.
 
-Linked clips and GPS-only imports use Photos capture times in the Mac’s time zone. Media imported from other sources can contain local camera times instead. Check the sequence if mixing time zones.
+Choose **Movie → Trip time zone** before browsing. This sets the clock for Photos filters, review, the timeline and movie overlays. TripCut starts with your Mac’s zone and saves the selection with the project. New Photos imports preserve the capture instant. File imports use the offset embedded in the photo or video when available.
+
+For older projects and files without an offset, open **Movie → Times without a recorded offset**. Set **Original time zone** to the Mac’s zone at import for older Photos projects, or the camera’s zone for local files. It defaults to the Mac’s zone when the project is first opened with this feature. If sources used different clocks, correct individual clips as needed.
 
 The launcher builds the local PhotoKit helper from `PhotosLookup.swift` and `PhotosBrowser.swift` under `~/Library/Application Support/TripCut/`. The helper reads the library without modifying it. Use **Add media** for file import without Photos access.
 
@@ -92,6 +94,7 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 ## Edit and export
 
 - **Trip timeline** keeps clips in capture order, including when you reopen an older project or undo an edit. New clips appear after any clips with the same capture time. Undated clips go last.
+- **Clip → Edit date & time** lets you set the local date (DD.MM.YYYY), time (HH:MM or HH:MM:SS) and time zone for a photo or video. Choosing a zone converts the displayed time while preserving the instant. To correct a camera clock, select the zone first, then enter the correct time. If the hour occurs twice, choose the intended UTC instant. **Apply** moves the clip into chronological order and keeps it selected. **Restore original** clears both overrides. These changes affect only the project.
 - **Clip** sets a photo’s duration and motion. Choose a still, pan, zoom or Live Photo recording. For videos, set start and end times, crop the edges and change speed from 0.25× to 4×. Check the framing before filling the 16∶9 canvas.
 - **Movie** sets the default photo duration and controls the date, time and capture timeline overlays. Points in the movie reflect elapsed capture time. The marker moves between shots during transitions.
 - **Map** offers **Off**, **Offline route** and **Apple Maps**. Adjust automatic zoom for the trip, then fine-tune visibility, opacity and framing per clip. Drag the map in the preview to set a centre, scroll or pinch around the pointer to zoom, or choose **Follow location** to reset the centre. Enable **Animate map during clip** to frame the start and end separately. Set the transition to the next clip for slower or faster movement. Available time depends on both clips’ lengths.

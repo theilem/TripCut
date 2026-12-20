@@ -1,9 +1,12 @@
+import { captureMs, localDate } from './dates'
+import { captureOrder } from './route-plan'
 import type { GPS, RouteFix, Source } from './types'
 
 export type Decision = 'undecided' | 'keep' | 'route' | 'skip'
 export interface Candidate {
   id: string
   date: string
+  capturedAt?: string
   gps?: GPS
   video: boolean
   live: boolean
@@ -46,7 +49,7 @@ export function newDraft(ids: string[], rows: Candidate[], copy: boolean): Draft
     ...available.get(id),
     decision: 'undecided'
   }))
-  shots.sort((a, b) => (a.date || 'z').localeCompare(b.date || 'z'))
+  shots.sort(captureOrder)
   // Freeze initial boundaries so splitting or joining one group never
   // silently regroups the following shots.
   for (const group of moments(shots)) {
@@ -71,10 +74,10 @@ function sameMoment(first: Shot, next: Shot, legacy: boolean) {
     !next.date ||
     first.video ||
     next.video ||
-    first.date.slice(0, 10) !== next.date.slice(0, 10)
+    localDate(first).slice(0, 10) !== localDate(next).slice(0, 10)
   )
     return false
-  const elapsed = Date.parse(next.date + 'Z') - Date.parse(first.date + 'Z')
+  const elapsed = captureMs(next) - captureMs(first)
   if (legacy)
     return first.gps && next.gps ? elapsed <= 120000 && nearby(first.gps, next.gps, 100) : elapsed <= 30000
   // A single inaccurate GPS reading should not split a burst.

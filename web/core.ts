@@ -1,7 +1,16 @@
 import { anchors, clipGPS } from './location'
-import { displayDate } from './dates'
+import { displayDate, localDate } from './dates'
 import type { Clip, EditorState, Project, Source } from './types'
 interface Controls {
+  tripZone: HTMLSelectElement
+  sourceZone: HTMLSelectElement
+  captureDialog: HTMLDialogElement
+  captureForm: HTMLFormElement
+  captureDay: HTMLInputElement
+  captureClock: HTMLInputElement
+  captureZone: HTMLSelectElement
+  captureOccurrence: HTMLSelectElement
+  captureRestore: HTMLButtonElement
   routeReview: HTMLDialogElement
   routeCanvas: HTMLCanvasElement
   routeTails: HTMLInputElement
@@ -160,8 +169,9 @@ async function picture(src: string) {
 }
 
 function stamp(c: Clip) {
-  return c.date
-    ? displayDate(c.date) + ' ' + c.date.slice(11, 16)
+  const local = localDate(c)
+  return local
+    ? displayDate(local) + ' ' + local.slice(11, 16)
     : 'No capture date'
 }
 
