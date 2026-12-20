@@ -12,6 +12,7 @@ export interface Candidate {
 }
 export interface Shot extends Candidate {
   decision: Decision
+  keptWith?: string
   boundary?: boolean
   excludeGPS?: boolean
 }

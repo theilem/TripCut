@@ -1,7 +1,7 @@
 import { displayDate } from './dates'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
-import { advance, repeatRound, startRound, type Round, type Choice } from './comparison'
+import { advance, applyDecisions, repeatRound, startRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
@@ -10,7 +10,7 @@ import type { Candidate, Decision, Draft, Shot } from './triage'
 
 const labels = { all: 'All', undecided: 'Undecided', keep: 'Picks', route: 'GPS only', skip: 'Skipped' }
 type Edit = {
-  items: Pick<Shot, 'id' | 'decision' | 'boundary' | 'excludeGPS'>[]
+  items: Pick<Shot, 'id' | 'decision' | 'keptWith' | 'boundary' | 'excludeGPS'>[]
   allLocations?: boolean
   tails?: boolean
   current: string
@@ -358,7 +358,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       round: draft.round,
       allLocations: draft.allLocations,
       tails: draft.tails,
-      items: shots.map(({ id, decision, boundary, excludeGPS }) => ({ id, decision, boundary, excludeGPS }))
+      items: shots.map(({ id, decision, keptWith, boundary, excludeGPS }) => ({ id, decision, keptWith, boundary, excludeGPS }))
     }
   }
 
@@ -413,7 +413,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
     const shots = draft.shots.filter(s => changes.has(s.id))
     past.push(snapshot(...shots))
     future.length = 0
-    for (const shot of shots) shot.decision = changes.get(shot.id)!
+    applyDecisions(shots, changes)
     draft.round = round
     draft.current = round.pair[0] ?? shots.find(s => s.decision === 'keep')?.id ?? draft.current
     showRound()
@@ -486,6 +486,7 @@ export function initReview(onClose: (exit: boolean) => void, apply: (draft: Draf
       past.push(snapshot(shot))
       future.length = 0
       if (decision === 'route') shot.excludeGPS = false
+      shot.keptWith = undefined
       shot.decision = decision
     }
     if (draft.filter !== 'all' && decision !== draft.filter) {

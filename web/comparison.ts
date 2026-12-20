@@ -4,6 +4,7 @@ export interface Round {
   // Keep the original alternatives accessible across passes.
   pool?: string[]
   pass?: number
+  avoid?: [string, string][]
   ids: string[]
   pair: string[]
   seen: number
@@ -11,10 +12,44 @@ export interface Round {
 }
 export type Choice = 'left' | 'right' | 'keep' | 'skip'
 
+function swap(ids: string[], a: number, b: number) {
+  const temp = ids[a]
+  ids[a] = ids[b]
+  ids[b] = temp
+}
+
+// Only mutual links count. Choosing a different pair supersedes both old links.
+export function applyDecisions(shots: Shot[], changes: Map<string, Decision>) {
+  const both = shots.length === 2 && shots.every(s => changes.get(s.id) === 'keep')
+  for (const [i, shot] of shots.entries()) {
+    shot.decision = changes.get(shot.id)!
+    shot.keptWith = both ? shots[1-i].id : undefined
+  }
+}
+
 export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undecided'): Round {
-  const ids = [...new Set(shots.filter(s => !s.video && s.decision === source).map(s => s.id))]
-  const pair = ids.slice(0, 2)
-  return { ids, pair, seen: pair.length, steps: 0 }
+  const eligible = shots.filter(s => !s.video && s.decision === source)
+  const ids = [...new Set(eligible.map(s => s.id))]
+  const round: Round = { ids, pair: [], seen: 0, steps: 0 }
+  if (source === 'keep') {
+    // Keep the filmstrip chronological. Shuffle the comparison queue only once.
+    round.pool = ids.slice()
+    const links = new Map(eligible.map(s => [s.id, s.keptWith]))
+    const avoid = new Map<string, string>()
+    for (const [id, partner] of links) {
+      if (partner && links.get(partner) === id) avoid.set(id, partner)
+    }
+    round.avoid = [...avoid]
+    for (let i = ids.length - 1; i > 0; i--) swap(ids, i, Math.floor(Math.random() * (i + 1)))
+    // Each photo has at most one protected partner, so exchanging one
+    // side with any other pair breaks a rematch without creating another.
+    for (let i = 0; ids.length > 2 && i + 1 < ids.length; i += 2) {
+      if (avoid.get(ids[i]) === ids[i+1]) swap(ids, i+1, i+2 < ids.length ? i+2 : 0)
+    }
+  }
+  round.pair = ids.slice(0, 2)
+  round.seen = round.pair.length
+  return round
 }
 
 export function repeatRound(round: Round, shots: Shot[], missing: Set<string>) {
@@ -28,12 +63,13 @@ export function repeatRound(round: Round, shots: Shot[], missing: Set<string>) {
 // The survivor is provisional until the last challenger. A tie retires both
 // candidates, leaving a possible unpaired final shot for an explicit decision.
 export function advance(round: Round, choice: Choice) {
-  const { ids, pair, steps } = round
-  let seen = round.seen
+  const { pair, steps } = round
+  let { ids, seen } = round
   const changes = new Map<string, Decision>()
   if (!pair.length || (pair.length < 2 && (choice === 'left' || choice === 'right')))
     throw Error('Invalid comparison')
   let next: string[]
+  let challenger = 1
   if (choice === 'left' || choice === 'right') {
     const winner = choice === 'left' ? 0 : 1
     changes.set(pair[1 - winner], 'skip')
@@ -42,12 +78,20 @@ export function advance(round: Round, choice: Choice) {
       next = []
     } else {
       next = pair.slice()
-      next[1 - winner] = ids[seen++]
+      challenger = 1 - winner
+      next[challenger] = ids[seen++]
     }
   } else {
     for (const id of pair) changes.set(id, choice)
     next = ids.slice(seen, seen + 2)
     seen += next.length
   }
-  return { round: { ...round, pair: next, seen, steps: steps + 1 }, changes }
+  // A preferred shot stays in place, which can change the planned pairings.
+  if (next.length === 2 && seen < ids.length &&
+      round.avoid?.some(([a,b]) => a === next[0] && b === next[1])) {
+    ids = ids.slice()
+    swap(ids, seen - 1, seen)
+    next[challenger] = ids[seen - 1]
+  }
+  return { round: { ...round, ids, pair: next, seen, steps: steps + 1 }, changes }
 }

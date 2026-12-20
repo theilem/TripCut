@@ -89,6 +89,7 @@ Click **Compare** beside a moment, or Cmd-click undecided stills across moments 
 
 After a round, the grid shows every kept shot from that comparison. Choose **Compare picks again** (C) to narrow the selection further. Earlier alternatives remain in the filmstrip. To compare picks from multiple moments, return to the review, open **Picks**, then choose **Compare all picks** or Cmd-click a subset. Starting another pass leaves the picks in place until you explicitly skip a photo or prefer its neighbour.
 
+- The first pass follows capture order. Subsequent rounds and comparisons from Picks shuffle the queue and avoid pairing photos kept together when another pairing is available. The filmstrip and timeline stay in capture order. Resuming a round preserves the shuffled queue.
 - Use **←** or **→** to prefer one side and skip the other. The survivor stays on its side for the next comparison. Winning the last comparison keeps the survivor.
 - **K** keeps both for the next pass. **S** skips both. If one shot remains, decide on it individually.
 - Use linked zoom and drag to inspect the same area in both images. **Fit** resets the view. Choose **▶ Live** to play a Live Photo.

@@ -105,7 +105,7 @@ test('paused import retains all decisions and retries just missing picks in eith
   assert.ok(!changed.picks.includes('0'))
 })
 
-const { startRound, repeatRound, advance } = require('../build/comparison')
+const { startRound, repeatRound, advance, applyDecisions } = require('../build/comparison')
 test('six-shot burst takes five choices, preserves sides and can undo the final choice', () => {
   let round = startRound(Array.from({ length: 6 }, (_, i) => shot(i)))
   const decisions = new Map()
@@ -155,7 +155,8 @@ test('long day resumes a comparison without repeating or losing challengers', ()
   assert.equal(visited.size,360)
 })
 
-test('multiple passes preserve picks until an explicit choice and retain earlier alternatives', () => {
+test('multiple passes preserve picks until an explicit choice and retain earlier alternatives', t => {
+  t.mock.method(Math, 'random', () => 0.999)
   const shots = Array.from({length: 7}, (_,i) => shot(i))
   shots[6].decision = 'keep'
   let round = startRound(shots)
@@ -187,4 +188,48 @@ test('multiple passes preserve picks until an explicit choice and retain earlier
   assert.equal(repeatRound(round,shots,new Set(['4'])),undefined)
   shots[6].video = true
   assert.deepEqual(startRound(shots,'keep').ids,['2','4'])
+})
+
+test('repeat rounds shuffle the queue and avoid pairs kept together, even with an unlucky shuffle', t => {
+  let random = 0.999
+  t.mock.method(Math, 'random', () => random)
+  for (const n of [2,3,4,5,6,9,20]) {
+    const shots = Array.from({length:n}, (_,i) => shot(i))
+    let first = startRound(shots)
+    assert.deepEqual(first.ids, shots.map(s => s.id))
+    while (first.pair.length) {
+      const {round,changes} = advance(first,'keep')
+      applyDecisions(shots.filter(s => changes.has(s.id)),changes)
+      first = round
+    }
+    const original = structuredClone(shots)
+    const orders = new Set()
+    for (random of [0.999,0,0.25,0.5,0.75]) {
+      let next = repeatRound(first,shots,new Set())
+      orders.add(next.ids.join(','))
+      assert.deepEqual(next.pool,first.ids)
+      assert.deepEqual(new Set(next.ids),new Set(first.ids))
+      const visited = []
+      while (next.pair.length) {
+        const [a,b] = next.pair
+        if (n > 2 && b) assert.notEqual(shots[Number(a)].keptWith,b)
+        visited.push(...next.pair)
+        const resumed = JSON.parse(JSON.stringify(next))
+        assert.deepEqual(advance(resumed,'keep'),advance(next,'keep'))
+        next = advance(resumed,'keep').round
+      }
+      assert.equal(new Set(visited).size,n)
+    }
+    assert.ok(orders.size > 1)
+    assert.deepEqual(shots,original)
+  }
+})
+
+test('a survivor keeps its side and gets a fresh challenger before a rematch', () => {
+  const prior = {ids:['a','b','c','d'], pair:['a','b'], seen:2, steps:0,
+    avoid:[['b','c'],['c','b']]}
+  const next = advance(prior,'right').round
+  assert.deepEqual(prior.ids,['a','b','c','d'])
+  assert.deepEqual(next.pair,['d','b'])
+  assert.deepEqual(advance(next,'right').round.pair,['c','b'])
 })
