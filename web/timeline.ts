@@ -123,6 +123,7 @@ function rail(model = atlas()) {
   })
   const zones = new Map<Clip, string>()
   for (const clip of clips) {
+    if (clip.captureZone && clip.captureZone !== 'trip') continue
     const zone = differingZone(clip)
     if (zone) zones.set(clip, zone)
   }

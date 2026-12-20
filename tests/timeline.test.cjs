@@ -177,7 +177,7 @@ test('movie GPS setting persists and changes the overlay clock without moving th
   assert.deepEqual(g.arcs.filter(a => a.radius===14).map(a => a.x),[100,100])
 })
 
-test('time zone badges compare GPS to the trip even with overrides, gaps and undated clips', t => {
+test('zone badges and jumps skip overrides and return when cleared', t => {
   const { rail } = require('../build/timeline')
   const { setZones } = require('../build/dates')
   const editor = require('../build/editor')
@@ -188,7 +188,7 @@ test('time zone badges compare GPS to the trip even with overrides, gaps and und
   setZones('Europe/Berlin','UTC',false)
   t.after(() => setZones('UTC','UTC'))
   clips[0].gps = [40.72,-74]
-  clips[0].captureZone = 'gps'
+  clips[0].captureOverride = '2026-01-01T10:00:00.000Z'
   clips[0].routeLine = false
   clips[1].gps = [48.14,11.58]
   clips[1].captureZone = 'Asia/Tokyo'
@@ -206,6 +206,22 @@ test('time zone badges compare GPS to the trip even with overrides, gaps and und
   next.onclick()
   next.onclick()
   assert.deepEqual(opened,[0,2,0])
+  clips[0].captureZone = 'gps'
+  rail()
+  assert.equal(markers.filter(m => m.className === 'zoneBadge').length,1)
+  assert.ok(markers.some(m => m.className === 'gapBadge'))
+  next.onclick()
+  next.onclick()
+  assert.deepEqual(opened.slice(-2),[2,2])
+  clips[2].captureZone = 'America/Chicago'
+  rail()
+  assert.equal(next.hidden,true)
+  assert.ok(!markers.some(m => m.className === 'zoneBadge'))
+  delete clips[0].captureZone
+  clips[2].captureZone = 'trip'
+  rail()
+  assert.equal(next.hidden,false)
+  assert.equal(markers.filter(m => m.className === 'zoneBadge').length,2)
   clips[0].mapLocation = 'estimate'
   clips[2].mapLocation = clips[1].gps
   rail(null)
