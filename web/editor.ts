@@ -1,3 +1,4 @@
+import { refreshTripZone } from './capture-editor'
 import { captureKey } from './dates'
 import { captureOrder, insertDated } from './route-plan'
 import type { Clip, ClipSettings, Scene } from './types'
@@ -82,6 +83,7 @@ async function refresh(previousMap: Scene | null = null) {
   cancelMapDrag()
   editorState.editScene = null
   screenCanvas.style.cursor = ''
+  refreshTripZone()
   changed()
   stopMotion()
   edit()

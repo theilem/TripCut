@@ -151,7 +151,9 @@ test('movie GPS setting persists and changes the overlay clock without moving th
   const movie = { seconds:3, dates:true, progress:true, mode:1, tripZone:'UTC', sourceZone:'UTC' }
   t.after(() => setMovie(movie))
   element('projectName').value = 'Test trip'
-  clips[0].gps = [48.14,11.58]
+  clips[0].gps = [40.72,-74]
+  clips[1].gps = clips[2].gps = [48.14,11.58]
+  movie.routeFixes = Array.from({length:5}, () => ({date:clips[0].date,gps:[40.72,-74]}))
   const g = new Context()
   let stamp
   g.fillText = text => { stamp = text }
@@ -159,6 +161,7 @@ test('movie GPS setting persists and changes the overlay clock without moving th
   setMovie(movie)
   draw()
   assert.equal(stamp,'01.01.2026 13:00')
+  assert.equal(JSON.parse(projectState()).movie.tripZone,'UTC')
   setMovie({...movie,gpsZones:false})
   const saved = JSON.parse(projectState()).movie
   assert.equal(saved.gpsZones,false)

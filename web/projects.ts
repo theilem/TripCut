@@ -154,7 +154,7 @@ async function switchTo(id?: string | null) {
     movie.load()
     previewFiles.clear()
     const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
-    setMovie(opts)
+    setMovie(opts, restored)
     restoreTimeline(restored, doc?.current || 0)
     editorState.review = doc?.review
     startHistory(doc, [...restored, ...archived])

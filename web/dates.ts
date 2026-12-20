@@ -40,12 +40,14 @@ export interface Capture {
 
 export const macZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 export let tripZone = 'UTC'
+export let fallbackZone = 'UTC'
 export let sourceZone = 'UTC'
 export let gpsZones = true
-export function setZones(trip: string, source: string, useGPS = true) {
+export function setZones(trip: string, source: string, useGPS = true, timeline: Capture[] = []) {
   gpsZones = useGPS
-  tripZone = trip
+  fallbackZone = trip
   sourceZone = source
+  updateTripZone(timeline)
 }
 
 // The browser's zone database can lag behind the bundled geographic data.
@@ -74,10 +76,30 @@ export function detectedZone(c: Capture) {
   return zonesByPin.get(pin)
 }
 
+// Save only the user's fallback. The winning zone follows the current timeline,
+// including changes to pins and undo, without creating an extra history edit.
+export function updateTripZone(timeline: Capture[]) {
+  const counts = new Map<string, number>()
+  let total = 0, highest = 0
+  let winner: string | undefined
+  if (gpsZones) for (const clip of timeline) {
+    const zone = detectedZone(clip)
+    if (!zone) continue
+    total++
+    const count = (counts.get(zone) ?? 0) + 1
+    counts.set(zone, count)
+    if (count > highest) {
+      highest = count
+      winner = zone
+    } else if (count === highest) winner = undefined
+  }
+  tripZone = winner ?? fallbackZone
+  return { winner, highest, total }
+}
+
 export function zoneFor(c: Capture, choice = c.captureZone) {
-  if (choice === 'trip') return tripZone
-  if (choice && choice !== 'gps') return choice
-  return ((choice === 'gps' || gpsZones) && detectedZone(c)) || tripZone
+  if (choice === 'gps') return detectedZone(c) || tripZone
+  return !choice || choice === 'trip' ? tripZone : choice
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
