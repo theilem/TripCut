@@ -22,13 +22,8 @@ function skippedIds(draft: Draft) {
 
 export function openAlbum(draft: Draft, created: () => void, finish: () => void) {
   const { picks } = importPlan(draft)
-  showAlbum(picks, 'Only kept items go into this album.', created, { finish, skipped: skippedIds(draft) })
-}
-
-export function openSkippedAlbum(draft: Draft, created: () => void, finish: () => void) {
-  const project = $('projectName').value.trim()
-  showAlbum(skippedIds(draft), 'Only items marked Skipped are included. Nothing will be deleted.',
-    created, { finish, initialName: project ? project + suffix : 'Skipped' })
+  showAlbum(picks, 'Choose which albums to create. Nothing will be deleted.', created,
+    { finish, skipped: skippedIds(draft) })
 }
 
 export function openTimelineAlbum(timeline: Clip[], created: () => void) {
@@ -42,7 +37,7 @@ export function openTimelineAlbum(timeline: Clip[], created: () => void) {
   let details = 'Each original appears once, without timeline edits or trims.'
   if (skipped) details += ' ' + skipped + (skipped === 1 ? ' clip has' : ' clips have') +
     ' no Photos identifier and will be skipped.'
-  showAlbum([...ids], details, created, { initialName: $('projectName').value.trim() })
+  showAlbum([...ids], details, created, {})
 }
 
 const key = (name: string) => name.trim().normalize().toLowerCase()
@@ -58,41 +53,52 @@ function suggestion(name: string, conflict: (candidate: string) => string) {
 
 interface AlbumOptions {
   finish?: () => void
-  initialName?: string
   skipped?: string[]
 }
 
 function showAlbum(assets: string[], details: string, created: () => void, options: AlbumOptions) {
-  if (!assets.length) return
-  const { finish, initialName = '', skipped = [] } = options
+  const { finish, skipped = [] } = options
+  if (!assets.length && !skipped.length) return
   const dialog = $('albumDialog'), title = $('albumName'), submit = $('albumCreate')
   const cancel = $('albumCancel'), status = $('albumStatus')
-  const count = itemCount(assets.length)
-  const include = $('albumIncludeSkipped')
-  include.checked = include.disabled = false
-  $('albumPair').hidden = !skipped.length
-  const paired = () => skipped.length > 0 && include.checked
+  const picksBox = $('albumIncludePicks'), skippedBox = $('albumIncludeSkipped')
+  $('albumChoices').hidden = !finish
+  picksBox.checked = !!assets.length
+  skippedBox.checked = !assets.length
+  function selectAlbums(name: string) {
+    const albums = []
+    if (assets.length && (!finish || picksBox.checked)) albums.push({ title: name, assets })
+    if (skipped.length && skippedBox.checked) albums.push({ title: name + suffix, assets: skipped })
+    return albums
+  }
+  function lockChoices(locked: boolean) {
+    picksBox.disabled = locked || !assets.length
+    skippedBox.disabled = locked || !skipped.length
+  }
+  lockChoices(false)
   const use = $('albumSuggestion')
   let pending = false, complete = false, edited = false, ready = false
   let taken = new Set<string>()
   function preview() {
     const name = title.value.trim()
-    $('albumHeading').textContent = paired() ? 'Create two albums in Apple Photos' : 'Create album in Apple Photos'
-    submit.textContent = paired() ? 'Create both albums' : 'Create album'
+    submit.textContent = selectAlbums(name).length === 2 ? 'Create both albums' : 'Create album'
+    $('albumPicksPreview').textContent = itemCount(assets.length) +
+      (name && assets.length ? ' in “' + name + '”' : '')
     $('albumSkippedPreview').textContent = itemCount(skipped.length) +
-      (name ? ' in “' + name + suffix + '”' : ' · Adds “' + suffix.trim() + '” to the name')
+      (name && skipped.length ? ' in “' + name + suffix + '”' : '')
   }
   function conflict(name: string) {
     if (!name) return ''
-    if (taken.has(key(name))) return name
-    return paired() && taken.has(key(name + suffix)) ? name + suffix : ''
+    return selectAlbums(name).find(album => taken.has(key(album.title)))?.title ?? ''
   }
-  $('albumDetails').textContent = 'Add ' + count + ' to a new album. ' + details + ' Your originals and timeline stay unchanged.'
+  $('albumHeading').textContent = finish ? 'Create albums in Apple Photos' : 'Create album in Apple Photos'
+  $('albumDetails').textContent = finish ? details :
+    'Add ' + itemCount(assets.length) + ' to a new album. ' + details + ' Your originals and timeline stay unchanged.'
   $('albumFields').hidden = false
   $('albumFinish').hidden = true
   status.textContent = 'Checking album names…'
   use.hidden = true
-  title.value = initialName
+  title.value = $('projectName').value.trim()
   preview()
   title.disabled = false
   submit.hidden = false
@@ -112,9 +118,11 @@ function showAlbum(assets: string[], details: string, created: () => void, optio
     use.textContent = next ? 'Use “' + next + '”' : ''
     status.textContent = next ? '“' + duplicate + '” already exists in Photos. ' +
       (prefill ? 'We suggested an available name. You can edit it.' : 'Use the suggestion or enter another name.') : ''
-    submit.disabled = !name || !use.hidden
+    const empty = !selectAlbums(name).length
+    if (empty) status.textContent = 'Select at least one album.'
+    submit.disabled = empty || !name || !use.hidden
   }
-  include.onchange = title.oninput = () => {
+  picksBox.onchange = skippedBox.onchange = title.oninput = () => {
     edited = true
     if (ready) checkName()
     else preview()
@@ -134,15 +142,19 @@ function showAlbum(assets: string[], details: string, created: () => void, optio
     e.preventDefault()
     const name = title.value.trim()
     if (!ready || !name || pending || complete || conflict(name)) return
-    const both = paired()
-    const request = both ? { title: name, picks: assets, skipped } : { title: name, assets }
+    const albums = selectAlbums(name)
+    if (!albums.length) return
+    const both = albums.length === 2
+    const request = both ? { title: name, picks: assets, skipped } : albums[0]
     pending = true
-    include.disabled = cancel.disabled = submit.disabled = title.disabled = true
+    lockChoices(true)
+    cancel.disabled = submit.disabled = title.disabled = true
     status.textContent = both ? 'Creating both albums in Apple Photos…' : 'Creating album in Apple Photos…'
     const result = await post('create-album', JSON.stringify(request))
       .catch(() => ({ status: 'unknown' as const }))
     pending = false
-    include.disabled = cancel.disabled = false
+    lockChoices(false)
+    cancel.disabled = false
     if (result.status === 'duplicate') {
       taken = new Set(result.titles.map(key))
       title.disabled = false
@@ -159,12 +171,13 @@ function showAlbum(assets: string[], details: string, created: () => void, optio
     complete = true
     created()
     $('albumHeading').textContent = both ? 'Both albums created' : 'Album created'
-    $('albumDetails').textContent = '“' + name + '” contains ' + count + ' in Apple Photos.' +
-      (both ? ' “' + name + suffix + '” contains ' + itemCount(skipped.length) + '.' : '')
+    $('albumDetails').textContent = albums.map(album =>
+      '“' + album.title + '” contains ' + itemCount(album.assets.length) + ' in Apple Photos.'
+    ).join(' ')
     status.textContent = finish
       ? 'Go back to review to create another album or add picks to the timeline. Finish review clears the draft and returns to Browse Photos.'
       : 'Later changes to the timeline won’t change this album.'
-    $('albumPair').hidden = $('albumFields').hidden = submit.hidden = true
+    $('albumChoices').hidden = $('albumFields').hidden = submit.hidden = true
     $('albumFinish').hidden = !finish
     cancel.textContent = finish ? 'Back to review' : 'Done'
     cancel.focus()

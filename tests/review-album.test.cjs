@@ -2,9 +2,10 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { element, clips } = require('./editor.cjs')
 const core = require('../build/core')
-const { openAlbum, openSkippedAlbum, openTimelineAlbum } = require('../build/review-album')
+const { openAlbum, openTimelineAlbum } = require('../build/review-album')
 
 function fixture() {
+  element('projectName').value = 'Test trip'
   const dialog = element('albumDialog')
   dialog.open = false
   dialog.showModal = () => { dialog.open = true }
@@ -114,6 +115,7 @@ test('timeline album uses unique Photos originals and reports local files before
   openTimelineAlbum([timeline[1]],refresh)
   assert.equal(dialog.open,false)
   openTimelineAlbum(timeline,refresh)
+  assert.equal(element('albumChoices').hidden,true)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(name.value,'Day trip')
   assert.match(element('albumDetails').textContent,/2 items.*1 clip.*skipped/)
@@ -217,13 +219,27 @@ test('skipped album includes only current skips across filters and leaves picks 
   let created = 0
   const createdAlbum = () => created++
   const finish = () => assert.fail('Unexpected end of review')
-  openSkippedAlbum(draft,createdAlbum,finish)
+  openAlbum(draft,createdAlbum,finish)
   await Promise.resolve()
-  assert.equal(name.value,'Munich – Skipped (2)')
-  assert.match(element('albumDetails').textContent,/3 items.*Skipped.*Nothing will be deleted/)
+  const picks = element('albumIncludePicks'), skipped = element('albumIncludeSkipped')
+  assert.equal(picks.checked,true)
+  assert.equal(skipped.checked,false)
+  picks.checked = false
+  picks.onchange()
+  assert.equal(element('albumCreate').disabled,true)
+  await submit()
+  assert.deepEqual(requests,[])
+  skipped.checked = true
+  skipped.onchange()
+  assert.equal(name.value,'Munich')
+  assert.match(element('albumStatus').textContent,/Munich – Skipped/)
+  element('albumSuggestion').onclick()
+  assert.equal(name.value,'Munich (2)')
+  assert.match(element('albumSkippedPreview').textContent,/3 items.*Munich \(2\) – Skipped/)
+  assert.match(element('albumDetails').textContent,/Nothing will be deleted/)
   assert.deepEqual(requests,[])
   await submit()
-  assert.deepEqual(requests,[{title:'Munich – Skipped (2)',assets:['1','4','5']}])
+  assert.deepEqual(requests,[{title:'Munich (2) – Skipped',assets:['1','4','5']}])
   element('albumCancel').onclick()
   assert.equal(dialog.open,false)
   assert.deepEqual(draft,before)
@@ -238,7 +254,7 @@ test('skipped album includes only current skips across filters and leaves picks 
 
 test('skipped album works without picks and never includes a cleared decision', async t => {
   const { dialog, draft, submit } = fixture()
-  element('projectName').value = ''
+  element('projectName').value = 'Weekend'
   draft.shots = [{id:'a',decision:'undecided'}]
   const calls = []
   t.mock.method(core,'post',async (op,body) => {
@@ -246,14 +262,17 @@ test('skipped album works without picks and never includes a cleared decision', 
     calls.push(JSON.parse(body))
     return {status:'ok'}
   })
-  const open = () => openSkippedAlbum(draft,()=>{},()=>{})
+  const open = () => openAlbum(draft,()=>{},()=>{})
   open()
   assert.equal(dialog.open,false)
   draft.shots.push({id:'b',decision:'skip'})
   open()
   await Promise.resolve()
+  assert.equal(element('albumIncludePicks').disabled,true)
+  assert.equal(element('albumIncludePicks').checked,false)
+  assert.equal(element('albumIncludeSkipped').checked,true)
   await submit()
-  assert.deepEqual(calls,[{title:'Skipped',assets:['b']}])
+  assert.deepEqual(calls,[{title:'Weekend – Skipped',assets:['b']}])
 })
 
 test('paired albums are opt-in, share a collision-free name and submit once', async t => {
@@ -272,7 +291,7 @@ test('paired albums are opt-in, share a collision-free name and submit once', as
   const open = () => openAlbum(draft,()=>created++,()=>{})
   open()
   await Promise.resolve()
-  assert.equal(element('albumPair').hidden,false)
+  assert.equal(element('albumChoices').hidden,false)
   assert.equal(include.checked,false)
   name.value = 'Munich'
   name.oninput()
@@ -302,7 +321,8 @@ test('paired albums are opt-in, share a collision-free name and submit once', as
   element('albumCancel').onclick()
   draft.shots[1].decision = 'undecided'
   open()
-  assert.equal(element('albumPair').hidden,true)
+  assert.equal(element('albumChoices').hidden,false)
+  assert.equal(include.disabled,true)
 })
 
 test('turning off the skipped album option submits only the picks', async t => {
@@ -325,4 +345,34 @@ test('turning off the skipped album option submits only the picks', async t => {
   include.onchange()
   await submit()
   assert.deepEqual(calls,[{title:'Day',assets:['0','4','5']}])
+})
+
+test('skipped-only selection ignores an existing picks name and retains choices after failure', async t => {
+  const { draft, name, submit } = fixture()
+  const picks = element('albumIncludePicks'), skipped = element('albumIncludeSkipped')
+  const requests = []
+  t.mock.method(core,'post',async (op,body) => {
+    if (op === 'album-titles') return {status:'ok',titles:['Munich']}
+    requests.push(JSON.parse(body))
+    return {status:'missing'}
+  })
+  openAlbum(draft,()=>assert.fail('unexpected creation'),()=>{})
+  await Promise.resolve()
+  name.value = 'Munich'
+  name.oninput()
+  assert.equal(element('albumCreate').disabled,true)
+  skipped.checked = true
+  skipped.onchange()
+  assert.equal(element('albumCreate').disabled,true)
+  picks.checked = false
+  picks.onchange()
+  assert.equal(element('albumCreate').disabled,false)
+  const pending = submit()
+  assert.ok(picks.disabled && skipped.disabled)
+  await pending
+  assert.deepEqual(requests,[{title:'Munich – Skipped',assets:['1']}])
+  assert.equal(picks.disabled,false)
+  assert.equal(skipped.disabled,false)
+  assert.equal(picks.checked,false)
+  assert.equal(skipped.checked,true)
 })

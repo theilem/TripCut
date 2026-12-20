@@ -1117,7 +1117,8 @@ kbd {
 #review button { padding: 9px 13px; }
 #albumHeading { margin: 0; }
 #albumDetails { line-height: 1.5; overflow-wrap: anywhere; }
-#albumSkippedPreview { display: block; margin: 4px 0 0 24px; overflow-wrap: anywhere; }
+#albumChoices label:has(input:disabled) { color: #64736e; }
+#albumChoices small { display: block; margin: 4px 0 0 24px; overflow-wrap: anywhere; }
 #albumStatus { display: block; margin-bottom: 16px; overflow-wrap: anywhere; }
 #albumSuggestion { margin-bottom: 16px; max-width: 100%; overflow-wrap: anywhere; }
 #albumForm .row { flex-wrap: wrap; gap: 8px; }

@@ -464,8 +464,7 @@
     <strong id="reviewCount"></strong>
     <button id="reviewPreviewRoute" class="light">Preview route</button>
     <label class="push" id="reviewOptions"><input id="reviewCopy" type="checkbox" /> Copy originals now</label>
-    <button id="reviewAlbum" class="light" disabled>Picks album…</button>
-    <button id="reviewSkippedAlbum" class="light" disabled>Skipped items album…</button>
+    <button id="reviewAlbum" class="light" disabled>Create albums…</button>
     <button id="reviewApply" disabled>Add picks to timeline</button>
     <small id="reviewHint">Only kept items become clips. GPS only saves time and location. Skipping leaves Photos untouched.</small>
   </div>
@@ -477,11 +476,16 @@
     <label id="albumFields">Album name
       <input id="albumName" aria-describedby="albumStatus" autocomplete="off" required />
     </label>
-    <label id="albumPair" hidden>
-      <input id="albumIncludeSkipped" type="checkbox" />
-      Also create a skipped items album
-      <small id="albumSkippedPreview"></small>
-    </label>
+    <div id="albumChoices" role="group" aria-label="Albums to create" hidden>
+      <label>
+        <input id="albumIncludePicks" type="checkbox" /> Picks
+        <small id="albumPicksPreview"></small>
+      </label>
+      <label>
+        <input id="albumIncludeSkipped" type="checkbox" /> Skipped items
+        <small id="albumSkippedPreview"></small>
+      </label>
+    </div>
     <small role="status" id="albumStatus"></small>
     <button type="button" class="light" id="albumSuggestion" hidden></button>
     <div class="row">

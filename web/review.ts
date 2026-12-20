@@ -1,5 +1,5 @@
 import { displayDate, localDate } from './dates'
-import { openAlbum, openSkippedAlbum } from './review-album'
+import { openAlbum } from './review-album'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
 import { advance, applyDecisions, canCompare, comparisonTarget, momentCandidates, repeatRound, startRound, type Round, type Choice } from './comparison'
@@ -258,8 +258,7 @@ export function initReview(
     $('reviewHint').textContent = draft.allLocations
       ? 'Skipped and undecided shots can contribute GPS. Only picks become clips.'
       : 'Only kept items become clips. Preview the route to include locations from skipped shots.'
-    $('reviewAlbum').disabled = !picks.length
-    $('reviewSkippedAlbum').disabled = !skipped
+    $('reviewAlbum').disabled = !picks.length && !skipped
     $('reviewApply').disabled = !picks.length && !additions.length
     $('reviewApply').textContent = !picks.length ? 'Add route points' :
       progress ? 'Resume import · ' + progress.ready.size + '/' + picks.length : 'Add picks to timeline'
@@ -637,7 +636,6 @@ export function initReview(
   $('reviewDiscard').onclick = () => leave(false, 'discard')
   const finishReview = () => leave(false, 'album')
   $('reviewAlbum').onclick = () => openAlbum(draft, albumCreated, finishReview)
-  $('reviewSkippedAlbum').onclick = () => openSkippedAlbum(draft, albumCreated, finishReview)
   $('reviewClose').onclick = () => leave(true)
   dialog.oncancel = (e) => {
     e.preventDefault()
@@ -681,7 +679,6 @@ export function initReview(
       'reviewDiscard',
       'reviewApply',
       'reviewAlbum',
-      'reviewSkippedAlbum',
       'reviewOptions',
       'reviewClose'
     ])
