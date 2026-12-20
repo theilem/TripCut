@@ -98,8 +98,6 @@ interface Controls {
   cutAuto: HTMLButtonElement
   cutDuration: HTMLInputElement
   sort: HTMLButtonElement
-  left: HTMLButtonElement
-  right: HTMLButtonElement
   remove: HTMLButtonElement
   link: HTMLAnchorElement
   keyHelp: HTMLDialogElement

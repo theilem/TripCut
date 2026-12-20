@@ -91,8 +91,6 @@ async function refresh(previousMap: Scene | null = null) {
   $('link').hidden = true
   $('empty').hidden = !!c
   $('save').disabled = !c
-  $('left').disabled = !editorState.current
-  $('right').disabled = editorState.current >= clips.length - 1
   $('remove').disabled = !c
   $('count').textContent =
     clips.length +
@@ -240,13 +238,6 @@ async function attachLive(photo: Clip, file?: File) {
   }
 }
 
-function move(d: number) {
-  let c = clips.splice(editorState.current, 1)[0]
-  editorState.current += d
-  clips.splice(editorState.current, 0, c)
-  refresh()
-}
-
 function revealSelection() {
   const tile = $('track').querySelector('.tile.active')
   if (tile) tile.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
@@ -292,8 +283,6 @@ function initEditor() {
     else msg('No photo received. Drag the picture from the Photos library grid.')
   }
   $('sort').onclick = sort
-  $('left').onclick = () => move(-1)
-  $('right').onclick = () => move(1)
   for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
     $(id).onchange = () => refresh()
   $('remove').onclick = removeClip
