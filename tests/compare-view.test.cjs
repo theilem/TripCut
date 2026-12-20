@@ -45,8 +45,11 @@ test('round summary confirms or skips only the remaining picks, including a sole
   view.show(draft, false, false, new Set(), () => calls.push('next'))
   assert.deepEqual(calls.slice(8), ['next'])
 
-  // A standalone skipped shot also advances without waiting for another key.
+  // A standalone item has no summary, unlike the sole winner of a group.
   draft.round = { ids: ['0'], pair: [], seen: 1 }
   view.show(draft, true, false, new Set(), () => calls.push('next'))
-  assert.deepEqual(calls.slice(9), ['next'])
+  shots[0].decision = 'keep'
+  view.show(draft, true, false, new Set(), () => calls.push('next'))
+  view.show(draft, true, false, new Set())
+  assert.deepEqual(calls.slice(9), ['next', 'next', false])
 })

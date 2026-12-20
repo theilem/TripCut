@@ -128,13 +128,13 @@ export function comparisonView(actions: Actions) {
       fit()
       next()
     } : leave
-    if (!round.pair.length && !picks.length) return proceed()
+    const finished = !round.pair.length
+    const single = all.length === 1
+    if (finished && (single || !picks.length)) return proceed()
     if (!dialog.open) dialog.showModal()
     $('compareUndo').disabled = !undo
     $('compareRedo').disabled = !redo
-    const finished = !round.pair.length
     const pass = round.pass ?? 1
-    const single = all.length === 1
     $('compareTitle').textContent = single
       ? (all[0].video ? 'Review video' : 'Review photo')
       : (finished ? 'Picks' : 'Compare') + ' · Round ' + pass

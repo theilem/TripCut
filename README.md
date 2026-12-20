@@ -62,7 +62,7 @@ After choosing shots, open **Preview route**. The map includes existing timeline
 
 ### Compare similar shots
 
-Press **C** in the grid or enlarged preview to compare the current moment. A single photo or video opens on its own. Press **↑** to keep it or **↓** to skip it, then **N** to continue. Use **Play video** to watch a recording. If the moment has no available undecided items, TripCut finds the next one, wrapping to the start. You can also click **Review** or **Compare** beside a moment.
+Press **C** in the grid or enlarged preview to compare the current moment. A single photo or video opens on its own. Press **↑** to keep it or **↓** to skip it. Either choice takes you straight to the next moment or back to the grid at the end. Use **Play video** to watch a recording. If the moment has no available undecided items, TripCut finds the next one, wrapping to the start. You can also click **Review** or **Compare** beside a moment.
 
 To review one still from a group or compare a custom set, move with **←** and **→**, press **M** to select or deselect each still, then press **C**. Cmd-click also toggles selection across moments. Live Photos count as one shot. Videos are reviewed individually. Unavailable items are excluded. The first pass leaves existing picks untouched.
 
