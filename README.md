@@ -70,7 +70,7 @@ After a round, press **N** to compare the next eligible moment or **Enter** to r
 
 - The first pass follows capture order. Subsequent rounds and comparisons from Picks shuffle the queue and avoid pairing photos kept together when another pairing is available. The filmstrip and timeline stay in capture order. Resuming a round preserves the shuffled queue.
 - Use **←** or **→** to prefer one side and skip the other. The survivor stays on its side for the next comparison. Winning the last comparison keeps the survivor.
-- **K** keeps both for the next pass. **S** skips both. If one shot remains, decide on it individually.
+- **↑** or **K** keeps both for the next pass. **↓** or **S** skips both. The same keys work on a lone remaining shot. When the zoom slider has focus, the arrows adjust zoom.
 - Use linked zoom and drag to inspect the same area in both images. **Fit** resets the view. Choose **▶ Live** to play a Live Photo.
 - Click a skipped photo in the filmstrip to recover an alternative. Cmd+Z and Cmd+Shift+Z undo and redo decisions during the session.
 - **Save & close** preserves the current pair for **Resume review**. **All shots** or Escape ends the round and returns to the grid with completed decisions intact. An unfinished survivor keeps its previous decision.

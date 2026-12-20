@@ -82,12 +82,13 @@ export function comparisonView(actions: Actions) {
     e.preventDefault()
   }
 
-  function control(label: string, key: string, run: () => void, light = false) {
+  function control(label: string, keys: string, run: () => void, light = false) {
     const b = document.createElement('button')
     b.textContent = label
     b.onclick = run
     if (light) b.className = 'light'
-    shortcuts.set(key, b)
+    b.setAttribute('aria-keyshortcuts', keys)
+    for (const key of keys.split(' ')) shortcuts.set(key.toLowerCase(), b)
     controls.append(b)
     return b
   }
@@ -141,10 +142,10 @@ export function comparisonView(actions: Actions) {
     const pairButtons: HTMLButtonElement[] = []
     const both = round.pair.length === 2
     if (round.pair.length) {
-      if (both) pairButtons.push(control('← Prefer A', 'arrowleft', () => actions.choose('left')))
-      pairButtons.push(control(both ? 'Keep both · K' : 'Keep · K', 'k', () => actions.choose('keep'), both))
-      pairButtons.push(control(both ? 'Skip both · S' : 'Skip · S', 's', () => actions.choose('skip'), true))
-      if (both) pairButtons.push(control('Prefer B →', 'arrowright', () => actions.choose('right')))
+      if (both) pairButtons.push(control('← Prefer A', 'ArrowLeft', () => actions.choose('left')))
+      pairButtons.push(control(both ? '↑ Keep both · K' : '↑ Keep · K', 'ArrowUp K', () => actions.choose('keep'), both))
+      pairButtons.push(control(both ? '↓ Skip both · S' : '↓ Skip · S', 'ArrowDown S', () => actions.choose('skip'), true))
+      if (both) pairButtons.push(control('Prefer B →', 'ArrowRight', () => actions.choose('right')))
     } else {
       const available = picks.filter(id => !missing.has(id))
       if (next) control('Next moment · N', 'n', () => {
@@ -156,7 +157,7 @@ export function comparisonView(actions: Actions) {
           fit()
           actions.repeat()
         }, !!next)
-      control('Return to review · Enter', 'enter', () => actions.leave(false), !!next || available.length > 1)
+      control('Return to review · Enter', 'Enter', () => actions.leave(false), !!next || available.length > 1)
       for (const id of picks) {
         const shot = shots.get(id)!
         const figure = document.createElement('figure'), img = new Image()
