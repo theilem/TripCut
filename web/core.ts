@@ -97,7 +97,6 @@ interface Controls {
   opacity: HTMLInputElement
   cutAuto: HTMLButtonElement
   cutDuration: HTMLInputElement
-  sort: HTMLButtonElement
   remove: HTMLButtonElement
   link: HTMLAnchorElement
   keyHelp: HTMLDialogElement

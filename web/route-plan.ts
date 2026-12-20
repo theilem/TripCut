@@ -10,8 +10,14 @@ export function mergeFixes(existing: RouteFix[], additions: RouteFix[]) {
   return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date))
 }
 
+// Capture dates are local ISO strings. Keep ties stable and undated clips last.
+export function captureOrder(a: { date: string }, b: { date: string }) {
+  if (!a.date || !b.date) return Number(!!b.date) - Number(!!a.date)
+  return a.date < b.date ? -1 : a.date > b.date ? 1 : 0
+}
+
 export function insertDated<T extends { date: string }>(list: T[], item: T) {
-  const at = item.date ? list.findIndex(c => !c.date || c.date > item.date) : -1
+  const at = item.date ? list.findIndex(c => captureOrder(c, item) > 0) : -1
   list.splice(at < 0 ? list.length : at, 0, item)
 }
 

@@ -136,12 +136,6 @@ function lock(x: boolean) {
   document.querySelector('main')!.inert = x
 }
 
-function sort() {
-  clips.sort((a, b) => (a.date || 'z').localeCompare(b.date || 'z'))
-  editorState.current = 0
-  refresh()
-}
-
 async function add(files: File[], dropped = false) {
   if (editorState.busy || !files.length || !editorState.ready || document.querySelector('dialog[open]'))
     return
@@ -175,9 +169,9 @@ function finishImport(imported: Clip[], bad: string[], notice: string) {
   for (const c of imported) {
     rememberMedia(c)
     insertDated(clips, c)
-    editorState.current = clips.indexOf(c)
   }
   if (added) {
+    editorState.current = clips.indexOf(imported.at(-1)!)
     assignImportPans(clips, imported)
     changed()
   }
@@ -282,7 +276,6 @@ function initEditor() {
     if (e.dataTransfer?.files.length) add([...e.dataTransfer.files], true)
     else msg('No photo received. Drag the picture from the Photos library grid.')
   }
-  $('sort').onclick = sort
   for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
     $(id).onchange = () => refresh()
   $('remove').onclick = removeClip

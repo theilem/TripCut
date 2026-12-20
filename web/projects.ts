@@ -1,7 +1,7 @@
 import { modifiedAt } from './dates'
 import type { Project } from './types'
-import { $, editorState, post, msg, picture, movie, clips, clamp } from './core'
-import { recordEdit, projectState, setMovie, startHistory } from './history'
+import { $, editorState, post, msg, picture, movie, clips } from './core'
+import { recordEdit, projectState, restoreTimeline, setMovie, startHistory } from './history'
 import { lock, refresh, repaintPreview } from './editor'
 import { stopMotion, showPane } from './clips'
 import { stopLive, pauseLive } from './live-preview'
@@ -153,8 +153,7 @@ async function switchTo(id?: string | null) {
     movie.removeAttribute('src')
     movie.load()
     previewFiles.clear()
-    clips.splice(0, clips.length, ...restored)
-    editorState.current = clamp(doc?.current || 0, 0, Math.max(0, clips.length - 1))
+    restoreTimeline(restored, doc?.current || 0)
     const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
     setMovie(opts)
     editorState.review = doc?.review

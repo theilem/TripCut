@@ -91,7 +91,7 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 
 ## Edit and export
 
-- **Trip timeline** inserts new media by capture time and scrolls to the new selection. Use **Sort by date** to restore chronological order.
+- **Trip timeline** keeps clips in capture order, including when you reopen an older project or undo an edit. New clips appear after any clips with the same capture time. Undated clips go last.
 - **Clip** sets a photo’s duration and motion. Choose a still, pan, zoom or Live Photo recording. For videos, set start and end times, crop the edges and change speed from 0.25× to 4×. Check the framing before filling the 16∶9 canvas.
 - **Movie** sets the default photo duration and controls the date, time and capture timeline overlays. Points in the movie reflect elapsed capture time. The marker moves between shots during transitions.
 - **Map** offers **Off**, **Offline route** and **Apple Maps**. Adjust automatic zoom for the trip, then fine-tune visibility, opacity and framing per clip. Drag the map in the preview to set a centre, scroll or pinch around the pointer to zoom, or choose **Follow location** to reset the centre. Enable **Animate map during clip** to frame the start and end separately. Set the transition to the next clip for slower or faster movement. Available time depends on both clips’ lengths.

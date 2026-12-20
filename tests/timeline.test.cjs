@@ -99,3 +99,21 @@ test('hidden lines mark departing thumbnails and cycle in movie order', t => {
   assert.equal(markers.length, 0)
   assert.equal(next.hidden, true)
 })
+
+test('restoring manual order keeps selection and inserts new clips by capture time', () => {
+  const { restoreTimeline } = require('../build/history')
+  const { insertDated } = require('../build/route-plan')
+  const [first, middle, last] = clips
+  const undated = { ...first, id: 'undated', date: '' }
+  const tie = { ...middle, id: 'tie' }
+  restoreTimeline([last, undated, middle, tie, first], 0)
+  assert.deepEqual(clips, [first, middle, tie, last, undated])
+  assert.equal(clips[editorState.current], last)
+  const between = { ...middle, id: 'between', date: '2026-01-03T12:00:00' }
+  const same = { ...middle, id: 'same' }
+  const missing = { ...undated, id: 'missing' }
+  for (const clip of [missing, between, same]) insertDated(clips, clip)
+  assert.deepEqual(clips, [first, middle, tie, same, between, last, undated, missing])
+  restoreTimeline([], 0)
+  assert.equal(editorState.current, 0)
+})

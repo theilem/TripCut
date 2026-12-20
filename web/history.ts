@@ -1,5 +1,6 @@
 import type { Clip, Source, Edit, ClipSettings, HistoryEntry, Project, Movie, Gesture } from './types'
 import { routeFixes, routeGapKm, autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
+import { captureOrder } from './route-plan'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
 
@@ -128,6 +129,13 @@ function historyButtons() {
   }
 }
 
+// Older projects and their history can contain manually reordered clips.
+export function restoreTimeline(restored: Clip[], current: number) {
+  const selected = restored[clamp(current, 0, Math.max(0, restored.length - 1))]
+  clips.splice(0, clips.length, ...restored.sort(captureOrder))
+  editorState.current = Math.max(0, clips.indexOf(selected))
+}
+
 function startHistory(doc: Project | null, media: (Source & { img: HTMLImageElement })[]) {
   assets.clear()
   media.forEach(rememberMedia)
@@ -202,8 +210,7 @@ function stepHistory(redo: boolean) {
   target.push({ ...editData(), current: editorState.current, pane: next.pane, label: next.label })
   source.pop()
   const restored = next.clips.map((row) => ({ ...assets.get(row.id)!, ...row }))
-  clips.splice(0, clips.length, ...restored)
-  editorState.current = clamp(next.current, 0, Math.max(0, clips.length - 1))
+  restoreTimeline(restored, next.current)
   setMovie(next.movie)
   priorSelection = editorState.current
   baseline = JSON.stringify(editData())

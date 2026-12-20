@@ -120,9 +120,7 @@ function rail(model = atlas()) {
   const track = $('track')
   track.replaceChildren()
   const { min, max, pos } = timeScale()
-  const ordered = clips
-    .map((c, i) => ({ c, i, v: ms(c) }))
-    .sort((a, b) => (a.v || Infinity) - (b.v || Infinity))
+  const ordered = clips.map((c, i) => ({ c, i, v: ms(c) }))
   const dated = ordered.filter((a) => Number.isFinite(a.v)),
     unknown = ordered.filter((a) => !Number.isFinite(a.v))
   $('span').textContent = dated.length ? stampAt(min) + (max > min ? '  –  ' + stampAt(max) : '') : ''
