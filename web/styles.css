@@ -14,8 +14,6 @@ main {
   display: flex;
   flex-direction: column;
   max-height: max(460px, 100dvh);
-  max-width: 1220px;
-  margin: auto;
   padding: 32px;
 }
 header,
@@ -71,7 +69,7 @@ main > header {
   display: grid;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr) max-content;
-  grid-template-columns: minmax(0, 1fr) 285px;
+  grid-template-columns: minmax(0, 1fr) clamp(285px, 24vw, 420px);
   gap: 14px 22px;
 }
 aside,
