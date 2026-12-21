@@ -14,7 +14,8 @@ import {
   post,
   movie,
   apiRoot,
-  msg
+  msg,
+  randomId
 } from './core'
 import { stopMotion } from './clips'
 import { settings, sideFrames, durationOf } from './clip-settings'
@@ -41,11 +42,82 @@ const png = (el: HTMLCanvasElement) =>
     el.toBlob((blob) => (blob ? resolve(blob) : reject(Error('PNG encoding failed'))))
   )
 
-async function transitionFrames(a: Scene, b: Scene, half: number) {
-  await prepareCut(a, b, half)
+class RenderCancelled extends Error {}
+
+// One bar covers the whole job. Each stage gets a fixed share, because
+// map drawing happens here and encoding happens in the local server.
+function renderTask(preview: boolean, linked: boolean) {
+  const id = randomId()
+  const shares = linked ? [0, 0.2, 0.55, 1] : [0, 0, 0.45, 1]
+  const bar = $('renderBar'), detail = $('renderDetail'), dialog = $('renderDialog'), cancel = $('renderCancel')
+  let stopped = false, stage = 0, timer: ReturnType<typeof setTimeout> | undefined
+  let abort: (error: Error) => void
+  const cancelled = new Promise<never>((_, reject) => { abort = reject })
+  cancelled.catch(() => {})
+
+  function stop() {
+    if (stopped) return
+    stopped = true
+    clearTimeout(timer)
+    post('render-cancel', '', id).catch(() => {})
+    abort(new RenderCancelled())
+  }
+  function show(next: number, part: number, text: string) {
+    // Late replies about an earlier stage must not replace newer progress.
+    if (stopped || next < stage) return
+    stage = next
+    const from = shares[stage], to = shares[stage + 1]
+    bar.value = Math.max(bar.value, from + (to - from) * Math.min(1, Math.max(0, part)))
+    detail.textContent = text
+  }
+  function poll() {
+    timer = setTimeout(async () => {
+      try {
+        const { phase, done, total } = await post('render-progress', '', id)
+        if (phase === 'sources')
+          show(0, done / total, 'Fetching originals from Photos · ' + done + ' of ' + total)
+        else if (phase === 'encode')
+          show(2, 0.97 * (done / total), 'Encoding · ' + Math.floor((100 * done) / total) + '%')
+        else if (phase === 'finish') show(2, 0.98, 'Finishing the movie…')
+      } catch {
+        // The render request itself reports a stopped server.
+      }
+      if (!stopped) poll()
+    }, 500)
+  }
+  $('renderTitle').textContent = preview ? 'Preparing preview' : 'Exporting movie'
+  bar.value = 0
+  detail.textContent = 'Starting…'
+  cancel.onclick = stop
+  dialog.oncancel = (e) => {
+    e.preventDefault()
+    stop()
+  }
+  dialog.showModal()
+  return {
+    id,
+    show,
+    poll,
+    check() {
+      if (stopped) throw new RenderCancelled()
+    },
+    // Return to the editor at once, even while Photos finishes a download.
+    wait: <T>(work: Promise<T>) => Promise.race([work, cancelled]),
+    finish() {
+      stopped = true
+      clearTimeout(timer)
+      dialog.close()
+    }
+  }
+}
+type Task = ReturnType<typeof renderTask>
+
+async function transitionFrames(a: Scene, b: Scene, half: number, task: Task) {
+  await task.wait(prepareCut(a, b, half))
   const layer = canvasFrame(),
     frames = []
   for (let n = 0; n < half * 2; n++) {
+    task.check()
     drawFrame(layer, a, b, ease((n + 0.5) / (2 * half)))
     frames.push(await png(layer))
   }
@@ -74,30 +146,41 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     $('progress').checked
   ])
   if (preview && previewFiles.has(key)) return previewFiles.get(key)!
+  const linked = clips.slice(start).some((c) =>
+    c.photosId && (!preview || c.video || (c.motion === 'live' && c.linkedLive)))
   lock(true)
+  const task = renderTask(preview, linked)
   try {
-    await editorState.videoWork
+    await task.wait(editorState.videoWork)
+    if (linked) {
+      task.show(0, 0, 'Fetching originals from Photos…')
+      task.poll()
+      // Fail now if an original is missing, before drawing any maps.
+      await task.wait(post('render-sources', JSON.stringify({ order: order.slice(start), preview }), task.id))
+    }
+    const drawing = (i: number, part = 0) => task.show(1, (i - start + part) / (clips.length - start),
+      'Drawing maps and dates · Clip ' + (i - start + 1) + ' of ' + (clips.length - start))
     const m = atlas(),
       endModel = atlas(true),
       layer = canvasFrame()
     if (m && endModel) m.report = endModel.report = report
-    let a = await scene(start, m),
+    let a = await task.wait(scene(start, m)),
       lead = null
     if (start > 0 && (m || $('dates').checked || $('progress').checked)) {
       const half = sideFrames(start - 1)
       if (half) {
-        $('notice').textContent = 'Preparing the transition into clip ' + (start + 1) + '…'
-        const prev = await scene(start - 1, endModel)
-        const [, incoming] = await transitionFrames(prev, a, half)
+        const prev = await task.wait(scene(start - 1, endModel))
+        const [, incoming] = await transitionFrames(prev, a, half, task)
         lead = incoming
         order[start].incoming = half
       }
     }
     for (let i = start; i < clips.length; i++) {
-      $('notice').textContent = 'Preparing clip ' + (i + 1) + ' of ' + clips.length + '…'
+      task.check()
+      drawing(i)
       drawFrame(layer, a)
-      await post(`overlay/${clips[i].id}`, await png(layer))
-      const end = await mapMove(a, endModel)
+      await task.wait(post(`overlay/${clips[i].id}`, await png(layer)))
+      const end = await task.wait(mapMove(a, endModel))
       // The existing FFmpeg overlay stream can cover both the incoming
       // transition and the moving portion, leaving the outgoing cut intact.
       if (end !== a) {
@@ -105,37 +188,38 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
         const limit = Math.round(durationOf(a.c) * 30) - sideFrames(i)
         const parts = lead ? [lead] : []
         for (let n = first; n < limit; n++) {
-          if (n % 30 === 0)
-            $('notice').textContent =
-              'Animating map · Clip ' + (i + 1) + ' · ' + Math.round((n / limit) * 100) + '%'
+          task.check()
+          drawing(i, n / limit)
           drawFrame(layer, a, end, ease((n - first) / Math.max(1, limit - first - 1)))
           parts.push(await png(layer))
         }
         lead = new Blob(parts)
         order[i].incoming = limit
       }
-      if (lead) await post(`incoming/${a.c.id}`, lead)
+      if (lead) await task.wait(post(`incoming/${a.c.id}`, lead))
       lead = null
       if (i + 1 === clips.length) break
-      const b = await scene(i + 1, m),
+      const b = await task.wait(scene(i + 1, m)),
         half = sideFrames(i)
       if (half > 0 && (m || $('dates').checked || $('progress').checked)) {
-        const [outgoing, incoming] = await transitionFrames(end, b, half)
+        const [outgoing, incoming] = await transitionFrames(end, b, half, task)
         order[i].outgoing = half
         order[i + 1].incoming = half
-        await post(`outgoing/${clips[i].id}`, outgoing)
+        await task.wait(post(`outgoing/${clips[i].id}`, outgoing))
         lead = incoming
       }
       a = b
     }
-    $('notice').textContent = preview ? 'Preparing 720p preview…' : 'Rendering 1080p movie…'
-    let file = await post(preview ? 'preview' : 'render', JSON.stringify(order.slice(start)))
+    task.show(2, 0, 'Encoding…')
+    if (!linked) task.poll()
+    let file = await task.wait(post(preview ? 'preview' : 'render', JSON.stringify(order.slice(start)), task.id))
     if (preview) {
       if (previewFiles.size >= 12) previewFiles.delete(previewFiles.keys().next().value!)
       previewFiles.set(key, file)
     }
     return file
   } finally {
+    task.finish()
     lock(false)
   }
 }
@@ -158,7 +242,9 @@ function initRender() {
       $('link').click()
     } catch (error) {
       msg(
-        error instanceof Error && error.message === 'photos-unavailable'
+        error instanceof RenderCancelled
+          ? 'Export cancelled. Your project is unchanged.'
+          : error instanceof Error && error.message === 'photos-unavailable'
           ? 'Export stopped. A linked original is unavailable. Check Photos access, library and iCloud, then retry.'
           : 'Export failed. Check free disk space and the launcher window for details.'
       )
@@ -169,4 +255,4 @@ function initRender() {
   }
 }
 
-export { canvasFrame, drawFrame, png, renderMovie, previewFiles, initRender }
+export { RenderCancelled, canvasFrame, drawFrame, png, renderMovie, previewFiles, initRender }

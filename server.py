@@ -10,6 +10,8 @@ token='/'+secrets.token_urlsafe(24)+'/'
 items={}
 from projects import Projects,Conflict
 from hdr import sdr_filter
+from render_job import Cancelled,RenderJob,RenderJobs
+render_jobs=RenderJobs(root)
 def run(*a,timeout=3600):
  return sp.check_output(a,cwd=root,timeout=timeout,stderr=sp.PIPE)
 def extract_frame(src,target,time=0):
@@ -302,31 +304,61 @@ def photo_motion(row,frames):
  l=f'W*{x}*{z}';r=f'W*(1-{z}+{x}*{z})'
  t=f'H*{y}*{z}';b=f'H*(1-{z}+{y}*{z})'
  return f'perspective=x0={l}:y0={t}:x1={r}:y1={t}:x2={l}:y2={b}:x3={r}:y3={b}:eval=frame:interpolation=linear,'
-def render(order,preview=False):
+def clip_source(row,preview):
+ # Return playback details and a local file, fetching a linked source if needed.
+ i=row['id'];item=items[i]
+ if not item['video'] and row.get('motion')=='live':
+  source=resolve_photos(i,'live') if item.get('linkedLive') else i+'.mov'
+  return item['live'],source,True
+ if item['video']:
+  source=video_source(i,preview)
+  if item.get('photosId'):item=dict(item,audio=item.get('proxyAudio' if preview else 'videoAudio',True))
+  return item,source,True
+ return item,resolve_photos(i,'photo') if item.get('photosId') and not preview else i+'.jpg',False
+
+def prepare_sources(order,preview,job):
+ # Find unavailable originals before the editor spends time drawing overlays.
+ job.begin('sources',len(order))
+ for row in order:
+  clip_source(row,preview)
+  job.complete(1)
+
+def render(order,preview=False,job=None):
+ job=job or RenderJob(root)
+ name=secrets.token_hex(8)
+ output=name+('.preview.mp4' if preview else '.mp4')
+ finished=False
+ try:
+  encode(order,preview,job,name,output)
+  job.complete(0)
+  finished=True
+ finally:
+  # A cancelled or failed render must not leave large files behind.
+  for f in root.glob(name+'*'):
+   if not finished or f.name!=output:f.unlink()
+ return output
+
+def encode(order,preview,job,prefix,output):
  width,height=(1280,720) if preview else (1920,1080)
  size=f'{width}:{height}'
 
- job=secrets.token_hex(8)
- files=[]
- for k,row in enumerate(order):
-  i=row['id']; item=items[i]
-  live=not item['video'] and row.get('motion')=='live'
-  v=live or item['video']
-  if live:
-   source=resolve_photos(i,'live') if item.get('linkedLive') else i+'.mov'
-   item=item['live']
-  elif v:
-   source=video_source(i,preview)
-   if item.get('photosId'):item=dict(item,audio=item.get('proxyAudio' if preview else 'videoAudio',True))
-  else:
-   source=resolve_photos(i,'photo') if item.get('photosId') and not preview else i+'.jpg'
+ def timing(row,item,v):
   speed=bounded(row.get('speed',1),.25,4) if v else 1
   start=bounded(row.get('start',0),0,max(0,item['duration']-.1)) if v else 0
   stop=bounded(row.get('end',item.get('duration',0)),start+.1,item['duration']) if v else 0
   seconds=(stop-start)/speed if v else bounded(row['seconds'],.5,120)
-  frames=max(1,int(seconds*30+.5));duration=str(frames/30)
-  name=job+str(k)+'.mp4'
-  cmd=['ffmpeg','-loglevel','error']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',i+'.png']
+  return speed,start,stop,max(1,int(seconds*30+.5))
+ files=[]
+ clips=[]
+ for row in order:
+  item,source,v=clip_source(row,preview)
+  clips.append((row,item,source,v,*timing(row,item,v)))
+ job.begin('encode',sum(clip[-1] for clip in clips)/30)
+ for k,(row,item,source,v,speed,start,stop,frames) in enumerate(clips):
+  i=row['id']
+  duration=str(frames/30)
+  name=prefix+'-'+str(k)+'.mp4'
+  cmd=['ffmpeg','-loglevel','error','-nostats','-progress','pipe:1']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',i+'.png']
   audio='asetpts=PTS-STARTPTS,'
   if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
   audio+='apad'
@@ -342,7 +374,7 @@ def render(order,preview=False):
   else:color=':out_range=tv:out_color_matrix=bt709'
   drift='' if v else photo_motion(row,frames)
   if item.get('audio'):
-   run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',source,'-map','0:a:0','-af',audio+',atrim=duration='+duration,'-ar','48000','-ac','2',name+'.wav')
+   job.run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',source,'-map','0:a:0','-af',audio+',atrim=duration='+duration,'-ar','48000','-ac','2',name+'.wav')
    cmd+=['-i',name+'.wav']
    audio='apad'
   else: cmd+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
@@ -362,19 +394,18 @@ def render(order,preview=False):
    idx+=1
    layer=part
   filters+=f';[{layer}]setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709[out]'
-  run(*cmd,'-filter_complex',filters,'-map','[out]','-map','2:a','-af',audio,'-t',duration,
+  job.run(*cmd,'-filter_complex',filters,'-map','[out]','-map','2:a','-af',audio,'-t',duration,
       '-c:v','libx264','-preset','veryfast','-crf','23' if preview else '19','-g','60','-pix_fmt','yuv420p','-color_range','tv',
       '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-profile:v','high','-bf','0','-c:a','aac','-ar','48000','-ac','2','-map_metadata','-1',name)
   if item.get('audio'):(root/(name+'.wav')).unlink()
   files.append(name)
- (root/job).write_text(''.join("file '"+n+"'\n" for n in files))
- output=job+('.preview.mp4' if preview else '.mp4')
+  job.complete(frames/30)
+ job.begin('finish',0)
+ (root/(prefix+'.txt')).write_text(''.join("file '"+n+"'\n" for n in files))
  # Each segment already has upright pixels and landscape overlays. A stream
  # copy would otherwise apply the first input's display matrix to the whole movie.
- run('ffmpeg','-loglevel','error','-f','concat','-display_rotation:v:0','0','-i',job,'-c','copy','-movflags','+faststart',output)
- for n in files: (root/n).unlink()
- (root/job).unlink()
- return output
+ job.run('ffmpeg','-loglevel','error','-f','concat','-display_rotation:v:0','0','-i',prefix+'.txt','-c','copy','-movflags','+faststart',output)
+
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*a): pass
  def reply(self,obj):
@@ -498,7 +529,17 @@ class Handler(BaseHTTPRequestHandler):
       if not b:raise ValueError()
       n-=len(b);f.write(b)
     return self.reply(ingest(i,op=='video'))
-   if op in ('render','preview'):return self.reply(render(json.loads(self.rfile.read(n)),op=='preview'))
+   key=self.headers.get('X-Trip-Job')
+   job=render_jobs.get(key) if key else RenderJob(root)
+   if op=='render-progress':return self.reply(job.status())
+   if op=='render-cancel':
+    job.cancel()
+    return self.reply(True)
+   if op=='render-sources':
+    request=json.loads(self.rfile.read(n))
+    prepare_sources(request['order'],request['preview'] is True,job)
+    return self.reply(True)
+   if op in ('render','preview'):return self.reply(render(json.loads(self.rfile.read(n)),op=='preview',job))
    i=op.split('/')[-1];item=items[i]
    if op=='linked-live/'+i and item.get('linkedLive'):
     resolve_photos(i,'live')
@@ -514,6 +555,8 @@ class Handler(BaseHTTPRequestHandler):
    if op=='overlay/'+i:
     (root/(i+'.png')).write_bytes(self.rfile.read(n));return self.reply(True)
    self.send_error(404)
+  except Cancelled:
+   self.send_error(409,'Render cancelled')
   except PhotosUnavailable:
    self.send_error(424,'Photos resource unavailable')
   except Exception as e:

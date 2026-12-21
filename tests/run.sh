@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$root"
 ln -s "$root/node_modules" "$tmp/node_modules"
 if [[ $# -eq 1 ]]; then
-    git archive "$1" web tests tsconfig.json server.py projects.py hdr.py '*.swift' | tar -xf - -C "$tmp"
+    git archive "$1" web tests tsconfig.json server.py projects.py hdr.py render_job.py '*.swift' | tar -xf - -C "$tmp"
     cd "$tmp"
 else
     cp -R tests "$tmp/"
@@ -20,6 +20,7 @@ node "$root/node_modules/typescript/bin/tsc" --noEmit false --module commonjs \
 node --test "$tmp"/tests/*.test.cjs
 python3 -B tests/video_orientation.py
 python3 -B tests/hdr_video.py
+python3 -B tests/render_job.py
 python3 -B tests/linked_photos.py
 python3 -B tests/photos_album.py
 python3 -B tests/recovery.py

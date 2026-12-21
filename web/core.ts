@@ -122,6 +122,9 @@ interface Controls {
   keyHelp: HTMLDialogElement
   dismissKeys: HTMLButtonElement
   library: HTMLDialogElement
+  renderDialog: HTMLDialogElement
+  renderBar: HTMLProgressElement
+  renderCancel: HTMLButtonElement
   closeLibrary: HTMLButtonElement
   newProject: HTMLButtonElement
   duplicate: HTMLButtonElement
@@ -159,6 +162,9 @@ interface Responses {
     revision: number; id: string; name: string; count: number; modified: string
     damaged?: 'restorable' | 'lost'
   }[]
+  'render-sources': true
+  'render-cancel': true
+  'render-progress': { phase: string; done: number; total: number }
   'open-project': Project
   'save-project': { conflict: true } | { conflict?: false; revision: number }
   video: Source
@@ -175,8 +181,9 @@ interface Responses {
 export const randomId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join('')
 
-async function post<K extends keyof Responses>(op: K, body: BodyInit = ''): Promise<Responses[K]> {
-  let r = await fetch(apiRoot + op, { method: 'POST', headers: { 'X-Trip': '1' }, body })
+async function post<K extends keyof Responses>(op: K, body: BodyInit = '', job?: string): Promise<Responses[K]> {
+  const headers = { 'X-Trip': '1', ...(job && { 'X-Trip-Job': job }) }
+  let r = await fetch(apiRoot + op, { method: 'POST', headers, body })
   if (r.status === 424) throw Error('photos-unavailable')
   if (!r.ok) throw Error(op)
   return r.json()

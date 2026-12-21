@@ -546,6 +546,12 @@
   <span id="motionStatus" role="status"></span>
   <video id="motionVideo" playsinline controls></video>
 </dialog>
+<dialog id="renderDialog" class="prompt" aria-labelledby="renderTitle" aria-describedby="renderDetail">
+  <h2 id="renderTitle">Exporting movie</h2>
+  <progress id="renderBar" max="1" value="0" aria-labelledby="renderTitle"></progress>
+  <p id="renderDetail" role="status"></p>
+  <div class="row"><button id="renderCancel" class="light push">Cancel</button></div>
+</dialog>
 <dialog id="library" aria-labelledby="libraryTitle">
   <div class="row">
     <h2 id="libraryTitle">Local projects</h2>

@@ -855,6 +855,9 @@ header {
   overflow: auto;
   margin: 15px 0;
 }
+#renderDialog { width: min(440px, calc(100vw - 32px)); }
+#renderBar { width: 100%; accent-color: #285f50; }
+#renderDetail { font-variant-numeric: tabular-nums; }
 #projectList .damagedProject { padding: 14px; margin: 6px 0; border-radius: 9px; background: #faf2ed; overflow-wrap: anywhere; }
 #projectList .damagedProject small { display: block; }
 #projectList .restoreProject { align-content: center; }

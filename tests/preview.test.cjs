@@ -14,7 +14,7 @@ const {
 } = require('./editor.cjs')
 const { togglePreview, previewIndex } = require('../build/preview')
 const { seekLive } = require('../build/live-preview')
-const { renderMovie } = require('../build/render')
+const { renderMovie, RenderCancelled } = require('../build/render')
 
 async function play(start = 0) {
   await togglePreview(start)
@@ -192,4 +192,44 @@ test('rendered preview refreshes after changing route lines, locations or captur
     await renderMovie(true)
     assert.ok(posts.has('/overlay/0'))
   }
+})
+
+test('cancelling an export stops the work, unlocks the editor and allows a new export', async t => {
+  const original = global.fetch
+  t.after(() => { global.fetch = original })
+  const jobs = []
+  global.fetch = async (path, { body, headers }) => {
+    if (path === '/render') {
+      jobs.push(headers['X-Trip-Job'])
+      if (jobs.length === 1) return new Promise(() => {})
+    }
+    if (path === '/render-cancel') jobs.push('cancel ' + headers['X-Trip-Job'])
+    posts.set(path, body)
+    return { ok: true, json: async () => 'test.mp4' }
+  }
+  const work = renderMovie(false)
+  while (!jobs.length) await settle()
+  assert.equal(element('renderDialog').open, true)
+  assert.equal(editorState.busy, true)
+  element('renderCancel').onclick()
+  await assert.rejects(work, RenderCancelled)
+  assert.deepEqual(jobs, [jobs[0], 'cancel ' + jobs[0]])
+  assert.equal(element('renderDialog').open, false)
+  assert.equal(editorState.busy, false)
+  assert.equal(await renderMovie(false), 'test.mp4')
+  assert.notEqual(jobs[2], jobs[0])
+})
+
+test('an unavailable linked original stops an export before drawing overlays', async t => {
+  const original = global.fetch
+  t.after(() => { global.fetch = original })
+  clips[1].photosId = 'photo'
+  global.fetch = async (path, { body }) => {
+    posts.set(path, body)
+    return path === '/render-sources' ? { ok: false, status: 424 } : { ok: true, json: async () => 'test.mp4' }
+  }
+  await assert.rejects(renderMovie(false), /photos-unavailable/)
+  assert.equal(JSON.parse(posts.get('/render-sources')).order.length, 3)
+  assert.ok(![...posts.keys()].some(path => path.startsWith('/overlay')))
+  assert.equal(element('renderDialog').open, false)
 })

@@ -52,6 +52,8 @@ function element(id) {
       style: { setProperty() {} },
       dataset: {},
       classList: { toggle() {} },
+      showModal() { this.open = true },
+      close() { this.open = false },
       querySelectorAll: () => [],
       querySelector: () => element('spine')
     })
