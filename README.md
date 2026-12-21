@@ -123,7 +123,7 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 - **Review hidden lines** by clicking the amber **Gap** badge on the departing thumbnail. **Next gap →** cycles through lines hidden by the trip threshold. Choose **Hide line** to keep a line hidden and clear its badge, or **Show line** to draw it. Returning to **Trip setting** restores the badge if the gap still meets the threshold.
 - **Route lines** connect stops by default. In **Map**, enable **Hide long route lines** and drag the slider to see the map and hidden line count update. Each trip remembers its threshold from 0.5 to 100 km, starting at 10 km. Each line uses the direct distance between adjacent stops, including estimated and manually adjusted positions. For a particular journey, select the departing clip and set **Route line to next clip** to **Hide line** or **Show line**. Choose **Trip setting** to remove the override. The camera and marker still follow the same path and timing.
 
-**Play movie** starts live playback. **Play from here** starts at the selected clip. For a closer check of the export, enable **Rendered preview** to generate a 1280 × 720 movie. **Export MP4** produces 1920 × 1080 at 30 fps with H.264 video and AAC stereo audio. If the automatic download does not start, use **Download MP4** before ending the session.
+**Play movie** starts live playback. **Play from here** starts at the selected clip. For a closer check of the export, enable **Rendered preview** to generate a 1280 × 720 movie. **Export MP4** produces 1920 × 1080 at 30 fps with H.264 video and AAC stereo audio. HDR videos and Live Photo recordings (HLG or PQ) are converted to standard colour. If the automatic download does not start, use **Download MP4** before ending the session.
 
 | Editor shortcut | Action |
 | --- | --- |
@@ -148,7 +148,7 @@ The editor runs on your Mac. Photos may download media from iCloud and Apple Map
 | Area | Entry points |
 | --- | --- |
 | Frontend | [Layout](index.html), [styles](web/styles.css) and [startup](web/app.ts). [Core](web/core.ts) holds editor state and API helpers. [Types](web/types.ts) and [dates](web/dates.ts) define shared formats. |
-| Local services | [server.py](server.py) serves the Vite build and session API and runs FFmpeg. [Media.swift](Media.swift) reads metadata, orients previews, requests MapKit snapshots and moves projects to Trash. |
+| Local services | [server.py](server.py) serves the Vite build and session API and runs FFmpeg. [hdr.py](hdr.py) converts HDR video to standard colour. [Media.swift](Media.swift) reads metadata, orients previews, requests MapKit snapshots and moves projects to Trash. |
 | Photos | [Browser and direct imports](web/photos.ts), [Live Photo pairing](web/live-photo.ts) and the [PhotoKit browser](PhotosBrowser.swift) and [lookup helper](PhotosLookup.swift). |
 | Review | [Grouping and import choices](web/triage.ts), [review grid](web/review.ts), [comparison rounds](web/comparison.ts), [side-by-side view](web/compare-view.ts) and [Photos album creation](web/review-album.ts). |
 | Saving | [Review checkpoints](web/review-import.ts) prepare picks. [History](web/history.ts) and [project UI](web/projects.ts) apply the combined edit after [projects.py](projects.py) saves it with revision checks. |

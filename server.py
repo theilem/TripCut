@@ -9,9 +9,17 @@ root=Path(cache.name)
 token='/'+secrets.token_urlsafe(24)+'/'
 items={}
 from projects import Projects,Conflict
-library=Projects(base/'Projects',root,items)
+from hdr import sdr_filter
 def run(*a,timeout=3600):
  return sp.check_output(a,cwd=root,timeout=timeout,stderr=sp.PIPE)
+def extract_frame(src,target,time=0):
+ fit='scale=1280:720:force_original_aspect_ratio=decrease'
+ color=sdr_filter(root,src)
+ # JPEG always uses the full-range BT.601 matrix, even when the video does not.
+ filters=','.join(filter(None,[fit,color,'scale=out_color_matrix=bt601:out_range=pc,format=yuvj420p']))
+ run('ffmpeg','-loglevel','error','-ss',str(time),'-i',src,'-frames:v','1','-vf',filters,target)
+
+library=Projects(base/'Projects',root,items)
 def capture_time(info):
  raw=info['date']
  offset=info.pop('offset','') or raw[19:]
@@ -37,7 +45,7 @@ def ingest(i,video):
   info=dict(date=date,gps=list(map(float,m.groups())) if m else None,duration=float(data['format']['duration']),audio=any(s['codec_type']=='audio' for s in data['streams']))
   if tags.get('com.apple.quicktime.content.identifier'):
    info['contentId']=tags['com.apple.quicktime.content.identifier']
-  run('ffmpeg','-loglevel','error','-i',src,'-frames:v','1','-vf','scale=1280:720:force_original_aspect_ratio=decrease',i+'.jpg')
+  extract_frame(src,i+'.jpg')
  else:
   info=json.loads(run(base/'Media','photo',src,i+'.jpg'))
 
@@ -165,8 +173,10 @@ def review_motion(request):
   (work/'request.json').write_text(json.dumps(dict(action='resolve',asset=asset,kind=kind)))
   if photos_helper(work)['status']!='ok':raise PhotosUnavailable()
   name=secrets.token_hex(8)+'.preview.mp4'
+  color=sdr_filter(root,work/'media.mov')
   run('ffmpeg','-v','error','-i',work/'media.mov','-vf',
-      'scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2',
+      'scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2'+
+      (f',{color},scale=out_range=tv:out_color_matrix=bt709' if color else ''),
       '-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',name)
   return dict(file=name)
 
@@ -318,6 +328,10 @@ def render(order,preview=False):
    if l+r+t+b:crop=f'crop=trunc(iw*{1-l-r}/2)*2:trunc(ih*{1-t-b}/2)*2:iw*{l}:ih*{t},'
   fit='increase' if row.get('fill') else 'decrease'
   framing=f'crop={size}:(iw-ow)/2:(ih-oh)/2' if row.get('fill') else f'pad={size}:(ow-iw)/2:(oh-ih)/2'
+  color=sdr_filter(root,source) if v else ''
+  # HDR needs its own conversion between resizing and the BT.709 encode.
+  if color:color=f',{color},scale=out_range=tv:out_color_matrix=bt709'
+  else:color=':out_range=tv:out_color_matrix=bt709'
   drift='' if v else photo_motion(row,frames)
   if item.get('audio'):
    run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',source,'-map','0:a:0','-af',audio+',atrim=duration='+duration,'-ar','48000','-ac','2',name+'.wav')
@@ -326,7 +340,7 @@ def render(order,preview=False):
   else: cmd+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
   first_static=int(row.get('incoming',0))
   last_static=round(float(duration)*30)-int(row.get('outgoing',0))-1 if row.get('outgoing') else 99999999
-  filters=(f'[0:v:0]{crop}settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps=30,tpad=stop_mode=clone:stop_duration=1,scale={size}:force_original_aspect_ratio={fit}:force_divisible_by=2:out_range=tv:out_color_matrix=bt709,'
+  filters=(f'[0:v:0]{crop}settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps=30,tpad=stop_mode=clone:stop_duration=1,scale={size}:force_original_aspect_ratio={fit}:force_divisible_by=2{color},'
            f'format=yuv420p,{drift}{framing},setsar=1[bg];[1:v]scale={size},format=yuva420p[layer];[bg][layer]overlay=0:0:enable=between(n\\,{first_static}\\,{last_static})[base]')
   idx=3
   layer='base'
@@ -480,7 +494,7 @@ class Handler(BaseHTTPRequestHandler):
    if op=='frame/'+i and item['video']:
     time=bounded(self.rfile.read(n),0,max(0,item['duration']-.08))
     name=secrets.token_hex(8)+'.jpg'
-    run('ffmpeg','-loglevel','error','-ss',str(time),'-i',video_source(i,True),'-frames:v','1','-vf','scale=1280:720:force_original_aspect_ratio=decrease',name)
+    extract_frame(video_source(i,True),name,time)
     if not (root/name).exists():raise ValueError()
     return self.reply(name)
    if op in ('incoming/'+i,'outgoing/'+i):
