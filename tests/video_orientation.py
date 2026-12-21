@@ -1,4 +1,5 @@
 """Check rendered pixels and display metadata without reading any personal media."""
+import array
 import json
 from pathlib import Path
 import subprocess
@@ -34,6 +35,55 @@ def fixture(angle):
     return dict(id=key)
 
 
+def cuts():
+    """Reordered frames must not shift, drop or repeat anything where clips join."""
+    colours = ['red', 'lime', 'blue', 'white', 'red']
+    lengths = [16, 45, 31, 17, 61]
+    rows = []
+    for n, (colour, frames) in enumerate(zip(colours, lengths)):
+        key = f'{n:x}'*16
+        ffmpeg('-f', 'lavfi', '-i', 'color=black@0:s=2x2,format=rgba', '-frames:v', '1', key+'.png')
+        if n % 2:
+            ffmpeg('-f', 'lavfi', '-i', f'color={colour}:s=320x180', '-frames:v', '1', key+'.jpg')
+            server.items[key] = dict(id=key, video=False)
+            rows.append(dict(id=key, seconds=frames/30))
+        else:
+            # Moving noise makes the encoder reorder frames. The tone marks the sound's start.
+            ffmpeg('-f', 'lavfi', '-i', f'color={colour}:s=320x180:r=30:d=3,noise=alls=12:allf=t',
+                   '-f', 'lavfi', '-i', 'sine=440:d=3', '-c:v', 'libx264', '-f', 'mov', key+'.input')
+            server.ingest(key, True)
+            rows.append(dict(id=key, start=0, end=frames/30))
+    ffmpeg('-f', 'lavfi', '-i', 'sine=1000:d=9', '-f', 'wav', 'd'*16+'.music')
+    total = sum(lengths)
+    for movie in (rows, dict(clips=rows, music=dict(id='d'*16, gain=[[0, 0]]))):
+        name = server.render(movie, False)
+        assert stream(name)['has_b_frames'], 'export does not use the smaller encoding'
+        packets = json.loads(server.run('ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                        'packet=pts_time,dts_time', '-of', 'json', name))['packets']
+        order = [float(p['dts_time']) for p in packets]
+        assert all(a < b for a, b in zip(order, order[1:])), 'decoding order goes backwards'
+        shown = sorted(float(p['pts_time']) for p in packets)
+        assert len(shown) == total, (len(shown), total)
+        # Joining may start the picture one AAC frame after the sound, but no later.
+        first = shown[0]
+        assert 0 <= first < .022, first
+        assert all(abs(t-first-n/30) < .002 for n, t in enumerate(shown)), [
+            (n, t) for n, t in enumerate(shown) if abs(t-first-n/30) >= .002][:5]
+        raw = ffmpeg('-i', name, '-map', '0:v', '-fps_mode', 'passthrough', '-vf', 'crop=64:64,scale=1:1',
+                     '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')
+        seen = [tuple(v > 128 for v in raw[n:n+3]) for n in range(0, len(raw), 3)]
+        names = {'red': (True, False, False), 'lime': (False, True, False), 'blue': (False, False, True), 'white': (True,)*3}
+        assert seen == [names[c] for c, count in zip(colours, lengths) for _ in range(count)], 'a cut moved'
+        # Follow the timestamps like a player. Each sound must start and end with its clip.
+        sound = array.array('f', ffmpeg('-i', name, '-map', '0:a', '-af',
+                                          'aresample=async=1:min_hard_comp=0.001:first_pts=0,pan=mono|c0=c0', '-ar', '8000', '-f', 'f32le', '-'))
+        loud = lambda t: max(map(abs, sound[int(t*8000):int((t+.02)*8000)])) > .02
+        at = 0
+        for n, count in enumerate(lengths):
+            assert loud(at+.09) == (n % 2 == 0) and loud(at+count/30-.05) == (n % 2 == 0), ('sound', n)
+            at += count/30
+
+
 def check():
     # Dark left, bright right. A quarter turn moves the bright half to the top or bottom.
     ffmpeg('-f', 'lavfi', '-i', 'color=white:s=320x180:r=30:d=0.5,drawbox=w=160:h=180:color=red:t=fill',
@@ -56,7 +106,8 @@ def check():
                 assert 19 <= sum(x > 20 for x in frame[8*64:9*64]) <= 22
             else:
                 assert 20 < frame[8*64+4] < 120 and frame[8*64+59] > 220
-    print('Portrait rotation, framing and mixed clip order passed at 720p and 1080p')
+    cuts()
+    print('Portrait rotation, framing, mixed clip order and exact cuts passed at 720p and 1080p')
 
 
 if __name__ == '__main__':

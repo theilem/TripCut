@@ -361,6 +361,8 @@ def encode(order,preview,job,prefix,output,music=None):
   item,source,v=clip_source(row,preview)
   if row.get('sound')=='music':item=dict(item,audio=False)
   clips.append((row,item,source,v,*timing(row,item,v)))
+ # Exports spend more time on smaller files. Previews should start quickly.
+ quality=['-preset','veryfast','-crf','23','-bf','0'] if preview else ['-preset','medium','-crf','20','-bf','3']
  job.begin('encode',sum(clip[-1] for clip in clips)/30)
  for k,(row,item,source,v,speed,start,stop,frames) in enumerate(clips):
   i=row['id']
@@ -403,8 +405,8 @@ def encode(order,preview,job,prefix,output,music=None):
    layer=part
   filters+=f';[{layer}]setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709[out]'
   job.run(*cmd,'-filter_complex',filters,'-map','[out]','-map','2:a','-af',audio,'-t',duration,
-      '-c:v','libx264','-preset','veryfast','-crf','23' if preview else '19','-g','60','-pix_fmt','yuv420p','-color_range','tv',
-      '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-profile:v','high','-bf','0','-c:a','aac','-ar','48000','-ac','2','-map_metadata','-1',name)
+      '-c:v','libx264',*quality,'-g','60','-pix_fmt','yuv420p','-color_range','tv',
+      '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-profile:v','high','-c:a','aac','-ar','48000','-ac','2','-map_metadata','-1',name)
   if item.get('audio'):(root/(name+'.wav')).unlink()
   files.append(name)
   job.complete(frames/30)
