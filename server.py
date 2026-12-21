@@ -12,6 +12,7 @@ from projects import Projects,Conflict
 from hdr import sdr_filter
 from render_job import Cancelled,RenderJob,RenderJobs
 render_jobs=RenderJobs(root)
+from music import add_music,check_song
 def run(*a,timeout=3600):
  return sp.check_output(a,cwd=root,timeout=timeout,stderr=sp.PIPE)
 def extract_frame(src,target,time=0):
@@ -319,17 +320,22 @@ def clip_source(row,preview):
 def prepare_sources(order,preview,job):
  # Find unavailable originals before the editor spends time drawing overlays.
  job.begin('sources',len(order))
+ audible=[]
  for row in order:
-  clip_source(row,preview)
+  item,_,v=clip_source(row,preview)
   job.complete(1)
+  audible.append(v and row.get('sound')!='music' and bool(item.get('audio')))
+ return audible
 
-def render(order,preview=False,job=None):
+def render(movie,preview=False,job=None):
+ order,music=(movie['clips'],movie.get('music')) if isinstance(movie,dict) else (movie,None)
+ if music and (not re.fullmatch('[a-f0-9]{16}',music['id']) or not (root/(music['id']+'.music')).is_file()):raise ValueError('Song missing')
  job=job or RenderJob(root)
  name=secrets.token_hex(8)
  output=name+('.preview.mp4' if preview else '.mp4')
  finished=False
  try:
-  encode(order,preview,job,name,output)
+  encode(order,preview,job,name,output,music)
   job.complete(0)
   finished=True
  finally:
@@ -338,7 +344,7 @@ def render(order,preview=False,job=None):
    if not finished or f.name!=output:f.unlink()
  return output
 
-def encode(order,preview,job,prefix,output):
+def encode(order,preview,job,prefix,output,music=None):
  width,height=(1280,720) if preview else (1920,1080)
  size=f'{width}:{height}'
 
@@ -352,6 +358,7 @@ def encode(order,preview,job,prefix,output):
  clips=[]
  for row in order:
   item,source,v=clip_source(row,preview)
+  if row.get('sound')=='music':item=dict(item,audio=False)
   clips.append((row,item,source,v,*timing(row,item,v)))
  job.begin('encode',sum(clip[-1] for clip in clips)/30)
  for k,(row,item,source,v,speed,start,stop,frames) in enumerate(clips):
@@ -404,7 +411,9 @@ def encode(order,preview,job,prefix,output):
  (root/(prefix+'.txt')).write_text(''.join("file '"+n+"'\n" for n in files))
  # Each segment already has upright pixels and landscape overlays. A stream
  # copy would otherwise apply the first input's display matrix to the whole movie.
- job.run('ffmpeg','-loglevel','error','-f','concat','-display_rotation:v:0','0','-i',prefix+'.txt','-c','copy','-movflags','+faststart',output)
+ joined=['-f','concat','-display_rotation:v:0','0','-i',prefix+'.txt']
+ if music:add_music(job,root,prefix,joined,output,music,sum(clip[-1] for clip in clips)/30)
+ else:job.run('ffmpeg','-loglevel','error',*joined,'-c','copy','-movflags','+faststart',output)
 
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*a): pass
@@ -521,13 +530,19 @@ class Handler(BaseHTTPRequestHandler):
    if op=='pair-live':
     pair=json.loads(self.rfile.read(n))
     return self.reply(pair_live(pair['photo'],pair['movie']))
-   if op in ('photo','video'):
+   if op in ('photo','video','music'):
     i=secrets.token_hex(8)
-    with (root/(i+'.input')).open('wb') as f:
+    upload=root/(i+('.music' if op=='music' else '.input'))
+    with upload.open('wb') as f:
      while n:
       b=self.rfile.read(min(n,1048576))
       if not b:raise ValueError()
       n-=len(b);f.write(b)
+    if op=='music':
+     try:return self.reply(dict(id=i,duration=check_song(run,upload.name)))
+     except (ValueError,KeyError,sp.SubprocessError):
+      upload.unlink()
+      raise
     return self.reply(ingest(i,op=='video'))
    key=self.headers.get('X-Trip-Job')
    job=render_jobs.get(key) if key else RenderJob(root)
@@ -537,8 +552,7 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(True)
    if op=='render-sources':
     request=json.loads(self.rfile.read(n))
-    prepare_sources(request['order'],request['preview'] is True,job)
-    return self.reply(True)
+    return self.reply(prepare_sources(request['order'],request['preview'] is True,job))
    if op in ('render','preview'):return self.reply(render(json.loads(self.rfile.read(n)),op=='preview',job))
    i=op.split('/')[-1];item=items[i]
    if op=='linked-live/'+i and item.get('linkedLive'):

@@ -17,6 +17,7 @@ import {
   msg,
   randomId
 } from './core'
+import { currentSong, musicMix, songMissing } from './music'
 import { stopMotion } from './clips'
 import { settings, sideFrames, durationOf } from './clip-settings'
 import { lock, edit } from './editor'
@@ -43,6 +44,7 @@ const png = (el: HTMLCanvasElement) =>
   )
 
 class RenderCancelled extends Error {}
+class SongMissing extends Error {}
 
 // One bar covers the whole job. Each stage gets a fixed share, because
 // map drawing happens here and encoding happens in the local server.
@@ -143,20 +145,24 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     $('curve').checked,
     $('hideLongLinks').checked ? routeGapKm() : null,
     $('dates').checked,
-    $('progress').checked
+    $('progress').checked,
+    currentSong()
   ])
   if (preview && previewFiles.has(key)) return previewFiles.get(key)!
+  if (songMissing()) throw new SongMissing()
   const linked = clips.slice(start).some((c) =>
     c.photosId && (!preview || c.video || (c.motion === 'live' && c.linkedLive)))
   lock(true)
   const task = renderTask(preview, linked)
   try {
     await task.wait(editorState.videoWork)
+    let audio: boolean[] | undefined
     if (linked) {
       task.show(0, 0, 'Fetching originals from Photos…')
       task.poll()
       // Fail now if an original is missing, before drawing any maps.
-      await task.wait(post('render-sources', JSON.stringify({ order: order.slice(start), preview }), task.id))
+      // Photos also reveals which linked videos have sound.
+      audio = await task.wait(post('render-sources', JSON.stringify({ order: order.slice(start), preview }), task.id))
     }
     const drawing = (i: number, part = 0) => task.show(1, (i - start + part) / (clips.length - start),
       'Drawing maps and dates · Clip ' + (i - start + 1) + ' of ' + (clips.length - start))
@@ -212,7 +218,9 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     }
     task.show(2, 0, 'Encoding…')
     if (!linked) task.poll()
-    let file = await task.wait(post(preview ? 'preview' : 'render', JSON.stringify(order.slice(start)), task.id))
+    const rows = order.slice(start), music = musicMix(start, audio)
+    let file = await task.wait(
+      post(preview ? 'preview' : 'render', JSON.stringify(music ? { clips: rows, music } : rows), task.id))
     if (preview) {
       if (previewFiles.size >= 12) previewFiles.delete(previewFiles.keys().next().value!)
       previewFiles.set(key, file)
@@ -244,6 +252,8 @@ function initRender() {
       msg(
         error instanceof RenderCancelled
           ? 'Export cancelled. Your project is unchanged.'
+          : error instanceof SongMissing
+          ? 'The song file is missing. Replace or remove it under Movie → Music, then export again.'
           : error instanceof Error && error.message === 'photos-unavailable'
           ? 'Export stopped. A linked original is unavailable. Check Photos access, library and iCloud, then retry.'
           : 'Export failed. Check free disk space and the launcher window for details.'
@@ -255,4 +265,4 @@ function initRender() {
   }
 }
 
-export { RenderCancelled, canvasFrame, drawFrame, png, renderMovie, previewFiles, initRender }
+export { RenderCancelled, SongMissing, canvasFrame, drawFrame, png, renderMovie, previewFiles, initRender }

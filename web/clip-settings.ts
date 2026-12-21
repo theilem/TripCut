@@ -48,6 +48,7 @@ const settings = (c: Clip) => ({
   id: c.id,
   seconds: durationOf(c),
   fill: !!c.fill,
+  ...(c.sound && { sound: c.sound }),
   ...(c.video
     ? {
         start: c.start || 0,

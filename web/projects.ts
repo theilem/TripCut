@@ -3,6 +3,7 @@ import type { Project } from './types'
 import { $, randomId, editorState, post, msg, picture, movie, clips } from './core'
 import { recordEdit, projectState, restoreTimeline, setMovie, startHistory } from './history'
 import { lock, refresh, repaintPreview } from './editor'
+import { setSong } from './music'
 import { stopMotion, showPane } from './clips'
 import { stopLive, pauseLive } from './live-preview'
 import { previewFiles } from './render'
@@ -150,6 +151,7 @@ async function switchTo(id?: string | null) {
     previewFiles.clear()
     const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
     setMovie(opts, restored)
+    setSong(opts.music, !!doc?.missingMusic)
     restoreTimeline(restored, doc?.current || 0)
     editorState.review = doc?.review
     startHistory(doc, [...restored, ...archived])
@@ -170,6 +172,8 @@ async function switchTo(id?: string | null) {
             doc.name +
             (doc.review?.prepared
               ? ' · Import paused. Open Browse Photos to resume.'
+              : doc.missingMusic
+                ? ' · The song file is missing. Replace or remove it under Movie → Music.'
               : doc.missingPreviews
                 ? ' · Missing previews: ' + doc.missingPreviews + '. TripCut will request them from Photos.'
               : clips.some((c) => c.photosId)

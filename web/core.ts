@@ -122,6 +122,14 @@ interface Controls {
   keyHelp: HTMLDialogElement
   dismissKeys: HTMLButtonElement
   library: HTMLDialogElement
+  addSong: HTMLButtonElement
+  removeSong: HTMLButtonElement
+  songFile: HTMLInputElement
+  songVolume: HTMLInputElement
+  songStart: HTMLInputElement
+  songFade: HTMLInputElement
+  songLoop: HTMLInputElement
+  clipSound: HTMLSelectElement
   renderDialog: HTMLDialogElement
   renderBar: HTMLProgressElement
   renderCancel: HTMLButtonElement
@@ -162,7 +170,8 @@ interface Responses {
     revision: number; id: string; name: string; count: number; modified: string
     damaged?: 'restorable' | 'lost'
   }[]
-  'render-sources': true
+  music: { id: string; duration: number }
+  'render-sources': boolean[]
   'render-cancel': true
   'render-progress': { phase: string; done: number; total: number }
   'open-project': Project

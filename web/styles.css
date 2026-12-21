@@ -855,6 +855,11 @@ header {
   overflow: auto;
   margin: 15px 0;
 }
+#music { margin-top: 18px; padding-top: 14px; border-top: 1px solid #dedfd6; }
+#clipSound { width: 200px; }
+#songName { display: block; margin: 4px 0 8px; overflow-wrap: anywhere; }
+#music input[type=range] { display: block; width: 100%; }
+#music output { float: right; }
 #renderDialog { width: min(440px, calc(100vw - 32px)); }
 #renderBar { width: 100%; accent-color: #285f50; }
 #renderDetail { font-variant-numeric: tabular-nums; }

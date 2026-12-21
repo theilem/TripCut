@@ -5,6 +5,7 @@ import { initMapControls } from './map-controls'
 import { initTimeline } from './timeline'
 import { initRender } from './render'
 import { initPreview } from './preview'
+import { initMusic } from './music'
 import { initClips } from './clips'
 import { initEditor } from './editor'
 import { initShortcuts } from './shortcuts'
@@ -16,6 +17,7 @@ initTimeline()
 initRender()
 initPreview()
 initClips()
+initMusic()
 initEditor()
 initPhotos()
 initShortcuts()

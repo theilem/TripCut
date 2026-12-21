@@ -37,11 +37,23 @@ def improve(source,target):
  with source.open('rb') as src:atomic(target,lambda f:shutil.copyfileobj(src,f))
  return True
 
+def safe_name(name,fallback):
+ name=re.sub(r'[:/\x00-\x1f]','_',Path(name).name).strip('. ') or fallback
+ while len(name.encode())>210:name=name[1:]
+ return name
+
+def songs(doc):
+ # Undo steps can still refer to a replaced song.
+ movies=[doc.get('movie',{})]+[step.get('movie',{}) for key in ('past','future') for step in doc.get('edits',{}).get(key,[])]
+ found={}
+ for movie in movies:
+  song=movie.get('music')
+  if song:found[check_id(song['id'])]='Media/'+song['id']+'-'+safe_name(song['name'],'song')
+ return found
+
 def files(row):
  i=check_id(row['id'])
- name=Path(row['name']).name
- name=re.sub(r'[:/\x00-\x1f]','_',name).strip('. ') or ('video.mov' if row['video'] else 'photo.jpg')
- while len(name.encode())>210:name=name[1:]
+ name=safe_name(row['name'],'video.mov' if row['video'] else 'photo.jpg')
  yield i+'.jpg','Previews/'+i+'.jpg'
  if row.get('photosId'):
   # Linked media reopens from the saved poster. Only manually attached
@@ -61,6 +73,7 @@ class Projects:
   self.cache=cache
   self.items=items
   self.rebuild=rebuild
+  self.lost_songs=set()
   self.previews=threading.Lock()
 
  def sync_preview(self,local,stored):
@@ -240,6 +253,18 @@ class Projects:
      except OSError:copy_file(source,target)
    self.items[row['id']]={k:row[k] for k in ('id','video','date','capturedAt','gps','audio','duration','convertedOnly','contentId','live','photosId','linkedLive') if k in row}
   if missing:doc['missingPreviews']=missing
+  # A missing song leaves the pictures usable, so report it and keep going.
+  for i,stored in songs(doc).items():
+   source,target=p/stored,self.cache/(i+'.music')
+   if target.exists():continue
+   if not source.is_file() or source.is_symlink() or source.parent.is_symlink():
+    self.lost_songs.add(i)
+    if (doc['movie'].get('music') or {}).get('id')==i:doc['missingMusic']=True
+    continue
+   try:os.link(source,target)
+   except FileExistsError:pass
+   except OSError:copy_file(source,target)
+   self.lost_songs.discard(i)
   return doc
 
  def save(self,data):
@@ -280,6 +305,10 @@ class Projects:
      else:copy_file(source,folder/stored)
     if row['id'] in active:rows.append(row)
     else:archive.append(row)
+   for i,stored in songs(dict(movie=data['movie'],edits=edits)).items():
+    source=self.cache/(i+'.music')
+    if source.is_file():copy_file(source,folder/stored)
+    elif i not in self.lost_songs:raise FileNotFoundError(stored)
    doc=dict(version=1,id=pid,name=data['name'].strip()[:100] or 'Untitled trip',
             revision=revision+1,modified=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             movie=data['movie'],current=data.get('current',0),clips=rows,edits=edits,archive=archive)

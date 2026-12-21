@@ -14,6 +14,7 @@ import {
   post,
   msg
 } from './core'
+import { configureMusic } from './music'
 import { prepareVideo } from './live-preview'
 import { attachLive, refresh, changeClip } from './editor'
 import { playsLive, two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings'
@@ -33,6 +34,7 @@ function showPane(name: string) {
 }
 
 function configureClip(c: Clip) {
+  configureMusic(c)
   $('clipTools').hidden = $('resetClip').hidden = !c
   $('clipName').textContent = c
     ? 'Clip ' + (editorState.current + 1) + ' · ' + (c.video ? 'Video' : c.live ? 'Live Photo' : 'Photo')
@@ -220,6 +222,10 @@ function initClips() {
   for (const k of edges)
     $(edgeId(k)).onchange = (e) => changeClip(k, clamp(+(e.target as HTMLInputElement).value, 0, 45))
   $('fill').onchange = (e) => changeClip('fill', (e.target as HTMLInputElement).checked)
+  $('clipSound').onchange = () => {
+    const value = $('clipSound').value
+    changeClip('sound', value === 'auto' ? undefined : (value as Clip['sound']))
+  }
   $('motion').onchange = () => {
     const photo = clips[editorState.current]
     if ($('motion').value === 'live' && photo.linkedLive && !photo.live) {
@@ -254,6 +260,7 @@ function initClips() {
       'motion',
       'amount',
       'fill',
+      'sound',
       'start',
       'end',
       'speed',

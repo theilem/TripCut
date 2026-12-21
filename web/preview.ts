@@ -15,7 +15,7 @@ import { follow } from './timeline'
 import { seekLive, toggleLive } from './live-preview'
 import { showPane } from './clips'
 import { refresh } from './editor'
-import { RenderCancelled, renderMovie } from './render'
+import { RenderCancelled, SongMissing, renderMovie } from './render'
 import { screenCanvas } from './map-controls'
 import { durationOf } from './clip-settings'
 
@@ -72,6 +72,8 @@ async function togglePreview(start: number) {
       $('notice').textContent =
         error instanceof RenderCancelled
           ? 'Preview cancelled'
+          : error instanceof SongMissing
+          ? 'Song file missing. Replace or remove it under Movie → Music.'
           : error instanceof Error && error.message === 'photos-unavailable'
           ? 'Linked clip unavailable. Check Photos access and iCloud.'
           : 'Preview failed. Check free space and try again.'

@@ -2,6 +2,7 @@ import type { Clip, Source, Edit, ClipSettings, HistoryEntry, Project, Movie, Ge
 import { routeFixes, routeGapKm, autoZoomFactor, secs, $, mode, clips, editorState, msg, clamp } from './core'
 import { gpsZones, sourceZone, fallbackZone, setZones, macZone, updateTripZone } from './dates'
 import { captureOrder } from './route-plan'
+import { currentSong, setSong } from './music'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
 
@@ -17,6 +18,7 @@ const projectFields = [
   'motion',
   'amount',
   'fill',
+  'sound',
   'start',
   'end',
   'speed',
@@ -72,7 +74,8 @@ function editData(timeline = clips, fixes = routeFixes): Edit {
       autoZoomFactor: autoZoomFactor(),
       hideLongLinks: $('hideLongLinks').checked,
       routeGapKm: routeGapKm(),
-      curve: $('curve').checked
+      curve: $('curve').checked,
+      music: currentSong()
     },
     clips: timeline.map((c) => ({
       id: c.id,
@@ -180,7 +183,8 @@ function recordEdit() {
         before.movie.autoZoomFactor !== data.movie.autoZoomFactor
           ? 'map'
           : 'global'
-      label = pane === 'map' ? 'map settings' : 'movie settings'
+      label = pane === 'map' ? 'map settings'
+        : JSON.stringify(before.movie.music) !== JSON.stringify(data.movie.music) ? 'music' : 'movie settings'
     } else if (pane === 'map') label = 'clip map settings'
     if (!editorState.gesture || editorState.gesture !== lastGesture) {
       past.push({ ...before, current: priorSelection, pane, label })
@@ -196,6 +200,7 @@ function recordEdit() {
 
 function setMovie(opts: Movie, timeline = clips) {
   setZones(opts.tripZone || macZone, opts.sourceZone || macZone, opts.gpsZones, timeline)
+  setSong(opts.music)
   $('gpsZones').checked = gpsZones
   $('tripZone').value = fallbackZone
   $('sourceZone').value = sourceZone

@@ -18,6 +18,8 @@ export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   motion?: string
   amount?: number
   fill?: boolean
+  // Unset lowers the song automatically while the clip has sound.
+  sound?: 'clip' | 'music' | 'both'
   start?: number
   end?: number
   speed?: number
@@ -53,7 +55,17 @@ export interface RouteFix {
   date: string
   gps: GPS
 }
+export interface Music {
+  id: string
+  name: string
+  duration: number
+  start: number
+  volume: number
+  fade: number
+  loop: boolean
+}
 export interface Movie {
+  music?: Music
   gpsZones?: boolean
   tripZone?: string
   sourceZone?: string
@@ -86,6 +98,7 @@ export interface Project {
   clips: (Source & ClipSettings)[]
   archive?: Source[]
   missingPreviews?: number
+  missingMusic?: boolean
   edits?: { past: HistoryEntry[]; future: HistoryEntry[] }
 }
 export interface CameraPosition {

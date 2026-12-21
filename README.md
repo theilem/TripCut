@@ -133,6 +133,14 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 | Cmd+Z / Cmd+Shift+Z | Undo / redo, including deletions and clip settings |
 | F / Esc / ? | Toggle fullscreen / return to editing / show shortcuts |
 
+### Add music
+
+Choose **Movie → Add song…** and pick an MP3, M4A, WAV, AAC, AIFF or FLAC file. TripCut copies it into the project. Copy-protected Apple Music downloads cannot be used. Set the music volume, skip an introduction with **Start song at** and choose the length of the final fade. **Repeat a short song** overlaps its end and start to fill the movie. Undo covers every change, including a replaced or removed song.
+
+The song drops to 20% while a video or Live Photo has sound, with half-second ramps before and after. Change this per clip under **Clip → Sound**. **Clip only** silences the song, **Music only** mutes the clip and **Both at full volume** turns off the automatic drop.
+
+Music plays in **Rendered preview** and in exports. Live playback has no music yet.
+
 ## Projects and privacy
 
 TripCut autosaves under `Projects/<id>/`. Back up the entire folder, including hidden files. It contains `project.json`, the previous revision when available (`previous.json`), local media in `Media/`, editing previews in `Previews/` and any staged review import in `.import/`. Undo and redo retain up to 50 edits each. Removed clips, review decisions and GPS data can persist in history or the previous revision.
@@ -152,12 +160,12 @@ The editor runs on your Mac. Photos may download media from iCloud and Apple Map
 | Area | Entry points |
 | --- | --- |
 | Frontend | [Layout](index.html), [styles](web/styles.css) and [startup](web/app.ts). [Core](web/core.ts) holds editor state and API helpers. [Types](web/types.ts) and [dates](web/dates.ts) define shared formats. |
-| Local services | [server.py](server.py) serves the Vite build and session API and runs FFmpeg. [hdr.py](hdr.py) converts HDR video to standard colour. [render_job.py](render_job.py) tracks and cancels renders. [Media.swift](Media.swift) reads metadata, orients previews, requests MapKit snapshots and moves projects to Trash. |
+| Local services | [server.py](server.py) serves the Vite build and session API and runs FFmpeg. [hdr.py](hdr.py) converts HDR video to standard colour. [render_job.py](render_job.py) tracks and cancels renders. [music.py](music.py) mixes the song. [Media.swift](Media.swift) reads metadata, orients previews, requests MapKit snapshots and moves projects to Trash. |
 | Photos | [Browser and direct imports](web/photos.ts), [Live Photo pairing](web/live-photo.ts) and the [PhotoKit browser](PhotosBrowser.swift) and [lookup helper](PhotosLookup.swift). |
 | Review | [Grouping and import choices](web/triage.ts), [review grid](web/review.ts), [comparison rounds](web/comparison.ts), [side-by-side view](web/compare-view.ts) and [Photos album creation](web/review-album.ts). |
 | Saving | [Review checkpoints](web/review-import.ts) prepare picks. [History](web/history.ts) and [project UI](web/projects.ts) apply the combined edit after [projects.py](projects.py) saves it with revision checks. |
 | Route | [Route planning](web/route-plan.ts) and [route preview](web/route-review.ts) share [map geometry and cameras](web/map.ts) with playback. See [gestures](web/map-controls.ts), [location adjustments](web/location-editor.ts) and [snapshot cache](web/snapshots.ts). |
-| Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts) and [both timelines](web/timeline.ts). |
+| Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts), [music](web/music.ts) and [both timelines](web/timeline.ts). |
 | Playback | [Preview controls](web/preview.ts), [live playback](web/live-preview.ts) and [rendered previews and exports](web/render.ts). |
 
 ## Development
