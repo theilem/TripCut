@@ -367,11 +367,14 @@ def encode(order,preview,job,prefix,output,music=None):
  for k,(row,item,source,v,speed,start,stop,frames) in enumerate(clips):
   i=row['id']
   duration=str(frames/30)
-  name=prefix+'-'+str(k)+'.mp4'
+  # Compressed sound cannot end exactly on a cut, so clips keep theirs
+  # uncompressed until the whole movie is joined.
+  name=prefix+'-'+str(k)+'.mov'
+  samples=f'apad,atrim=end_sample={frames*1600}'
   cmd=['ffmpeg','-loglevel','error','-nostats','-progress','pipe:1']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',i+'.png']
   audio='asetpts=PTS-STARTPTS,'
   if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
-  audio+='apad'
+  audio+=samples
   crop=''
   if v:
    l,r,t,b=[bounded(row.get(key,0),0,45)/100 for key in ('left','right','top','bottom')]
@@ -384,9 +387,9 @@ def encode(order,preview,job,prefix,output,music=None):
   else:color=':out_range=tv:out_color_matrix=bt709'
   drift='' if v else photo_motion(row,frames)
   if item.get('audio'):
-   job.run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',source,'-map','0:a:0','-af',audio+',atrim=duration='+duration,'-ar','48000','-ac','2',name+'.wav')
+   job.run('ffmpeg','-loglevel','error','-ss',str(start),'-t',str(stop-start),'-i',source,'-map','0:a:0','-af',audio,'-ar','48000','-ac','2',name+'.wav')
    cmd+=['-i',name+'.wav']
-   audio='apad'
+   audio=samples
   else: cmd+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
   first_static=int(row.get('incoming',0))
   last_static=round(float(duration)*30)-int(row.get('outgoing',0))-1 if row.get('outgoing') else 99999999
@@ -406,7 +409,7 @@ def encode(order,preview,job,prefix,output,music=None):
   filters+=f';[{layer}]setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709[out]'
   job.run(*cmd,'-filter_complex',filters,'-map','[out]','-map','2:a','-af',audio,'-t',duration,
       '-c:v','libx264',*quality,'-g','60','-pix_fmt','yuv420p','-color_range','tv',
-      '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-profile:v','high','-c:a','aac','-ar','48000','-ac','2','-map_metadata','-1',name)
+      '-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-profile:v','high','-c:a','pcm_s16le','-ar','48000','-ac','2','-map_metadata','-1',name)
   if item.get('audio'):(root/(name+'.wav')).unlink()
   files.append(name)
   job.complete(frames/30)
@@ -416,7 +419,7 @@ def encode(order,preview,job,prefix,output,music=None):
  # copy would otherwise apply the first input's display matrix to the whole movie.
  joined=['-f','concat','-display_rotation:v:0','0','-i',prefix+'.txt']
  if music:add_music(job,root,prefix,joined,output,music,sum(clip[-1] for clip in clips)/30)
- else:job.run('ffmpeg','-loglevel','error',*joined,'-c','copy','-movflags','+faststart',output)
+ else:job.run('ffmpeg','-loglevel','error',*joined,'-c:v','copy','-c:a','aac','-b:a','192k','-movflags','+faststart',output)
 
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*a): pass

@@ -64,23 +64,20 @@ def cuts():
         assert all(a < b for a, b in zip(order, order[1:])), 'decoding order goes backwards'
         shown = sorted(float(p['pts_time']) for p in packets)
         assert len(shown) == total, (len(shown), total)
-        # Joining may start the picture one AAC frame after the sound, but no later.
-        first = shown[0]
-        assert 0 <= first < .022, first
-        assert all(abs(t-first-n/30) < .002 for n, t in enumerate(shown)), [
-            (n, t) for n, t in enumerate(shown) if abs(t-first-n/30) >= .002][:5]
+        assert all(abs(t-n/30) < .002 for n, t in enumerate(shown)), [
+            (n, t) for n, t in enumerate(shown) if abs(t-n/30) >= .002][:5]
         raw = ffmpeg('-i', name, '-map', '0:v', '-fps_mode', 'passthrough', '-vf', 'crop=64:64,scale=1:1',
                      '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')
         seen = [tuple(v > 128 for v in raw[n:n+3]) for n in range(0, len(raw), 3)]
         names = {'red': (True, False, False), 'lime': (False, True, False), 'blue': (False, False, True), 'white': (True,)*3}
         assert seen == [names[c] for c, count in zip(colours, lengths) for _ in range(count)], 'a cut moved'
-        # Follow the timestamps like a player. Each sound must start and end with its clip.
-        sound = array.array('f', ffmpeg('-i', name, '-map', '0:a', '-af',
-                                          'aresample=async=1:min_hard_comp=0.001:first_pts=0,pan=mono|c0=c0', '-ar', '8000', '-f', 'f32le', '-'))
+        # Read the sound without its timestamps, so a gap at any cut would add up.
+        sound = array.array('f', ffmpeg('-i', name, '-map', '0:a', '-af', 'pan=mono|c0=c0', '-ar', '8000', '-f', 'f32le', '-'))
+        assert abs(len(sound)/8000-total/30) < .03, len(sound)/8000
         loud = lambda t: max(map(abs, sound[int(t*8000):int((t+.02)*8000)])) > .02
         at = 0
         for n, count in enumerate(lengths):
-            assert loud(at+.09) == (n % 2 == 0) and loud(at+count/30-.05) == (n % 2 == 0), ('sound', n)
+            assert loud(at+.01) == (n % 2 == 0) and loud(at+count/30-.03) == (n % 2 == 0), ('sound', n)
             at += count/30
 
 
