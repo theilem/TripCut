@@ -12,7 +12,7 @@ import {
   transport
 } from './core'
 import { follow } from './timeline'
-import { seekLive, toggleLive } from './live-preview'
+import { seekLive, toggleLive, pauseLive } from './live-preview'
 import { showPane } from './clips'
 import { refresh } from './editor'
 import { RenderCancelled, SongMissing, renderMovie } from './render'
@@ -97,6 +97,10 @@ async function togglePreview(start: number) {
     previewTime()
   }
   if (movie.ended) movie.currentTime = 0
+  if (document.hidden) {
+    $('notice').textContent = 'Preview ready. Press Play movie.'
+    return
+  }
   try {
     await movie.play()
   } catch (e) {
@@ -117,7 +121,16 @@ function previewIndex() {
   return clips.length - 1
 }
 
+// Nothing should keep playing behind another tab.
+function pauseHidden() {
+  if (!document.hidden) return
+  stopListening()
+  if (editorState.live?.playing) pauseLive()
+  for (const video of document.querySelectorAll('video')) video.pause()
+}
+
 function initPreview() {
+  document.addEventListener('visibilitychange', pauseHidden)
   movie.onplaying = () => {
     if (editorState.live) return
     cancelAnimationFrame(editorState.painting)

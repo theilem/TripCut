@@ -7,6 +7,7 @@ const AHEAD = 0.2 // Seconds before a repeat starts that it is scheduled.
 const JUMP = 0.4 // Beyond this the song moves to the right place at once.
 const NUDGE = 0.01 // Otherwise a 1% speed change closes the gap unnoticed.
 const STALL = 250 // Milliseconds without a new frame before the song waits.
+const CLOSE = 1000 // Milliseconds of silence before the sound output is released.
 
 interface Voice { source: AudioBufferSourceNode; gain: GainNode; pass: number }
 interface Run {
@@ -23,6 +24,7 @@ let context: AudioContext | null = null
 let loaded: { id: string; sound: Promise<AudioBuffer>; buffer?: AudioBuffer } | null = null
 let run: Run | null = null
 let watchdog: ReturnType<typeof setTimeout> | undefined
+let closing: ReturnType<typeof setTimeout> | undefined
 let audition: { source?: AudioBufferSourceNode; gain?: GainNode; ended: () => void } | null = null
 
 // The same overlap as the export: the end of one pass covers the next start.
@@ -46,11 +48,28 @@ export function gainAt(curve: [number, number][], time: number) {
 
 // Call directly from a click. Safari only allows sound to start from one.
 export function prepareSong(song: Music): Promise<AudioBuffer> {
+  clearTimeout(closing)
   context ??= new AudioContext()
   if (context.state !== 'running') context.resume().catch(() => {})
+  return loadSong(song)
+}
+
+// Browser tabs share the sound output. Hold it only while something plays.
+function closeSoon() {
+  clearTimeout(closing)
+  if (!context) return
+  closing = setTimeout(() => {
+    if (run || audition || !context) return
+    context.close().catch(() => {})
+    context = null
+  }, CLOSE)
+}
+
+// Fetch and decode without opening the sound output.
+export function loadSong(song: Music): Promise<AudioBuffer> {
   if (loaded?.id === song.id) return loaded.sound
   // Decoded sound is large. Long recordings play at a lower quality here.
-  const decoder = song.duration > 900 ? new OfflineAudioContext(1, 1, 22050) : context
+  const decoder = new OfflineAudioContext(1, 1, song.duration > 900 ? 22050 : 48000)
   const entry: NonNullable<typeof loaded> = {
     id: song.id,
     sound: fetch(apiRoot + song.id + '.music')
@@ -82,11 +101,17 @@ function release(source: AudioBufferSourceNode, gain: GainNode) {
 export const songPosition = () =>
   run ? run.position + (context!.currentTime - run.since) * run.rate : null
 
-export function stopSong() {
+// The song may continue shortly, so the sound output stays open.
+export function holdSong() {
   clearTimeout(watchdog)
   if (!run) return
   for (const { source, gain } of run.voices) release(source, gain)
   run = null
+}
+
+export function stopSong() {
+  holdSong()
+  closeSoon()
 }
 
 function begin(song: Music, position: number, buffer: AudioBuffer) {
@@ -105,14 +130,15 @@ export function followSong(song: Music, position: number, level: number) {
   const buffer = loaded?.id === song.id ? loaded.buffer : undefined
   if (!context || !buffer || context.state !== 'running') return
   stopListening()
+  clearTimeout(closing)
   clearTimeout(watchdog)
   // Loading a clip or hiding the tab stops the frames, so the song waits too.
-  watchdog = setTimeout(stopSong, STALL)
+  watchdog = setTimeout(holdSong, STALL)
 
   let ahead = run ? songPosition()! - position : 0
   if (run && (Math.abs(ahead) > JUMP || run.song !== song)) {
-    stopSong()
-    watchdog = setTimeout(stopSong, STALL)
+    holdSong()
+    watchdog = setTimeout(holdSong, STALL)
   }
   if (!run) {
     begin(song, position, buffer)
@@ -166,6 +192,7 @@ export function stopListening() {
     source.onended = null
     release(source, gain!)
   }
+  closeSoon()
   ended()
 }
 

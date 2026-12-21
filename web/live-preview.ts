@@ -7,7 +7,7 @@ import { follow, drawTime } from './timeline'
 import { drawSource, stopMotion, showPane } from './clips'
 import { previewTime } from './preview'
 import { cannotPlay, liveMusic, noteSound, soundKnown } from './music'
-import { followSong, prepareSong, stopListening, stopSong } from './music-player'
+import { followSong, loadSong, prepareSong, stopListening, stopSong } from './music-player'
 import { screenCanvas } from './map-controls'
 
 const videoCache = new Map<string, Promise<string>>()
@@ -179,7 +179,7 @@ async function loadLive(p: Player, i: number, pos: number) {
     if (p.music?.song) {
       const { song } = p.music
       try {
-        await prepareSong(song)
+        await loadSong(song)
       } catch {
         p.music = undefined
         msg(cannotPlay(song.name))

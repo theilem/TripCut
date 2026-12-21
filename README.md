@@ -139,7 +139,7 @@ Choose **Movie → Add song…** and pick an MP3, M4A, WAV, AAC, AIFF or FLAC fi
 
 The song drops to 20% while a video or Live Photo has sound, with half-second ramps before and after. Change this per clip under **Clip → Sound**. **Clip only** silences the song, **Music only** mutes the clip and **Both at full volume** turns off the automatic drop.
 
-Press **Listen** to hear the song alone while you move **Start song at**. Live playback, **Rendered preview** and exports use the same balance and repeats. In live playback the song follows the pictures and waits while a clip loads. Songs over 15 minutes play there in lower quality.
+Press **Listen** to hear the song alone while you move **Start song at**. Live playback, **Rendered preview** and exports use the same balance and repeats. In live playback the song follows the pictures and waits while a clip loads. Songs over 15 minutes play there in lower quality. TripCut releases the sound output about a second after the music stops, and pauses when you switch to another tab.
 
 ## Projects and privacy
 

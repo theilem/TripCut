@@ -1,14 +1,14 @@
-const { test, beforeEach } = require('node:test')
+const { test, beforeEach, afterEach, mock } = require('node:test')
 const assert = require('node:assert/strict')
 const { element, clips, movie, editorState, advance, settle, near } = require('./editor.cjs')
 const { togglePreview } = require('../build/preview')
-const { seekLive } = require('../build/live-preview')
+const { seekLive, stopLive } = require('../build/live-preview')
 const { initMusic, setSong, musicMix, noteSound } = require('../build/music')
 const { followSong, prepareSong, stopSong, songPosition, listen, listening, stopListening, passGain, gainAt } =
   require('../build/music-player')
 
 // A controllable audio clock that records what would be heard.
-const sources = []
+const sources = [], contexts = []
 let clock = 0, soundLength = 20, decodable = true
 class Param {
   value = 1
@@ -23,7 +23,9 @@ global.AudioContext = class {
   state = 'running'
   destination = new Node()
   get currentTime() { return clock }
+  constructor() { contexts.push(this) }
   async resume() {}
+  async close() { this.state = 'closed' }
   createGain() { return new Node() }
   createBufferSource() {
     const source = Object.assign(new Node(), {
@@ -34,11 +36,14 @@ global.AudioContext = class {
     sources.push(source)
     return source
   }
+}
+global.OfflineAudioContext = class {
   async decodeAudioData() {
     if (!decodable) throw Error('unsupported')
     return { duration: soundLength }
   }
 }
+const open = () => contexts.filter((c) => c.state !== 'closed').length
 const originalFetch = global.fetch
 global.fetch = (path, options) =>
   path.endsWith('.music') ? Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }) : originalFetch(path, options)
@@ -47,6 +52,14 @@ let number = 0
 const song = (changes) => ({ id: String(++number).padStart(16, '0'), name: 'Song.mp3', duration: soundLength,
   start: 0, volume: 100, fade: 0, loop: true, ...changes })
 const playing = () => sources.filter((s) => s.stopped === undefined)
+
+// Node reuses fake timer positions, so none may outlive its test.
+afterEach(() => {
+  stopLive()
+  stopListening()
+  stopSong()
+  mock.timers.reset()
+})
 
 beforeEach(() => {
   stopSong()
@@ -124,13 +137,13 @@ test('repeats overlap like the export and are scheduled before they are due', as
 test('the song waits when frames stop arriving', async t => {
   const music = song()
   await prepareSong(music)
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+  mock.timers.enable({ apis: ['setTimeout'] })
   followSong(music, 1, 1)
-  t.mock.timers.tick(200)
+  mock.timers.tick(200)
   followSong(music, 1.2, 1)
-  t.mock.timers.tick(200)
+  mock.timers.tick(200)
   assert.equal(playing().length, 1)
-  t.mock.timers.tick(100)
+  mock.timers.tick(100)
   assert.equal(playing().length, 0)
   followSong(music, 1.3, 1)
   near(sources.at(-1).offset, 1.3)
@@ -218,10 +231,10 @@ test('the Listen button follows the song, including when its start moves', async
   button.onclick()
   await settle()
   assert.equal(button.textContent, '■ Stop')
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+  mock.timers.enable({ apis: ['setTimeout'] })
   slider.value = '9'
   slider.oninput()
-  t.mock.timers.tick(200)
+  mock.timers.tick(200)
   await settle()
   assert.equal(button.textContent, '■ Stop')
   assert.equal(playing().length, 1)
@@ -234,4 +247,97 @@ test('the Listen button follows the song, including when its start moves', async
   button.onclick()
   await settle()
   assert.equal(button.textContent, '▶ Listen')
+})
+
+test('the sound output is released after pausing and opens again on resume', async t => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  mock.timers.tick(5000)
+  setSong(song())
+  await togglePreview(0)
+  while (!editorState.live.ready) await settle()
+  await advance(100)
+  assert.equal(open(), 1)
+  // A slow clip silences the song but keeps the output for its return.
+  mock.timers.tick(5000)
+  assert.equal(playing().length, 0)
+  assert.equal(open(), 1)
+  await advance(100)
+  assert.equal(playing().length, 1)
+  await togglePreview(0)
+  mock.timers.tick(900)
+  assert.equal(open(), 1)
+  mock.timers.tick(200)
+  assert.equal(open(), 0)
+  // Moving the playhead while paused needs no sound output.
+  seekLive(2)
+  await settle()
+  assert.equal(open(), 0)
+  await togglePreview(0)
+  await settle()
+  await advance(100)
+  assert.equal(open(), 1)
+  assert.equal(playing().length, 1)
+  // Pausing briefly must not close the output under a resumed song.
+  await togglePreview(0)
+  mock.timers.tick(500)
+  await togglePreview(0)
+  await advance(50)
+  mock.timers.tick(200)
+  await advance(50)
+  mock.timers.tick(200)
+  await advance(50)
+  mock.timers.tick(200)
+  assert.equal(open(), 1)
+  assert.equal(playing().length, 1)
+})
+
+test('Listen releases the sound output when it stops or fails', async t => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  await listen(song(), () => {})
+  assert.equal(open(), 1)
+  mock.timers.tick(5000)
+  assert.equal(open(), 1)
+  sources.at(-1).onended()
+  mock.timers.tick(1100)
+  assert.equal(open(), 0)
+  decodable = false
+  await assert.rejects(listen(song(), () => {}))
+  mock.timers.tick(1100)
+  assert.equal(open(), 0)
+})
+
+test('leaving the tab pauses live playback, rendered previews and Listen', async t => {
+  t.after(() => { document.hidden = false })
+  const leave = () => { document.hidden = true; document.onvisibilitychange() }
+  const back = () => { document.hidden = false; document.onvisibilitychange() }
+  setSong(song())
+  await togglePreview(0)
+  while (!editorState.live.ready) await settle()
+  await advance(100)
+  leave()
+  assert.equal(editorState.live.playing, false)
+  assert.equal(playing().length, 0)
+  back()
+  await advance(100)
+  assert.equal(editorState.live.playing, false)
+  await togglePreview(0)
+  assert.equal(editorState.live.playing, true)
+  stopLive()
+
+  await listen(song(), () => {})
+  leave()
+  assert.equal(listening(), false)
+
+  // A preview that finishes rendering in the background waits for the user.
+  movie.hidden = true
+  movie.load = () => {}
+  element('rendered').checked = true
+  await togglePreview(0)
+  assert.equal(movie.paused, true)
+  assert.match(element('notice').textContent, /Preview ready/)
+  back()
+  await togglePreview(0)
+  assert.equal(movie.paused, false)
+  leave()
+  assert.equal(movie.paused, true)
 })

@@ -82,7 +82,8 @@ global.document = {
   body: element('body'),
   getElementById: element,
   querySelector: (selector) => (selector === 'main' ? element('main') : { content: '/' }),
-  querySelectorAll: () => [],
+  querySelectorAll: (selector) => (selector === 'video' ? [movie] : []),
+  addEventListener(name, listener) { this['on' + name] = listener },
   createElement: (tag) => {
     assert.equal(tag, 'canvas')
     return canvas()
