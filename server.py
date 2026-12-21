@@ -19,7 +19,15 @@ def extract_frame(src,target,time=0):
  filters=','.join(filter(None,[fit,color,'scale=out_color_matrix=bt601:out_range=pc,format=yuvj420p']))
  run('ffmpeg','-loglevel','error','-ss',str(time),'-i',src,'-frames:v','1','-vf',filters,target)
 
-library=Projects(base/'Projects',root,items)
+def rebuild_preview(row,original,name):
+ # Linked clips use a placeholder until Photos supplies a new preview.
+ # Its small size makes the regular preview upgrade replace it.
+ if not original:
+  run('ffmpeg','-loglevel','error','-f','lavfi','-i','color=0x53645f:s=64x36','-frames:v','1',name)
+ elif row['video']:extract_frame(original,name)
+ else:run(base/'Media','photo',original,name)
+
+library=Projects(base/'Projects',root,items,rebuild_preview)
 def capture_time(info):
  raw=info['date']
  offset=info.pop('offset','') or raw[19:]

@@ -175,6 +175,8 @@ async function switchTo(id?: string | null) {
             doc.name +
             (doc.review?.prepared
               ? ' · Import paused. Open Browse Photos to resume.'
+              : doc.missingPreviews
+                ? ' · Missing previews: ' + doc.missingPreviews + '. TripCut will request them from Photos.'
               : clips.some((c) => c.photosId)
                 ? ' · Linked clips need Photos access for playback or export.'
                 : ' · Changes save automatically on this Mac.')

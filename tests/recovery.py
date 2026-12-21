@@ -5,7 +5,8 @@ import tempfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from projects import Conflict, Projects, atomic
+import server
+from projects import Conflict, Projects, atomic, preview_size
 
 
 def recovery(copy):
@@ -92,6 +93,65 @@ def recovery(copy):
         assert not (folder/'.import').exists() and len(db.load(pid)['clips'])==2
 
 
+def missing_previews():
+    """Open without previews, recreate them, and keep requiring copied originals."""
+    with tempfile.TemporaryDirectory() as tmp, patch.object(server, 'root', Path(tmp)):
+        base = Path(tmp)
+        home, pid = base/'Projects', '4'*16
+        linked, video, photo = ('5'*16, '6'*16, '7'*16)
+        for name, size in (('small', '320x180'), ('large', '1280x720')):
+            server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'color=blue:s={size}',
+                       '-frames:v', '1', name+'.jpg')
+        server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=320x180:r=30:d=0.5',
+                   '-c:v', 'libx264', 'movie.mov')
+        items = {linked: dict(id=linked, video=False, date='', photosId='asset'),
+                 video: dict(id=video, video=True, date='', duration=.5),
+                 photo: dict(id=photo, video=False, date='', convertedOnly=True)}
+        for i in items:
+            (base/(i+'.jpg')).write_bytes((base/'small.jpg').read_bytes())
+        (base/(video+'.input')).write_bytes((base/'movie.mov').read_bytes())
+        rows = [dict(id=i, name='test.mov' if i == video else 'test.jpg') for i in items]
+        db = Projects(home, base, items, server.rebuild_preview)
+        db.save(dict(id=pid, name='test', revision=0, clips=rows, movie={}))
+        folder = home/pid
+        manifest = (folder/'project.json').read_bytes()
+
+        def restart(name):
+            cache = base/name
+            cache.mkdir()
+            # The renderer runs in the same session folder as the project cache.
+            server.root = cache
+            return Projects(home, cache, {}, server.rebuild_preview)
+
+        for preview in (folder/'Previews').iterdir():
+            preview.unlink()
+        (folder/'Previews').rmdir()
+        db = restart('second')
+        doc = db.load(pid)
+        assert len(doc['clips']) == 3 and doc['missingPreviews'] == 1
+        assert (folder/'project.json').read_bytes() == manifest
+        assert preview_size(db.cache/(linked+'.jpg')) == 64
+        assert preview_size(db.cache/(video+'.jpg')) == 1280
+        assert (db.cache/(photo+'.jpg')).read_bytes() == (base/'small.jpg').read_bytes()
+        # Photos replaces the placeholder, and the next save keeps every preview.
+        assert db.upgrade(pid, {linked: ('asset', base/'large.jpg')}) == [linked]
+        db.save(doc)
+        db = restart('third')
+        doc = db.load(pid)
+        assert 'missingPreviews' not in doc and 'missingPreviews' not in db.read(pid)
+        assert preview_size(db.cache/(linked+'.jpg')) == 1280
+        # Without its original, a copied clip cannot be exported.
+        next((folder/'Media').glob(video+'*')).unlink()
+        (folder/'Previews'/(video+'.jpg')).unlink()
+        try:
+            restart('fourth').load(pid)
+            raise AssertionError('missing original went unnoticed')
+        except FileNotFoundError:
+            pass
+
+
+missing_previews()
 for mode in (False, True):
     recovery(mode)
+print('Missing previews return from copied media or a Photos placeholder')
 print('Cold import recovery, failed commits and stale retries passed for links and copied Live Photos')

@@ -85,6 +85,7 @@ export interface Project {
   movie: Movie
   clips: (Source & ClipSettings)[]
   archive?: Source[]
+  missingPreviews?: number
   edits?: { past: HistoryEntry[]; future: HistoryEntry[] }
 }
 export interface CameraPosition {

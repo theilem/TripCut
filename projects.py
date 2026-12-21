@@ -55,11 +55,12 @@ def files(row):
   yield i+'.jpg','Media/'+i+'-photo.jpg'
 
 class Projects:
- def __init__(self,home,cache,items):
+ def __init__(self,home,cache,items,rebuild=None):
   self.home=Path(home)
   self.home.mkdir(mode=0o700,parents=True,exist_ok=True)
   self.cache=cache
   self.items=items
+  self.rebuild=rebuild
   self.previews=threading.Lock()
 
  def sync_preview(self,local,stored):
@@ -79,6 +80,7 @@ class Projects:
     if i not in replacements or row.get('photosId')!=replacements[i][0]:continue
     stored=folder/'Previews'/(i+'.jpg')
     if stored.parent.is_symlink() or stored.is_symlink():raise ValueError()
+    stored.parent.mkdir(exist_ok=True)
     local=self.cache/(i+'.jpg')
     with self.previews:
      if improve(replacements[i][1],local):updated.append(i)
@@ -150,13 +152,36 @@ class Projects:
      except OSError:copy_file(self.cache/local,target)
   return keep
 
+ def restore_preview(self,folder,row):
+  # Previews can be made again. Copied originals cannot, so they stay required.
+  target=self.cache/(row['id']+'.jpg')
+  if target.exists():return False
+  original=None
+  if not row.get('photosId'):
+   original=next((folder/stored for local,stored in files(row) if stored.startswith('Media/') and not local.endswith('.mov')),None)
+   if not original or original.is_symlink() or original.parent.is_symlink() or not original.is_file():
+    raise FileNotFoundError(row['id'])
+  if not self.rebuild:raise FileNotFoundError(target.name)
+  # Another tab may open the same project. Publish only a complete image.
+  part=self.cache/(secrets.token_hex(8)+'.jpg')
+  try:
+   if original and row.get('convertedOnly') and not row['video']:shutil.copyfile(original,part)
+   else:self.rebuild(row,original,part.name)
+   os.replace(part,target)
+  finally:part.unlink(missing_ok=True)
+  return not original
+
  def load(self,pid):
   doc=self.read(pid)
   p=self.folder(pid)
   self.restore_import(p,doc.get('review',{}))
+  missing=0
   for row in doc['clips']+doc.get('archive',[]):
    for local,stored in files(row):
     source=p/stored
+    if stored.startswith('Previews/') and not source.exists() and not source.is_symlink() and not source.parent.is_symlink():
+     missing+=self.restore_preview(p,row)
+     continue
     if not source.is_file() or source.is_symlink() or source.parent.is_symlink():raise FileNotFoundError(stored)
     target=self.cache/local
     if row.get('photosId') and stored.startswith('Previews/') and target.exists():
@@ -166,6 +191,7 @@ class Projects:
      except FileExistsError:pass
      except OSError:copy_file(source,target)
    self.items[row['id']]={k:row[k] for k in ('id','video','date','capturedAt','gps','audio','duration','convertedOnly','contentId','live','photosId','linkedLive') if k in row}
+  if missing:doc['missingPreviews']=missing
   return doc
 
  def save(self,data):
