@@ -137,6 +137,8 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 
 TripCut autosaves under `Projects/<id>/`. Back up the entire folder, including hidden files. It contains `project.json`, the previous revision when available (`previous.json`), local media in `Media/`, editing previews in `Previews/` and any staged review import in `.import/`. Undo and redo retain up to 50 edits each. Removed clips, review decisions and GPS data can persist in history or the previous revision.
 
+If `project.json` is damaged, **Projects** marks the trip as **Damaged** and offers **Restore** when the previous revision is readable. Your most recent edit may be missing. TripCut keeps the damaged file as `damaged-….json` in the project folder.
+
 If an editing preview is missing, the project still opens. TripCut recreates previews of copied media from the project. Linked clips show a plain placeholder until Photos supplies a new preview. Copied originals in `Media/` are still required.
 
 **Projects → Save a copy** preserves links to Photos. Back up the Photos library separately for linked originals. If another tab saves a newer revision, save your changes as a copy to keep both versions.

@@ -855,6 +855,9 @@ header {
   overflow: auto;
   margin: 15px 0;
 }
+#projectList .damagedProject { padding: 14px; margin: 6px 0; border-radius: 9px; background: #faf2ed; overflow-wrap: anywhere; }
+#projectList .damagedProject small { display: block; }
+#projectList .restoreProject { align-content: center; }
 #projectList > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 #projectList .trashProject { background: #faf2ed; color: #963e28; align-content: center; }
 #projectList .trashProject:hover { background: #f9ded4; }

@@ -150,8 +150,61 @@ def missing_previews():
             pass
 
 
+def damaged_projects():
+    """Offer the previous version only when the current project file is broken."""
+    with tempfile.TemporaryDirectory() as tmp:
+        home, pid = Path(tmp)/'Projects', '8'*16
+        db = Projects(home, Path(tmp), {})
+        doc = dict(id=pid, name='first', clips=[], movie=dict(seconds=3))
+        db.save(dict(doc, revision=0))
+        db.save(dict(doc, revision=1, name='second'))
+        path, previous = home/pid/'project.json', home/pid/'previous.json'
+        good = path.read_text()
+
+        def refuses(error):
+            before = {p.name: p.read_bytes() for p in (home/pid).iterdir() if p.is_file()}
+            try:
+                db.restore(pid)
+                raise AssertionError('restore should have been refused')
+            except error:
+                assert {p.name: p.read_bytes() for p in (home/pid).iterdir() if p.is_file()} == before
+
+        refuses(Conflict)
+        assert 'damaged' not in db.list()[0]
+        # A newer format is not damage, so an older version must not replace it.
+        path.write_text(good.replace('"version": 1', '"version": 2'))
+        assert db.list() == []
+        refuses(Conflict)
+        for revision, broken in enumerate([good[:40], '', '[]', '{"version": 1}', None]):
+            backup = previous.read_bytes()
+            path.unlink()
+            if broken is not None:
+                path.write_text(broken)
+            row, = db.list()
+            assert row['damaged'] == 'restorable' and row['name'] == 'first'
+            kept = len(list((home/pid).glob('damaged-*.json')))
+            db.restore(pid)
+            restored = db.load(pid)
+            assert restored['name'] == 'first' and restored['revision'] == 3
+            assert previous.read_bytes() == backup and 'damaged' not in db.list()[0]
+            copies = [p.read_text() for p in (home/pid).glob('damaged-*.json')]
+            assert len(copies) == kept+(broken is not None) and (broken is None or broken in copies)
+        # A tab still holding the lost revision cannot overwrite the restored one.
+        try:
+            db.save(dict(doc, revision=2))
+            raise AssertionError('stale tab replaced the restored project')
+        except Conflict:
+            pass
+        path.write_text('{')
+        previous.write_text('{')
+        assert db.list()[0]['damaged'] == 'lost'
+        refuses(FileNotFoundError)
+
+
+damaged_projects()
 missing_previews()
 for mode in (False, True):
     recovery(mode)
+print('Damaged projects return to their previous version without losing the broken file')
 print('Missing previews return from copied media or a Photos placeholder')
 print('Cold import recovery, failed commits and stale retries passed for links and copied Live Photos')

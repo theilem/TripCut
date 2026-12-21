@@ -98,12 +98,60 @@ class Projects:
   if doc['version']!=1 or doc['id']!=pid:raise ValueError()
   return doc
 
+ def damaged(self,pid):
+  # Only broken files count. A project from a newer TripCut, or a file that
+  # cannot be read right now, must never be replaced with an older version.
+  path=self.folder(pid)/'project.json'
+  if path.is_symlink():return False
+  try:raw=path.read_bytes()
+  except FileNotFoundError:return True
+  except OSError:return False
+  try:doc=json.loads(raw)
+  except ValueError:return True
+  return not isinstance(doc,dict) or (doc.get('version',1)==1 and not self.complete(pid,doc))
+
+ def complete(self,pid,doc):
+  return (isinstance(doc,dict) and doc.get('version')==1 and doc.get('id')==pid
+          and isinstance(doc.get('name'),str) and isinstance(doc.get('modified'),str)
+          and type(doc.get('revision')) is int and isinstance(doc.get('movie',{}),dict)
+          and isinstance(doc.get('clips'),list))
+
+ def previous(self,pid):
+  path=self.folder(pid)/'previous.json'
+  try:doc=None if path.is_symlink() else json.loads(path.read_bytes())
+  except (OSError,ValueError):return None
+  return doc if self.complete(pid,doc) else None
+
+ def restore(self,pid):
+  folder=self.folder(pid)
+  if not folder.is_dir():raise FileNotFoundError(pid)
+  with (folder/'.lock').open('a') as lock:
+   fcntl.flock(lock,fcntl.LOCK_EX)
+   if not self.damaged(pid):raise Conflict()
+   doc=self.previous(pid)
+   if not doc:raise FileNotFoundError('previous.json')
+   path=folder/'project.json'
+   if path.exists():
+    # Keep the damaged file in case part of it can still be recovered by hand.
+    stamp=datetime.datetime.now().strftime('%Y-%m-%d-%H%M%S-')+secrets.token_hex(2)
+    copy_file(path,folder/('damaged-'+stamp+'.json'))
+   # Move past the lost revision so an older open tab cannot overwrite this one.
+   doc['revision']+=2
+   raw=json.dumps(doc,ensure_ascii=False,allow_nan=False,indent=2).encode()
+   atomic(path,lambda f:f.write(raw))
+
  def list(self):
   result=[]
-  for p in self.home.glob('*/project.json'):
+  for pid in {p.parent.name for name in ('project','previous') for p in self.home.glob('*/'+name+'.json')}:
    try:
-    doc=self.read(p.parent.name)
-    result.append(dict(id=doc['id'],name=doc['name'],modified=doc['modified'],revision=doc['revision'],count=len(doc['clips'])))
+    broken=self.damaged(pid)
+    doc=self.previous(pid) if broken else self.read(pid)
+    if not doc:
+     result.append(dict(id=pid,name='Unreadable project',modified='',revision=0,count=0,damaged='lost'))
+     continue
+    row=dict(id=doc['id'],name=doc['name'],modified=doc['modified'],revision=doc['revision'],count=len(doc['clips']))
+    if broken:row['damaged']='restorable'
+    result.append(row)
    except (ValueError,KeyError,OSError,TypeError):continue
   return sorted(result,key=lambda d:d['modified'],reverse=True)
 

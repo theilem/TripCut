@@ -1,6 +1,6 @@
 import { modifiedAt } from './dates'
 import type { Project } from './types'
-import { $, editorState, post, msg, picture, movie, clips } from './core'
+import { $, randomId, editorState, post, msg, picture, movie, clips } from './core'
 import { recordEdit, projectState, restoreTimeline, setMovie, startHistory } from './history'
 import { lock, refresh, repaintPreview } from './editor'
 import { stopMotion, showPane } from './clips'
@@ -57,12 +57,7 @@ function localStatus(text: string, failed = false) {
 }
 
 function newInfo() {
-  return {
-    id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) =>
-      n.toString(16).padStart(2, '0')
-    ).join(''),
-    revision: 0
-  }
+  return { id: randomId(), revision: 0 }
 }
 
 function changed() {
@@ -222,7 +217,14 @@ async function startup() {
     const list = await post('projects')
     const id = location.hash.slice(1)
     lock(false)
-    await switchTo(list.find((d) => d.id === id)?.id || list[0]?.id)
+    const wanted = list.find((d) => d.id === id)
+    const damaged = wanted?.damaged ? wanted : !wanted && list.find((d) => d.damaged === 'restorable')
+    // Never open a different trip in place of the bookmarked one.
+    await switchTo(wanted?.damaged ? null : wanted?.id || list.find((d) => !d.damaged)?.id)
+    if (damaged)
+      msg(damaged.damaged === 'restorable'
+        ? '“' + damaged.name + '” is damaged. Open Projects to restore its previous version.'
+        : 'This project cannot be read. Restore its folder from a backup.')
   } catch {
     lock(false)
     localStatus('Autosave unavailable', true)
@@ -230,6 +232,48 @@ async function startup() {
       'Use Start TripCut.command to open the project-enabled editor. Older sessions cannot save projects.'
     )
   }
+}
+
+function damagedRow(d: { id: string; name: string; count: number; modified: string; damaged?: string }) {
+  const row = document.createElement('div'),
+    info = document.createElement('div'),
+    title = document.createElement('strong'),
+    meta = document.createElement('small')
+  info.className = 'damagedProject'
+  title.textContent = d.name + '  •  Damaged'
+  info.append(title, meta)
+  row.append(info)
+  if (d.damaged !== 'restorable') {
+    meta.textContent = 'No previous version. Restore Projects/' + d.id + ' from a backup.'
+    return row
+  }
+  meta.textContent = 'Previous version: ' + d.count + (d.count === 1 ? ' clip  ·  ' : ' clips  ·  ') + modifiedAt(d.modified)
+  const restore = document.createElement('button')
+  restore.textContent = 'Restore'
+  restore.className = 'restoreProject'
+  restore.setAttribute('aria-label', 'Restore the previous version of ' + d.name)
+  restore.disabled = conflict
+  restore.onclick = async () => {
+    const library = $('library')
+    library.inert = true
+    try {
+      const result = await post('restore-project', JSON.stringify({ id: d.id }))
+      library.close()
+      if (result.conflict) {
+        msg('This project is readable again, so nothing was restored. Open it from Projects.')
+        return
+      }
+      await switchTo(d.id)
+      if (project?.id === d.id)
+        msg('Restored the previous version of “' + d.name + '”. Your most recent edit may be missing. The damaged file was kept in the project folder.')
+    } catch {
+      alert('Could not restore this project. Its files have not been removed. Restore the folder from a backup.')
+    } finally {
+      library.inert = false
+    }
+  }
+  row.append(restore)
+  return row
 }
 
 function initProjects() {
@@ -259,6 +303,10 @@ function initProjects() {
       $('duplicate').disabled = !project
       $('newProject').disabled = conflict
       for (const d of docs) {
+        if (d.damaged) {
+          $('projectList').append(damagedRow(d))
+          continue
+        }
         const b = document.createElement('button'),
           title = document.createElement('strong'),
           meta = document.createElement('small')

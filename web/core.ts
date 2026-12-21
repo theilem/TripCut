@@ -154,7 +154,11 @@ interface Responses {
     | { status: 'duplicate'; titles: string[] }
   'photos-browser': import('./photos').PhotoResponse
   'trash-project': { conflict: boolean }
-  projects: { revision: number; id: string; name: string; count: number; modified: string }[]
+  'restore-project': { conflict: boolean }
+  projects: {
+    revision: number; id: string; name: string; count: number; modified: string
+    damaged?: 'restorable' | 'lost'
+  }[]
   'open-project': Project
   'save-project': { conflict: true } | { conflict?: false; revision: number }
   video: Source
@@ -168,6 +172,9 @@ interface Responses {
   [frame: `frame/${string}`]: string
   [overlay: `${'overlay' | 'incoming' | 'outgoing'}/${string}`]: true
 }
+export const randomId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join('')
+
 async function post<K extends keyof Responses>(op: K, body: BodyInit = ''): Promise<Responses[K]> {
   let r = await fetch(apiRoot + op, { method: 'POST', headers: { 'X-Trip': '1' }, body })
   if (r.status === 424) throw Error('photos-unavailable')
