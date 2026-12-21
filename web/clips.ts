@@ -15,6 +15,7 @@ import {
   msg
 } from './core'
 import { configureMusic } from './music'
+import { stopListening } from './music-player'
 import { prepareVideo } from './live-preview'
 import { attachLive, refresh, changeClip } from './editor'
 import { playsLive, two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings'
@@ -25,6 +26,7 @@ let photoRAF = 0
 let motionVideo: HTMLVideoElement | null = null
 
 function showPane(name: string) {
+  if (name !== 'global') stopListening()
   if ($(name + 'Pane').hidden) $('settings').scrollTop = 0
   for (let button of document.querySelectorAll<HTMLButtonElement>('#tabs button')) {
     let visible = button.dataset.pane === name

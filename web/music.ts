@@ -2,6 +2,7 @@ import type { Clip, Music } from './types'
 import { $, clips, clamp, editorState, msg, post } from './core'
 import { durationOf, playsLive, playsVideo } from './clip-settings'
 import { lock, refresh } from './editor'
+import { gainAt, listen, listening, stopListening } from './music-player'
 
 export const DUCKED = 0.2
 const RAMP = 0.5
@@ -20,8 +21,18 @@ export function setSong(next: Music | undefined, lost?: boolean) {
   else missing.delete(song.id)
 }
 
+// Photos reveals whether a linked video has sound only after fetching it.
+const linkedSound = new Map<string, boolean>()
+let soundVersion = 0
+export function noteSound(c: Clip, audio: boolean) {
+  if (!c.video || !c.photosId || linkedSound.get(c.id) === audio) return
+  linkedSound.set(c.id, audio)
+  soundVersion++
+}
+export const soundKnown = (c: Clip) => !c.video || !c.photosId || linkedSound.has(c.id)
+
 export const hasSound = (c: Clip) =>
-  c.video ? c.audio !== false : playsLive(c) && c.live!.audio !== false
+  c.video ? (linkedSound.get(c.id) ?? c.audio) !== false : playsLive(c) && c.live!.audio !== false
 
 // Volume of the song at each point in the movie, as straight lines between
 // [seconds, gain] points. Changes happen outside the quieter clip, so the
@@ -71,10 +82,10 @@ export function musicCurve(
   ])
 }
 
-export function musicMix(start: number, audio?: boolean[]) {
+export function musicMix(start: number) {
   if (!song) return null
-  const rows = clips.slice(start).map((c, i) => ({
-    seconds: durationOf(c), sound: c.sound, audio: audio?.[i] ?? hasSound(c)
+  const rows = clips.slice(start).map((c) => ({
+    seconds: durationOf(c), sound: c.sound, audio: hasSound(c)
   }))
   const offset = clips.slice(0, start).reduce((sum, c) => sum + durationOf(c), 0)
   return {
@@ -83,9 +94,26 @@ export function musicMix(start: number, audio?: boolean[]) {
   }
 }
 
+// Volume for one live preview. It changes only if a clip turns out silent.
+export function liveMusic(start: number) {
+  let version = -1, mix: ReturnType<typeof musicMix> = null
+  return {
+    song: songMissing() ? undefined : song,
+    at(time: number) {
+      if (version !== soundVersion) {
+        mix = musicMix(start)
+        version = soundVersion
+      }
+      return { position: mix!.offset + time, level: gainAt(mix!.gain, time) }
+    }
+  }
+}
+
 const clock = (n: number) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
 
 export function configureMusic(c?: Clip) {
+  if (!song || songMissing()) stopListening()
+  $('listenSong').disabled = songMissing()
   $('songTools').hidden = $('removeSong').hidden = !song
   $('addSong').textContent = song ? 'Replace…' : 'Add song…'
   $('soundRow').hidden = !c || (!song && !playsVideo(c))
@@ -108,7 +136,7 @@ export function configureMusic(c?: Clip) {
     ? 'The song file is missing from this project. Replace or remove the song before exporting.'
     : (total > left && total
         ? song.loop ? 'Repeats to fill the movie. ' : 'Ends at ' + clock(left) + ' of ' + clock(total) + '. '
-        : '') + 'Hear it in Rendered preview and exports. Live playback has no music yet.'
+        : '') + 'Lowered automatically while clips have sound.'
 }
 
 function change(next: Partial<Music>) {
@@ -117,15 +145,28 @@ function change(next: Partial<Music>) {
   refresh()
 }
 
+let restart: ReturnType<typeof setTimeout>
+function hear() {
+  if (!song || songMissing()) return
+  const name = song.name
+  // This first ends any earlier listening, which resets the button.
+  listen(song, () => { $('listenSong').textContent = '▶ Listen' })
+    .catch(() => msg(cannotPlay(name)))
+  $('listenSong').textContent = '■ Stop'
+}
+export const cannotPlay = (name: string) =>
+  'This browser cannot play ' + name + ' directly. Rendered preview and exports still include it.'
+
 async function addSong(file: File) {
   if (editorState.busy || !editorState.ready) return
+  stopListening()
   lock(true)
   msg('Adding ' + file.name + '…')
   try {
     const { id, duration } = await post('music', file)
     song = { volume: 80, fade: 3, loop: true, ...song, id, duration, name: file.name, start: 0 }
     refresh()
-    msg('Added ' + file.name + '. Turn on Rendered preview to hear it with your movie.')
+    msg('Added ' + file.name + '. Press Play movie to hear it with your trip.')
   } catch {
     msg('Could not add ' + file.name + '. Choose an MP3, M4A or WAV file without copy protection.')
   } finally {
@@ -149,7 +190,14 @@ export function initMusic() {
     msg('Song removed. Press ⌘Z to undo.')
   }
   $('songVolume').oninput = () => change({ volume: +$('songVolume').value })
-  $('songStart').oninput = () => change({ start: +$('songStart').value })
+  $('songStart').oninput = () => {
+    change({ start: +$('songStart').value })
+    if (!listening()) return
+    // Wait for the slider to settle, then continue from the new start.
+    clearTimeout(restart)
+    restart = setTimeout(() => { if (listening()) hear() }, 150)
+  }
+  $('listenSong').onclick = () => (listening() ? stopListening() : hear())
   $('songFade').oninput = () => change({ fade: +$('songFade').value })
   $('songLoop').onchange = () => change({ loop: $('songLoop').checked })
 }

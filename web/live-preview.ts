@@ -1,11 +1,13 @@
 import type { Clip, Player, Pair } from './types'
 import { playsVideo, settings, durationOf, sideFrames } from './clip-settings'
-import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, transport } from './core'
+import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, transport, msg } from './core'
 import { png } from './render'
 import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
 import { follow, drawTime } from './timeline'
 import { drawSource, stopMotion, showPane } from './clips'
 import { previewTime } from './preview'
+import { cannotPlay, liveMusic, noteSound, soundKnown } from './music'
+import { followSong, prepareSong, stopListening, stopSong } from './music-player'
 import { screenCanvas } from './map-controls'
 
 const videoCache = new Map<string, Promise<string>>()
@@ -18,7 +20,13 @@ function prepareVideo(c: Clip) {
     const blank = document.createElement('canvas')
     blank.width = blank.height = 2
     await post(`overlay/${c.id}`, await png(blank))
-    return post('preview', JSON.stringify([row]))
+    const file = await post('preview', JSON.stringify([row]))
+    if (!soundKnown(c)) {
+      const [audible] = await post('render-sources',
+        JSON.stringify({ order: [{ ...row, sound: undefined }], preview: true }))
+      noteSound(c, audible)
+    }
+    return file
   })
   editorState.videoWork = job.catch(() => videoCache.delete(key))
   if (videoCache.size >= 32) videoCache.delete(videoCache.keys().next().value!)
@@ -56,6 +64,7 @@ function liveScene(p: Player, i: number) {
 function pauseLive() {
   if (!editorState.live) return
   editorState.live.playing = false
+  stopSong()
   cancelAnimationFrame(editorState.painting)
   movie.pause()
   $('play').textContent = editorState.live.finished ? '↻ Replay' : '▶ Resume'
@@ -117,6 +126,10 @@ function liveTick() {
     return
   }
   displayLive(p, time)
+  if (p.music?.song) {
+    const { position, level } = p.music.at(p.offsets[p.i] + p.pos)
+    followSong(p.music.song, position, movie.muted ? 0 : level)
+  }
   if (time >= durationOf(clips[p.i]) || (video && movie.ended)) {
     if (p.i + 1 < clips.length) loadLive(p, p.i + 1, 0)
     else {
@@ -163,6 +176,16 @@ async function loadLive(p: Player, i: number, pos: number) {
   // Keep the last complete frame visible until the next overlay is ready.
   $('notice').textContent = 'Loading clip ' + (i + 1) + '…'
   try {
+    if (p.music?.song) {
+      const { song } = p.music
+      try {
+        await prepareSong(song)
+      } catch {
+        p.music = undefined
+        msg(cannotPlay(song.name))
+      }
+      if (!valid()) return
+    }
     warmVideo(p, i)
     const video = playsVideo(c) ? prepareVideo(c) : null
     const pair = liveScene(p, i)
@@ -235,6 +258,7 @@ function seekLive(time: number) {
 function toggleLive(start: number) {
   if (!editorState.live) {
     stopMotion()
+    stopListening()
     editorState.frameRequest++
     ++editorState.version
     editorState.editScene = null
@@ -254,6 +278,7 @@ function toggleLive(start: number) {
       scenes: new Map(),
       epoch: 0,
       warmed: new Set(),
+      music: liveMusic(start),
       offsets,
       total,
       i: start,
@@ -277,6 +302,7 @@ function toggleLive(start: number) {
     return
   }
   p.playing = true
+  if (p.music?.song) prepareSong(p.music.song).catch(() => {})
   $('play').textContent = 'Ⅱ Pause'
   if (p.finished) loadLive(p, editorState.previewStart, 0)
   else if (!p.ready) loadLive(p, p.i, p.pos)

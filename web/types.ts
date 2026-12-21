@@ -152,6 +152,7 @@ export interface Scene {
 }
 export type Pair = [Scene, Scene]
 export interface Player {
+  music?: ReturnType<typeof import('./music').liveMusic>
   m: Atlas | null
   end: Atlas | null
   scenes: Map<number, Promise<Pair>>

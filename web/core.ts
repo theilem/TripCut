@@ -124,6 +124,7 @@ interface Controls {
   library: HTMLDialogElement
   addSong: HTMLButtonElement
   removeSong: HTMLButtonElement
+  listenSong: HTMLButtonElement
   songFile: HTMLInputElement
   songVolume: HTMLInputElement
   songStart: HTMLInputElement

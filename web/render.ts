@@ -17,7 +17,7 @@ import {
   msg,
   randomId
 } from './core'
-import { currentSong, musicMix, songMissing } from './music'
+import { currentSong, musicMix, noteSound, songMissing } from './music'
 import { stopMotion } from './clips'
 import { settings, sideFrames, durationOf } from './clip-settings'
 import { lock, edit } from './editor'
@@ -156,13 +156,13 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
   const task = renderTask(preview, linked)
   try {
     await task.wait(editorState.videoWork)
-    let audio: boolean[] | undefined
     if (linked) {
       task.show(0, 0, 'Fetching originals from Photos…')
       task.poll()
       // Fail now if an original is missing, before drawing any maps.
       // Photos also reveals which linked videos have sound.
-      audio = await task.wait(post('render-sources', JSON.stringify({ order: order.slice(start), preview }), task.id))
+      const audible = await task.wait(post('render-sources', JSON.stringify({ order: order.slice(start), preview }), task.id))
+      clips.slice(start).forEach((c, i) => { if (c.sound !== 'music') noteSound(c, audible[i]) })
     }
     const drawing = (i: number, part = 0) => task.show(1, (i - start + part) / (clips.length - start),
       'Drawing maps and dates · Clip ' + (i - start + 1) + ' of ' + (clips.length - start))
@@ -218,7 +218,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     }
     task.show(2, 0, 'Encoding…')
     if (!linked) task.poll()
-    const rows = order.slice(start), music = musicMix(start, audio)
+    const rows = order.slice(start), music = musicMix(start)
     let file = await task.wait(
       post(preview ? 'preview' : 'render', JSON.stringify(music ? { clips: rows, music } : rows), task.id))
     if (preview) {

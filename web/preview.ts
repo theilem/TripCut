@@ -16,6 +16,7 @@ import { seekLive, toggleLive } from './live-preview'
 import { showPane } from './clips'
 import { refresh } from './editor'
 import { RenderCancelled, SongMissing, renderMovie } from './render'
+import { stopListening } from './music-player'
 import { screenCanvas } from './map-controls'
 import { durationOf } from './clip-settings'
 
@@ -65,6 +66,7 @@ async function togglePreview(start: number) {
     return
   }
   if (movie.hidden) {
+    stopListening()
     let file
     try {
       file = await renderMovie(true, start)

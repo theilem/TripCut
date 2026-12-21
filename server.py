@@ -452,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
   name=self.path[len(token):]
   if re.fullmatch(r'[a-f0-9]{16}\.jpg\?v=\d+',name):name=name.split('?')[0]
   if not name: p=frontend/'index.html'
-  elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|map[.]png|preview[.]mp4)',name): p=root/name
+  elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|music|map[.]png|preview[.]mp4)',name): p=root/name
   else: return self.send_error(404)
   if not p.is_file():return self.send_error(404)
   if name.endswith('.preview.mp4'):
@@ -492,7 +492,7 @@ class Handler(BaseHTTPRequestHandler):
     self.end_headers()
     shutil.copyfileobj(f,self.wfile)
    return
-  self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(str(p))[0]);self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Length',str(p.stat().st_size))
+  self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(str(p))[0] or 'application/octet-stream');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Length',str(p.stat().st_size))
   if name.endswith('.mp4'):self.send_header('Content-Disposition','attachment; filename="TripCut.mp4"')
   self.end_headers()
   with p.open('rb') as f:shutil.copyfileobj(f,self.wfile)

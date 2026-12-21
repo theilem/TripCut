@@ -139,7 +139,7 @@ Choose **Movie → Add song…** and pick an MP3, M4A, WAV, AAC, AIFF or FLAC fi
 
 The song drops to 20% while a video or Live Photo has sound, with half-second ramps before and after. Change this per clip under **Clip → Sound**. **Clip only** silences the song, **Music only** mutes the clip and **Both at full volume** turns off the automatic drop.
 
-Music plays in **Rendered preview** and in exports. Live playback has no music yet.
+Press **Listen** to hear the song alone while you move **Start song at**. Live playback, **Rendered preview** and exports use the same balance and repeats. In live playback the song follows the pictures and waits while a clip loads. Songs over 15 minutes play there in lower quality.
 
 ## Projects and privacy
 
@@ -165,7 +165,7 @@ The editor runs on your Mac. Photos may download media from iCloud and Apple Map
 | Review | [Grouping and import choices](web/triage.ts), [review grid](web/review.ts), [comparison rounds](web/comparison.ts), [side-by-side view](web/compare-view.ts) and [Photos album creation](web/review-album.ts). |
 | Saving | [Review checkpoints](web/review-import.ts) prepare picks. [History](web/history.ts) and [project UI](web/projects.ts) apply the combined edit after [projects.py](projects.py) saves it with revision checks. |
 | Route | [Route planning](web/route-plan.ts) and [route preview](web/route-review.ts) share [map geometry and cameras](web/map.ts) with playback. See [gestures](web/map-controls.ts), [location adjustments](web/location-editor.ts) and [snapshot cache](web/snapshots.ts). |
-| Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts), [music](web/music.ts) and [both timelines](web/timeline.ts). |
+| Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts), [music](web/music.ts), [live song player](web/music-player.ts) and [both timelines](web/timeline.ts). |
 | Playback | [Preview controls](web/preview.ts), [live playback](web/live-preview.ts) and [rendered previews and exports](web/render.ts). |
 
 ## Development
