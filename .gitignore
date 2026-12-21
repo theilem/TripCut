@@ -1,6 +1,8 @@
 # Saved projects include private originals, thumbnails and GPS metadata.
 /Projects/
 /Media
+# Sample songs stay on this Mac.
+/Music/
 .DS_Store
 __pycache__/
 *.pyc

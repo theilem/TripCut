@@ -115,6 +115,38 @@ def invalid(song):
             pass
 
 
+def sample_songs(song):
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)/'Music'
+        samples = server.Samples(folder, server.root)
+        assert samples.list() == []
+        folder.mkdir()
+        tone = (server.root/(song+'.music')).read_bytes()
+        (folder/'Zebra.wav').write_bytes(tone)
+        (folder/'apple é.MP3').write_bytes(tone)
+        (folder/'broken.mp3').write_bytes(b'not a song'*200)
+        for hidden in ('.hidden.mp3', 'notes.txt'):
+            (folder/hidden).write_bytes(tone)
+        (folder/'folder.mp3').mkdir()
+        (Path(tmp)/'outside.mp3').write_bytes(tone)
+        assert samples.list() == ['apple é.MP3', 'broken.mp3', 'Zebra.wav']
+        first = samples.use(server.run, 'Zebra.wav')
+        near(first['duration'], 4)
+        assert (server.root/(first['id']+'.music')).read_bytes() == tone
+        # Listening again must not copy the file again, unless it changed.
+        assert samples.use(server.run, 'Zebra.wav') == first
+        (folder/'Zebra.wav').write_bytes(tone+b'0')
+        assert samples.use(server.run, 'Zebra.wav')['id'] != first['id']
+        before = set(server.root.iterdir())
+        for name in ('../outside.mp3', '.hidden.mp3', 'notes.txt', 'folder.mp3', str(Path(tmp)/'outside.mp3'), 'broken.mp3', None):
+            try:
+                samples.use(server.run, name)
+                raise AssertionError(f'{name} was accepted')
+            except (ValueError, server.sp.CalledProcessError):
+                pass
+        assert set(server.root.iterdir()) == before
+
+
 def saving(song):
     with tempfile.TemporaryDirectory() as tmp:
         home, pid = Path(tmp)/'Projects', '9'*16
@@ -155,8 +187,9 @@ def check():
     photo, video, song = fixtures()
     mixing(photo, video, song)
     invalid(song)
+    sample_songs(song)
     saving(song)
-    print('Music volume, repeats, offsets, muted clips and saved songs passed')
+    print('Music volume, repeats, offsets, muted clips, sample and saved songs passed')
 
 
 if __name__ == '__main__':

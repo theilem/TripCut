@@ -859,6 +859,8 @@ header {
 #clipSound { width: 200px; }
 #songName { display: block; margin: 4px 0 8px; overflow-wrap: anywhere; }
 #music input[type=range] { display: block; width: 100%; }
+#sampleSong { display: block; width: 100%; margin: 4px 0 8px; }
+#samples { margin: 10px 0 14px; }
 #music output { float: right; }
 #renderDialog { width: min(440px, calc(100vw - 32px)); }
 #renderBar { width: 100%; accent-color: #285f50; }

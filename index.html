@@ -215,6 +215,13 @@
             <button id="removeSong" class="light" hidden>Remove song</button>
           </div>
           <input type="file" id="songFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.aif,.aiff,.flac" hidden />
+          <div id="samples" hidden>
+            <label>Sample songs <select id="sampleSong"></select></label>
+            <div class="row">
+              <button id="listenSample" class="light" aria-label="Listen to sample song">▶ Listen</button>
+              <button id="useSample" class="light">Use this song</button>
+            </div>
+          </div>
           <div id="songTools" hidden>
             <label>Music volume <output id="songVolumeValue"></output
               ><input id="songVolume" type="range" min="0" max="100" step="5" aria-label="Music volume" /></label>

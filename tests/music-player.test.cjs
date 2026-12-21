@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { element, clips, movie, editorState, advance, settle, near } = require('./editor.cjs')
 const { togglePreview } = require('../build/preview')
 const { seekLive, stopLive } = require('../build/live-preview')
-const { initMusic, setSong, musicMix, noteSound } = require('../build/music')
+const { initMusic, listSamples, currentSong, setSong, musicMix, noteSound } = require('../build/music')
 const { followSong, prepareSong, stopSong, songPosition, listen, listening, stopListening, passGain, gainAt } =
   require('../build/music-player')
 
@@ -340,4 +340,73 @@ test('leaving the tab pauses live playback, rendered previews and Listen', async
   assert.equal(movie.paused, false)
   leave()
   assert.equal(movie.paused, true)
+})
+
+test('sample songs can be heard, switched and used', async t => {
+  const editor = require('../build/editor'), { refresh, lock } = editor
+  const earlier = global.fetch
+  const names = ['Bubbles - HoliznaCC0.mp3', 'Zebra.wav']
+  let slow = null
+  global.Option = class { constructor(text, value) { Object.assign(this, { text, value }) } }
+  global.fetch = async (path, options) => {
+    if (path.endsWith('/samples')) return { ok: true, json: async () => names }
+    if (!path.endsWith('/sample')) return earlier(path, options)
+    await slow
+    const id = String(names.indexOf(JSON.parse(options.body)) + 1).repeat(16)
+    return { ok: true, json: async () => ({ id, duration: soundLength }) }
+  }
+  editor.refresh = async () => {}
+  editor.lock = () => {}
+  editorState.ready = true
+  t.after(() => {
+    global.fetch = earlier
+    Object.assign(editor, { refresh, lock })
+    editorState.ready = false
+  })
+  const picker = element('sampleSong'), button = element('listenSample'), chosen = element('listenSong')
+  picker.replaceChildren = (...options) => { picker.options = options; picker.value = options[0]?.value ?? '' }
+  initMusic()
+  await settle()
+  assert.equal(element('samples').hidden, false)
+  assert.deepEqual(picker.options.map((o) => o.text), ['Bubbles - HoliznaCC0', 'Zebra'])
+  // Refreshing the list keeps the selection.
+  picker.value = 'Zebra.wav'
+  await listSamples()
+  assert.equal(picker.value, 'Zebra.wav')
+
+  // The sound output must open during the click, before the song arrives.
+  let arrive
+  slow = new Promise((resolve) => { arrive = resolve })
+  const count = contexts.length
+  button.onclick()
+  assert.ok(contexts.length > count || open())
+  assert.equal(button.textContent, '■ Stop')
+  assert.equal(playing().length, 0)
+  arrive()
+  slow = null
+  for (let n = 0; n < 5; n++) await settle()
+  assert.equal(playing().length, 1)
+  assert.equal(currentSong(), undefined)
+  picker.value = names[0]
+  picker.onchange()
+  for (let n = 0; n < 5; n++) await settle()
+  assert.equal(playing().length, 1)
+  assert.equal(button.textContent, '■ Stop')
+
+  element('useSample').onclick()
+  for (let n = 0; n < 5; n++) await settle()
+  assert.equal(playing().length, 0)
+  assert.equal(button.textContent, '▶ Listen')
+  assert.deepEqual(currentSong(), { volume: 80, start: 0, fade: 3, loop: true,
+    id: '1'.repeat(16), duration: soundLength, name: names[0] })
+  // Listening to the chosen song takes over from a sample, and back.
+  button.onclick()
+  chosen.onclick()
+  for (let n = 0; n < 5; n++) await settle()
+  assert.equal(button.textContent, '▶ Listen')
+  assert.equal(chosen.textContent, '■ Stop')
+  assert.equal(playing().length, 1)
+  names.length = 0
+  await listSamples()
+  assert.equal(element('samples').hidden, true)
 })

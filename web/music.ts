@@ -2,7 +2,7 @@ import type { Clip, Music } from './types'
 import { $, clips, clamp, editorState, msg, post } from './core'
 import { durationOf, playsLive, playsVideo } from './clip-settings'
 import { lock, refresh } from './editor'
-import { gainAt, listen, listening, stopListening } from './music-player'
+import { gainAt, listen, stopListening } from './music-player'
 
 export const DUCKED = 0.2
 const RAMP = 0.5
@@ -112,7 +112,7 @@ export function liveMusic(start: number) {
 const clock = (n: number) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
 
 export function configureMusic(c?: Clip) {
-  if (!song || songMissing()) stopListening()
+  if (heard === $('listenSong') && (!song || songMissing())) stopListening()
   $('listenSong').disabled = songMissing()
   $('songTools').hidden = $('removeSong').hidden = !song
   $('addSong').textContent = song ? 'Replace…' : 'Add song…'
@@ -145,30 +145,54 @@ function change(next: Partial<Music>) {
   refresh()
 }
 
+const NEW_SONG = { volume: 80, start: 0, fade: 3, loop: true }
+const title = (name: string) => name.replace(/\.[^.]+$/, '')
+const loadSample = async (name: string): Promise<Music> =>
+  ({ ...NEW_SONG, ...await post('sample', JSON.stringify(name)), name })
+
 let restart: ReturnType<typeof setTimeout>
-function hear() {
-  if (!song || songMissing()) return
-  const name = song.name
-  // This first ends any earlier listening, which resets the button.
-  listen(song, () => { $('listenSong').textContent = '▶ Listen' })
-    .catch(() => msg(cannotPlay(name)))
-  $('listenSong').textContent = '■ Stop'
+let heard: HTMLButtonElement | null = null
+function hear(button: HTMLButtonElement, source: Music | Promise<Music>, problem: string) {
+  // This first ends any earlier listening, which resets its button.
+  listen(source, () => {
+    button.textContent = '▶ Listen'
+    heard = null
+  }).catch(() => msg(problem))
+  heard = button
+  button.textContent = '■ Stop'
 }
+const hearSong = () => {
+  if (song && !songMissing()) hear($('listenSong'), song, cannotPlay(song.name))
+}
+const hearSample = () => {
+  const name = $('sampleSong').value
+  if (name) hear($('listenSample'), loadSample(name), 'Could not play ' + title(name) + '.')
+}
+
+// Songs can be added to the Music folder while TripCut is open.
+export async function listSamples() {
+  const names = await post('samples').catch((): string[] => [])
+  const picker = $('sampleSong'), chosen = picker.value
+  $('samples').hidden = !names.length
+  picker.replaceChildren(...names.map((name) => new Option(title(name), name)))
+  if (names.includes(chosen)) picker.value = chosen
+}
+
 export const cannotPlay = (name: string) =>
   'This browser cannot play ' + name + ' directly. Rendered preview and exports still include it.'
 
-async function addSong(file: File) {
+async function addSong(name: string, load: () => Promise<{ id: string; duration: number }>) {
   if (editorState.busy || !editorState.ready) return
   stopListening()
   lock(true)
-  msg('Adding ' + file.name + '…')
+  msg('Adding ' + name + '…')
   try {
-    const { id, duration } = await post('music', file)
-    song = { volume: 80, fade: 3, loop: true, ...song, id, duration, name: file.name, start: 0 }
+    const { id, duration } = await load()
+    song = { ...NEW_SONG, ...song, id, duration, name, start: 0 }
     refresh()
-    msg('Added ' + file.name + '. Press Play movie to hear it with your trip.')
+    msg('Added ' + title(name) + '. Press Play movie to hear it with your trip.')
   } catch {
-    msg('Could not add ' + file.name + '. Choose an MP3, M4A or WAV file without copy protection.')
+    msg('Could not add ' + name + '. Choose an MP3, M4A or WAV file without copy protection.')
   } finally {
     lock(false)
   }
@@ -182,8 +206,15 @@ export function initMusic() {
   }
   picker.onchange = () => {
     const file = picker.files?.[0]
-    if (file) addSong(file)
+    if (file) addSong(file.name, () => post('music', file))
   }
+  $('listenSample').onclick = () => (heard === $('listenSample') ? stopListening() : hearSample())
+  $('sampleSong').onchange = () => { if (heard === $('listenSample')) hearSample() }
+  $('useSample').onclick = () => {
+    const name = $('sampleSong').value
+    if (name) addSong(name, () => loadSample(name))
+  }
+  listSamples()
   $('removeSong').onclick = () => {
     song = undefined
     refresh()
@@ -192,12 +223,12 @@ export function initMusic() {
   $('songVolume').oninput = () => change({ volume: +$('songVolume').value })
   $('songStart').oninput = () => {
     change({ start: +$('songStart').value })
-    if (!listening()) return
+    if (heard !== $('listenSong')) return
     // Wait for the slider to settle, then continue from the new start.
     clearTimeout(restart)
-    restart = setTimeout(() => { if (listening()) hear() }, 150)
+    restart = setTimeout(() => { if (heard === $('listenSong')) hearSong() }, 150)
   }
-  $('listenSong').onclick = () => (listening() ? stopListening() : hear())
+  $('listenSong').onclick = () => (heard === $('listenSong') ? stopListening() : hearSong())
   $('songFade').oninput = () => change({ fade: +$('songFade').value })
   $('songLoop').onchange = () => change({ loop: $('songLoop').checked })
 }

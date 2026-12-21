@@ -14,7 +14,7 @@ import {
   post,
   msg
 } from './core'
-import { configureMusic } from './music'
+import { configureMusic, listSamples } from './music'
 import { stopListening } from './music-player'
 import { prepareVideo } from './live-preview'
 import { attachLive, refresh, changeClip } from './editor'
@@ -161,6 +161,7 @@ function initClips() {
     button.onclick = () => {
       if (!movie.hidden && button.dataset.pane !== 'global') refresh()
       showPane(button.dataset.pane!)
+      if (button.dataset.pane === 'global') listSamples()
     }
   $('tryMap').onclick = $('tryPhoto').onclick = async () => {
     if (editorState.photoRunning) {

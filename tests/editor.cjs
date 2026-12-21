@@ -52,6 +52,7 @@ function element(id) {
       style: { setProperty() {} },
       dataset: {},
       classList: { toggle() {} },
+      replaceChildren() {},
       showModal() { this.open = true },
       close() { this.open = false },
       querySelectorAll: () => [],
@@ -97,7 +98,7 @@ const { stopLive } = require('../build/live-preview')
 const posts = new Map()
 global.fetch = async (path, { body }) => {
   posts.set(path, body)
-  return { ok: true, json: async () => 'test.mp4' }
+  return { ok: true, json: async () => (path.endsWith('samples') ? [] : 'test.mp4') }
 }
 let now = 0,
   sequence = 0

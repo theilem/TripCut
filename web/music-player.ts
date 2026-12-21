@@ -47,10 +47,14 @@ export function gainAt(curve: [number, number][], time: number) {
 }
 
 // Call directly from a click. Safari only allows sound to start from one.
-export function prepareSong(song: Music): Promise<AudioBuffer> {
+function openOutput() {
   clearTimeout(closing)
   context ??= new AudioContext()
   if (context.state !== 'running') context.resume().catch(() => {})
+}
+
+export function prepareSong(song: Music): Promise<AudioBuffer> {
+  openOutput()
   return loadSong(song)
 }
 
@@ -196,27 +200,31 @@ export function stopListening() {
   ended()
 }
 
-// Play the song on its own from its chosen start.
-export async function listen(song: Music, ended: () => void) {
+// Play a song on its own from its chosen start. It may still be on its way.
+export async function listen(source: Music | Promise<Music>, ended: () => void) {
   stopSong()
   stopListening()
   const current: NonNullable<typeof audition> = { ended }
   audition = current
-  let buffer: AudioBuffer
+  openOutput()
+  let song: Music, buffer: AudioBuffer
   try {
-    buffer = await prepareSong(song)
+    song = await source
+    if (audition !== current) return
+    buffer = await loadSong(song)
   } catch (error) {
-    if (audition === current) stopListening()
+    if (audition !== current) return
+    stopListening()
     throw error
   }
   // Stopped or restarted while the song was loading.
   if (audition !== current || !context) return
-  const source = context.createBufferSource(), gain = context.createGain()
-  source.buffer = buffer
+  const node = context.createBufferSource(), gain = context.createGain()
+  node.buffer = buffer
   gain.gain.value = 0
-  source.connect(gain).connect(context.destination)
-  source.start(context.currentTime, song.start)
+  node.connect(gain).connect(context.destination)
+  node.start(context.currentTime, song.start)
   glide(gain.gain, song.volume / 100)
-  source.onended = stopListening
-  Object.assign(current, { source, gain })
+  node.onended = stopListening
+  Object.assign(current, { source: node, gain })
 }

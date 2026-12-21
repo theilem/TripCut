@@ -12,7 +12,8 @@ from projects import Projects,Conflict
 from hdr import sdr_filter
 from render_job import Cancelled,RenderJob,RenderJobs
 render_jobs=RenderJobs(root)
-from music import add_music,check_song
+from music import Samples,add_music,check_song
+samples=Samples(base/'Music',root)
 def run(*a,timeout=3600):
  return sp.check_output(a,cwd=root,timeout=timeout,stderr=sp.PIPE)
 def extract_frame(src,target,time=0):
@@ -514,6 +515,8 @@ class Handler(BaseHTTPRequestHandler):
    if op=='save-project':
     try:return self.reply(library.save(json.loads(self.rfile.read(n))))
     except Conflict:return self.reply(dict(conflict=True))
+   if op=='samples':return self.reply(samples.list())
+   if op=='sample':return self.reply(samples.use(run,json.loads(self.rfile.read(n))))
    if op=='route':
     request=json.loads(self.rfile.read(n))
     x,y,u=map(float,request['view'])

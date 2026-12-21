@@ -125,6 +125,9 @@ interface Controls {
   addSong: HTMLButtonElement
   removeSong: HTMLButtonElement
   listenSong: HTMLButtonElement
+  sampleSong: HTMLSelectElement
+  listenSample: HTMLButtonElement
+  useSample: HTMLButtonElement
   songFile: HTMLInputElement
   songVolume: HTMLInputElement
   songStart: HTMLInputElement
@@ -172,6 +175,8 @@ interface Responses {
     damaged?: 'restorable' | 'lost'
   }[]
   music: { id: string; duration: number }
+  samples: string[]
+  sample: { id: string; duration: number }
   'render-sources': boolean[]
   'render-cancel': true
   'render-progress': { phase: string; done: number; total: number }

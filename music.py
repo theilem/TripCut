@@ -1,6 +1,7 @@
 """Mix one song under a finished movie. The editor supplies the volume curve."""
-import array,json,math,subprocess,sys,wave
+import array,json,math,secrets,shutil,subprocess,sys,wave
 
+SONGS={'.mp3','.m4a','.wav','.aac','.aif','.aiff','.flac'}
 RATE=48000
 GAIN_RATE=1000 # A smooth curve needs far fewer samples than the sound itself.
 # FFmpeg otherwise makes mono sound 3 dB quieter when it becomes stereo.
@@ -15,6 +16,33 @@ def check_song(run,name):
  duration=float(info['format']['duration'])
  if not math.isfinite(duration) or duration<1:raise ValueError('Song too short')
  return duration
+
+def sample_songs(folder):
+ """List the songs directly inside the sample folder."""
+ if not folder.is_dir():return []
+ return sorted((p.name for p in folder.iterdir()
+                if p.suffix.lower() in SONGS and not p.name.startswith('.') and p.is_file()),key=str.casefold)
+
+class Samples:
+ """Copy sample songs into the session, once per version of each file."""
+ def __init__(self,folder,root):
+  self.folder,self.root,self.known=folder,root,{}
+ def list(self):return sample_songs(self.folder)
+ def use(self,run,name):
+  # Only listed names are accepted, so a request cannot name another path.
+  if name not in self.list():raise ValueError('Unknown sample song')
+  source=self.folder/name
+  info=source.stat()
+  key=(name,info.st_size,info.st_mtime_ns)
+  if key not in self.known:
+   i=secrets.token_hex(8)
+   target=self.root/(i+'.music')
+   shutil.copyfile(source,target)
+   try:self.known[key]=dict(id=i,duration=check_song(run,target.name))
+   except (ValueError,KeyError,subprocess.SubprocessError):
+    target.unlink()
+    raise
+  return self.known[key]
 
 def gain_curve(points,seconds):
  """Sample straight lines between [time, gain] points."""
