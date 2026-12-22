@@ -1,7 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { clips, ctx, element, near } = require('./editor.cjs')
-const { assignImportMotion, motionOf, settings } = require('../build/clip-settings')
+const { assignImportMotion, hasAutomaticMotion, shuffleMotion, motionOf, settings } = require('../build/clip-settings')
 const { projectState } = require('../build/history')
 
 test('new photos vary in timeline order and keep the same motion in project and export', (t) => {
@@ -80,4 +80,50 @@ test('zoom targets are saved, and sent to exports only when used', () => {
   assert.deepEqual([settings(clips[0]).zoomFocus, settings(clips[0]).panZoom], ['top-left', undefined])
   clips[0].motion = 'left'
   assert.deepEqual([settings(clips[0]).zoomFocus, settings(clips[0]).panZoom], [undefined, 'out'])
+})
+
+test('shuffling changes automatic motion only and keeps the movement strength', (t) => {
+  const [first] = clips
+  const make = (extra) => ({ ...first, motion: undefined, ...extra })
+  clips.splice(0, clips.length, make(), make({ amount: 20 }), make({ motion: 'left', motionChosen: true }),
+    make({ motion: 'in', zoomFocus: 'top', motionChosen: true }), make({ video: true, duration: 3 }), make())
+  assignImportMotion(clips, clips.filter((c) => c.motion == null))
+  assert.deepEqual(clips.map(hasAutomaticMotion), [true, true, false, false, false, true])
+  const kept = JSON.stringify([2, 3, 4].map((i) => clips[i]))
+  const seen = new Set()
+  for (let n = 0; n < 60; n++) {
+    assert.equal(shuffleMotion(clips), 3)
+    seen.add([clips[0], clips[1], clips[5]].map((c) => c.motion + c.zoomFocus + c.panZoom).join())
+    assert.ok(clips.every((c, i) => !i || c.video || i === 3 || c.motion !== clips[i - 1].motion))
+    assert.ok(clips.every((c) => !(c.zoomFocus && c.panZoom)))
+  }
+  assert.ok(seen.size > 30)
+  assert.equal(JSON.stringify([2, 3, 4].map((i) => clips[i])), kept)
+  assert.equal(clips[1].amount, 20)
+  // A paired Live Photo keeps playing its recording.
+  Object.assign(clips[0], { motion: 'live', live: { duration: 2 } })
+  assert.equal(shuffleMotion(clips), 2)
+  assert.equal(clips[0].motion, 'live')
+})
+
+test('older projects shuffle plain pans and keep motions that may have been chosen', () => {
+  const old = (motion, extra) => hasAutomaticMotion({ ...clips[0], motion, ...extra })
+  assert.deepEqual([undefined, 'left', 'right', 'up', 'down'].map((m) => old(m)), Array(5).fill(true))
+  assert.deepEqual(['still', 'in', 'out', 'live'].map((m) => old(m)), Array(4).fill(false))
+  assert.equal(old('left', { panZoom: 'in' }), false)
+})
+
+test('a shuffle is saved and undone in one step', () => {
+  const { startHistory, recordEdit } = require('../build/history')
+  element('projectName').value = 'Test trip'
+  element('globalPane').hidden = false
+  for (const c of clips) c.motion = 'left'
+  startHistory(null, clips.slice())
+  shuffleMotion(clips)
+  recordEdit()
+  const saved = JSON.parse(projectState())
+  assert.deepEqual(saved.clips.map((c) => c.motionChosen), [false, false, false])
+  assert.equal(saved.edits.past.length, 1)
+  assert.equal(saved.edits.past[0].label, 'motion shuffle')
+  assert.deepEqual(saved.edits.past[0].clips.map((c) => c.motion), ['left', 'left', 'left'])
 })

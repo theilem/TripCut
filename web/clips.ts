@@ -19,7 +19,7 @@ import { stopListening } from './music-player'
 import { prepareVideo } from './live-preview'
 import { attachLive, refresh, changeClip } from './editor'
 import { chapterFrames, chapterPlan } from './chapters'
-import { playsLive, two, durationOf, edges, edgeId, isPan, isZoom, motionOf, motionCrop, sideFrames } from './clip-settings'
+import { playsLive, two, durationOf, edges, edgeId, hasAutomaticMotion, shuffleMotion, isPan, isZoom, motionOf, motionCrop, sideFrames } from './clip-settings'
 import { scene, atlas, mapMove } from './map'
 import { canvasFrame, drawFrame } from './render'
 
@@ -38,6 +38,7 @@ function showPane(name: string) {
 
 function configureClip(c: Clip) {
   configureMusic(c)
+  $('shuffleMotion').disabled = !clips.some(hasAutomaticMotion)
   $('clipTools').hidden = $('resetClip').hidden = !c
   $('clipName').textContent = c
     ? 'Clip ' + (editorState.current + 1) + ' · ' + (c.video ? 'Video' : c.live ? 'Live Photo' : 'Photo')
@@ -234,19 +235,31 @@ function initClips() {
     const value = $('clipSound').value
     changeClip('sound', value === 'auto' ? undefined : (value as Clip['sound']))
   }
+  // Shuffling leaves a photo alone once any part of its motion was chosen.
+  const chooseMotion: typeof changeClip = (field, value) => {
+    clips[editorState.current].motionChosen = true
+    changeClip(field, value)
+  }
+  $('shuffleMotion').onclick = () => {
+    const kept = clips.filter((c) => !c.video && !hasAutomaticMotion(c)).length
+    const count = shuffleMotion(clips)
+    refresh()
+    msg('New motion for ' + count + (count === 1 ? ' photo.' : ' photos.') +
+      (kept ? ' Kept ' + kept + ' with your own choice.' : ''))
+  }
   $('motion').onchange = () => {
     const photo = clips[editorState.current]
     if ($('motion').value === 'live' && photo.linkedLive && !photo.live) {
       attachLive(photo)
-    } else changeClip('motion', $('motion').value)
+    } else chooseMotion('motion', $('motion').value)
   }
   $('zoomFocus').onchange = () => {
     const value = $('zoomFocus').value
-    changeClip('zoomFocus', value === 'center' ? undefined : (value as Clip['zoomFocus']))
+    chooseMotion('zoomFocus', value === 'center' ? undefined : (value as Clip['zoomFocus']))
   }
   $('panZoom').onchange = () => {
     const value = $('panZoom').value
-    changeClip('panZoom', value === 'none' ? undefined : (value as Clip['panZoom']))
+    chooseMotion('panZoom', value === 'none' ? undefined : (value as Clip['panZoom']))
   }
   $('findLive').onclick = () => attachLive(clips[editorState.current])
   $('attachLive').onclick = () => {
@@ -276,6 +289,7 @@ function initClips() {
       'motion',
       'zoomFocus',
       'panZoom',
+      'motionChosen',
       'amount',
       'fill',
       'sound',

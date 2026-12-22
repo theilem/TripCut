@@ -84,6 +84,7 @@ interface Controls {
   length: HTMLInputElement
   motion: HTMLSelectElement
   zoomFocus: HTMLSelectElement
+  shuffleMotion: HTMLButtonElement
   panZoom: HTMLSelectElement
   liveFile: HTMLInputElement
   liveOption: HTMLOptionElement

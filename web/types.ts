@@ -26,6 +26,9 @@ export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   zoomFocus?: ZoomFocus
   // A pan can zoom at the same time.
   panZoom?: 'in' | 'out'
+  // True once the user chose the motion, false when TripCut did. Older clips
+  // have neither.
+  motionChosen?: boolean
   amount?: number
   fill?: boolean
   // Unset lowers the song automatically while the clip has sound.

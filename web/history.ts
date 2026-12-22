@@ -21,6 +21,7 @@ const projectFields = [
   'motion',
   'zoomFocus',
   'panZoom',
+  'motionChosen',
   'amount',
   'fill',
   'sound',
@@ -200,6 +201,10 @@ function recordEdit() {
           : 'global'
       label = pane === 'map' ? 'map settings'
         : JSON.stringify(before.movie.music) !== JSON.stringify(data.movie.music) ? 'music' : 'movie settings'
+    } else if (!$('globalPane').hidden && before.clips.some((c, i) => c.motionChosen !== data.clips[i].motionChosen ||
+      c.motion !== data.clips[i].motion || c.zoomFocus !== data.clips[i].zoomFocus || c.panZoom !== data.clips[i].panZoom)) {
+      label = 'motion shuffle'
+      pane = 'global'
     } else if (pane === 'map') label = 'clip map settings'
     if (!editorState.gesture || editorState.gesture !== lastGesture) {
       past.push({ ...before, current: priorSelection, pane, label })

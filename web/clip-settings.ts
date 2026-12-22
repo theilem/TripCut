@@ -70,7 +70,22 @@ export function assignImportMotion(timeline: Clip[], imported: Clip[]) {
     c.motion = pick(choices)
     if (isZoom(c.motion)) c.zoomFocus = pick([undefined, ...focuses])
     else c.panZoom = pick([undefined, undefined, 'in', 'out'])
+    c.motionChosen = false
   }
+}
+
+// Older projects do not say who chose a motion. Only plain pans were assigned
+// automatically then, so anything else may be the user's choice.
+export function hasAutomaticMotion(c: Clip) {
+  if (c.video || c.motion === 'live') return false
+  return c.motionChosen == null ? c.motion == null || (isPan(c.motion) && !c.panZoom) : !c.motionChosen
+}
+
+export function shuffleMotion(timeline: Clip[]) {
+  const shuffled = timeline.filter(hasAutomaticMotion)
+  for (const c of shuffled) delete c.motion, delete c.zoomFocus, delete c.panZoom
+  assignImportMotion(timeline, shuffled)
+  return shuffled.length
 }
 
 // A landscape picture fills the frame behind the map, so let it show through.
