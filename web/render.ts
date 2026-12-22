@@ -2,7 +2,7 @@ import { tripZone, sourceZone, zoneFor } from './dates'
 import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
-import { chapterFrames, chapterPlan, chapterVeil, drawChapter } from './chapters'
+import { chapterFrames, chapterPlan, chapterVeil, drawShade, drawTitle, type Veil } from './chapters'
 import {
   routeFixes,
   routeGapKm,
@@ -25,11 +25,13 @@ import { lock, edit } from './editor'
 import { pauseLive } from './live-preview'
 import { previewTime } from './preview'
 
-function drawFrame(el: HTMLCanvasElement, a: Scene, b = a, t = 0) {
+function drawFrame(el: HTMLCanvasElement, a: Scene, b = a, t = 0, veil?: Veil) {
   const g = el.getContext('2d')!
   g.clearRect(0, 0, 1920, 1080)
+  drawShade(g, veil)
   paintMap(g, a, b, t)
   drawTime(g, a, b, t)
+  drawTitle(g, veil)
 }
 
 function canvasFrame() {
@@ -191,10 +193,9 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
         const veil = chapterVeil(plan, i, n)
         const state = end === a && n >= first && n < limit ? JSON.stringify(veil ?? null) : ''
         if (state && state === held) return picture!
-        if (before && n < first) drawFrame(layer, before, a, ease((first + n + 0.5) / (2 * first)))
-        else if (next && n >= limit) drawFrame(layer, end, next, ease((n - limit + 0.5) / (2 * out)))
-        else drawFrame(layer, a, end, end === a ? 0 : ease((n - first) / Math.max(1, limit - first - 1)))
-        drawChapter(layer.getContext('2d')!, veil)
+        if (before && n < first) drawFrame(layer, before, a, ease((first + n + 0.5) / (2 * first)), veil)
+        else if (next && n >= limit) drawFrame(layer, end, next, ease((n - limit + 0.5) / (2 * out)), veil)
+        else drawFrame(layer, a, end, end === a ? 0 : ease((n - first) / Math.max(1, limit - first - 1)), veil)
         held = state
         return (picture = await png(layer))
       }

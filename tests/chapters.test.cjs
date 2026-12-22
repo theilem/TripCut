@@ -1,7 +1,7 @@
 const { test, beforeEach } = require('node:test')
 const assert = require('node:assert/strict')
 const { Context, element, clips, ctx, movie, near, posts, settle, advance, editorState } = require('./editor.cjs')
-const { chapterPlan, chapterFrames, chapterVeil, clipLengths, chooseChapter, dayChoices, setDayChoices, drawChapter } =
+const { chapterPlan, chapterFrames, chapterVeil, clipLengths, chooseChapter, dayChoices, setDayChoices, drawShade } =
   require('../build/chapters')
 const { renderMovie } = require('../build/render')
 const { seekLive } = require('../build/live-preview')
@@ -100,7 +100,7 @@ test('fades add time around clips of any length and meet in black at the cut', (
     }
   }
   const g = new Context()
-  drawChapter(g, undefined)
+  drawShade(g, undefined)
   assert.equal(g.veil, undefined)
 })
 
@@ -296,4 +296,22 @@ test('music can fade down and up with the picture at each chapter', () => {
   element('chapters').checked = false
   assert.ok(musicMix(2).gain.every(([t, g]) => t < 0.1 || g === 0.5))
   setSong(undefined)
+})
+
+test('the picture fades under the timeline and the title stays on top', () => {
+  const { drawFrame } = require('../build/render')
+  timeline('2026-06-14T10:00:00', '2026-06-15T10:00:00')
+  const layer = document.createElement('canvas'), g = layer.getContext('2d'), order = []
+  const { fillRect, arc, fillText } = g
+  g.fillRect = function (...args) {
+    if (String(this.fillStyle).startsWith('rgba(0,0,0,')) order.push('shade')
+    return fillRect.apply(this, args)
+  }
+  g.arc = function (...args) { order.push('timeline'); return arc.apply(this, args) }
+  g.fillText = function (text, ...args) { if (text === 'Day 2') order.push('title'); return fillText.call(this, text, ...args) }
+  const scene = { c: clips[1] }
+  drawFrame(layer, scene, scene, 0, { shade: 0.5, ink: 1, title: 'Day 2' })
+  assert.equal(order[0], 'shade')
+  assert.equal(order.at(-1), 'title')
+  assert.ok(order.slice(1, -1).length && order.slice(1, -1).every((step) => step === 'timeline'))
 })

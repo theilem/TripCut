@@ -123,31 +123,37 @@ export function chapterVeil(plan: Chapter[], i: number, n: number): Veil | undef
   if (n >= total - tail) return { shade: ease((n - total + tail + 0.5) / tail), ink: 0, title: '' }
 }
 
-export function drawChapter(g: CanvasRenderingContext2D, veil?: Veil) {
+// Only the picture fades. Draw this before the map and timeline, which stay
+// visible and lead from one day to the next.
+export function drawShade(g: CanvasRenderingContext2D, veil?: Veil) {
   if (!veil) return
   g.save()
   g.globalAlpha = 1
   g.fillStyle = 'rgba(0,0,0,' + veil.shade.toFixed(4) + ')'
   g.fillRect(0, 0, 1920, 1080)
-  if (veil.ink) {
-    const font = (size: number) => '600 ' + size + 'px -apple-system,sans-serif'
-    g.font = font(92)
-    const width = g.measureText(veil.title).width
-    if (width > 1640) g.font = font(Math.max(40, Math.floor((92 * 1640) / width)))
-    g.globalAlpha = veil.ink
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.fillStyle = 'white'
-    g.fillText(veil.title, 960, 500)
-  }
+  g.restore()
+}
+
+export function drawTitle(g: CanvasRenderingContext2D, veil?: Veil) {
+  if (!veil?.ink) return
+  g.save()
+  const font = (size: number) => '600 ' + size + 'px -apple-system,sans-serif'
+  g.font = font(92)
+  const width = g.measureText(veil.title).width
+  if (width > 1640) g.font = font(Math.max(40, Math.floor((92 * 1640) / width)))
+  g.globalAlpha = veil.ink
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillStyle = 'white'
+  g.fillText(veil.title, 960, 500)
   g.restore()
 }
 
 // Show the title over the selected clip while it is being typed.
-export function drawTypedTitle(g: CanvasRenderingContext2D, i = editorState.current) {
+export function typedVeil(): Veil | undefined {
   if (document.activeElement !== $('chapterTitle')) return
-  const chapter = chapterPlan()[i]
-  if (chapter?.style === 'title') drawChapter(g, { shade: dim, ink: 1, title: chapter.title })
+  const chapter = chapterPlan()[editorState.current]
+  if (chapter?.style === 'title') return { shade: dim, ink: 1, title: chapter.title }
 }
 
 function configureFade() {

@@ -24,7 +24,7 @@ import { stopLive, loadLive } from './live-preview'
 import { changed, flush } from './projects'
 import { assignImportPans } from './clip-settings'
 import { rail, drawTime } from './timeline'
-import { clipLengths, configureChapter, playedLengths, drawTypedTitle, initChapters } from './chapters'
+import { clipLengths, configureChapter, playedLengths, drawShade, drawTitle, typedVeil, initChapters } from './chapters'
 import { atlas, paintMap, progressiveScene } from './map'
 import { rememberMedia } from './history'
 import { combineLivePhotos, findLivePhotos, pairPhoto } from './live-photo'
@@ -74,9 +74,11 @@ export function repaintPreview(img: HTMLImageElement) {
   if (!a || a.c.img !== img || editorState.live || editorState.photoRunning ||
       editorState.mapDrag || !movie.hidden) return
   drawSource(a.c)
+  const veil = typedVeil()
+  drawShade(ctx, veil)
   paintMap(ctx, a, a, 0)
   drawTime(ctx, a, a, 0)
-  drawTypedTitle(ctx)
+  drawTitle(ctx, veil)
 }
 
 async function refresh(previousMap: Scene | null = null) {
@@ -129,9 +131,11 @@ async function refresh(previousMap: Scene | null = null) {
     if (!a.sheets.length && previousMap?.c === c && previousMap.m?.online && m?.online)
       a.sheets = previousMap.sheets
     drawSource(c)
+    const veil = typedVeil()
+    drawShade(ctx, veil)
     paintMap(ctx, a, a, 0)
     drawTime(ctx, a, a, 0)
-    drawTypedTitle(ctx)
+    drawTitle(ctx, veil)
     if (mode() === 2 && a.cam?.opacity) {
       $('detail').textContent =
         [stamp(c), coords(c)].join(' · ') +
