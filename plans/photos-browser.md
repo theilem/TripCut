@@ -1,6 +1,6 @@
 # TripCut Photos browser expansion
 
-**Status** — [Stage 1 shipped](https://github.com/theilem/TripCut/commit/2e2ed7fc21683c5de3fa6d1bd7a3e24db5ce97ed). Stages 2 and 3 are optional future work.
+**Status** — [Stage 1 shipped](https://github.com/theilem/TripCut/commit/7564e05040b1f11d080f06a32d391b2e35ae8e1a). Stages 2 and 3 are optional future work.
 
 The goal is to find the photos and videos from a trip, review them, and add them to the timeline without exporting files from Apple Photos. Keep browsing local and read-only. Projects should still play after Photos access is revoked.
 
