@@ -74,6 +74,8 @@ export interface Movie {
   // Missing in projects made before chapters, which stay unchanged.
   chapters?: boolean
   chapterFade?: number
+  // Missing means shown.
+  chapterTitles?: false
   days?: Record<string, ChapterChoice>
   music?: Music
   gpsZones?: boolean

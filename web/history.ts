@@ -80,6 +80,7 @@ function editData(timeline = clips, fixes = routeFixes): Edit {
       music: currentSong(),
       chapters: $('chapters').checked || undefined,
       chapterFade: $('chapters').checked ? +$('chapterFade').value || defaultFade : undefined,
+      chapterTitles: $('chapterTitles').checked ? undefined : false,
       days: dayChoices()
     },
     clips: timeline.map((c) => ({
@@ -211,6 +212,7 @@ function setMovie(opts: Movie, timeline = clips) {
   setZones(opts.tripZone || macZone, opts.sourceZone || macZone, opts.gpsZones, timeline)
   setSong(opts.music)
   setDayChoices(opts.days)
+  $('chapterTitles').checked = opts.chapterTitles !== false
   $('chapterFade').value = String(opts.chapterFade ?? defaultFade)
   $('gpsZones').checked = gpsZones
   $('tripZone').value = fallbackZone

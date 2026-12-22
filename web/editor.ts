@@ -290,7 +290,7 @@ function initEditor() {
     if (e.dataTransfer?.files.length) add([...e.dataTransfer.files], true)
     else msg('No photo received. Drag the picture from the Photos library grid.')
   }
-  for (let id of ['dates', 'progress', 'chapters', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
+  for (let id of ['dates', 'progress', 'chapters', 'chapterTitles', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
     $(id).onchange = () => refresh()
   $('remove').onclick = removeClip
   initChapters(refresh)

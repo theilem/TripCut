@@ -48,7 +48,8 @@ export function chapterPlan(): Chapter[] {
     const placeholder = !day ? 'New chapter' :
       auto ? number + ' · ' + displayDate(day) : counts.size > 1 ? number + ' · ' + time : time
     // A title on every short day would interrupt more than it explains.
-    const style = choice?.style ?? (auto ? (counts.get(day)! > 2 || choice?.title ? 'title' : 'fade') : 'none')
+    const titled = choice?.title || ($('chapterTitles').checked && counts.get(day)! > 2)
+    const style = choice?.style ?? (auto ? (titled ? 'title' : 'fade') : 'none')
     return { auto, day, style, placeholder, title: choice?.title || placeholder }
   })
 }
