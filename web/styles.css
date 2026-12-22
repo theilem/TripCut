@@ -475,8 +475,13 @@ h2 {
   color: #093454;
 }
 #nextZone:hover, .zoneBadge:hover { background: #8bc9ff; }
-.gapBadge + .zoneBadge { top: 33px; }
-.gapBadge, .zoneBadge {
+#nextGPS, .gpsBadge {
+  background: #c8372d;
+  color: white;
+}
+#nextGPS:hover, .gpsBadge:hover { background: #a92a21; }
+:is(.gpsBadge, .gapBadge) + :is(.gapBadge, .zoneBadge) { top: 33px; }
+.gpsBadge, .gapBadge, .zoneBadge {
   position: absolute;
   right: 4px;
   top: 4px;
@@ -485,6 +490,12 @@ h2 {
   font: 700 12px -apple-system, sans-serif;
   box-shadow: 0 1px 3px #0005;
 }
+.crowded > :is(.gpsBadge, .gapBadge, .zoneBadge) { top: 1px; padding: 2px 6px; line-height: 13px; }
+.crowded > .gapBadge { top: 20px; }
+.crowded > .zoneBadge { top: 39px; }
+#gpsRow { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid #e3a49f; background: #fdeeec; }
+#gpsRow small { display: block; margin: 4px 0 8px; }
+#gpsRow .row { flex-wrap: wrap; gap: 6px; }
 #nextGap:hover, .gapBadge:hover { background: #ffb13b; }
 .chapterFlag {
   position: absolute;
@@ -667,12 +678,13 @@ section p:has([hidden]) {
   #track .tile img {
     height: 37px;
   }
-  .gapBadge:has(+ .zoneBadge), .gapBadge + .zoneBadge {
+  .gpsBadge:has(+ .gapBadge, + .zoneBadge), .gapBadge:has(+ .zoneBadge),
+  :is(.gpsBadge, .gapBadge) + :is(.gapBadge, .zoneBadge) {
     top: 1px;
     padding: 2px 6px;
     line-height: 13px;
   }
-  .gapBadge + .zoneBadge { top: 20px; }
+  .tileSlot:not(.crowded) > :is(.gpsBadge, .gapBadge) + :is(.gapBadge, .zoneBadge) { top: 20px; }
   .wire { top: 72px; }
   .spine { top: 103px; }
   .point, .pointer { top: 105px; }

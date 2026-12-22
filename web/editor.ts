@@ -23,6 +23,7 @@ import { showPane, stopMotion, drawSource } from './clips'
 import { stopLive, loadLive } from './live-preview'
 import { changed, flush } from './projects'
 import { configureAltitude, loadAltitude, showsAltitude } from './altitude'
+import { configureGPSCheck } from './gps-check'
 import { assignImportMotion } from './clip-settings'
 import { rail, drawTime } from './timeline'
 import { clipLengths, configureChapter, playedLengths, drawShade, drawTitle, typedVeil, initChapters } from './chapters'
@@ -95,6 +96,7 @@ async function refresh(previousMap: Scene | null = null) {
   $('curveRow').hidden = !mode()
   $('timelineStyleRow').hidden = !$('progress').checked
   configureAltitude(clips[editorState.current])
+  configureGPSCheck(clips[editorState.current])
 
   let v = ++editorState.version,
     c = clips[editorState.current]

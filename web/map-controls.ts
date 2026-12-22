@@ -299,6 +299,8 @@ function initMapControls() {
     const value = $('routeLine').value
     changeClip('routeLine', value === 'auto' ? undefined : value === 'show')
   }
+  $('gpsIgnore').onclick = () => changeClip('mapLocation', 'estimate')
+  $('gpsKeep').onclick = () => changeClip('gpsKept', true)
   $('altitudeLine').onchange = () => {
     const value = $('altitudeLine').value
     changeClip('altitudeLine', value === 'auto' ? undefined : value === 'show')

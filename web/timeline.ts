@@ -5,6 +5,7 @@ import { atlas } from './map'
 import { drawBar } from './capture-bar'
 import { chapterPlan, playedLengths, type Chapter } from './chapters'
 import { showPane } from './clips'
+import { checksGPS, describeDoubt, gpsDoubts, type Doubt } from './gps-check'
 import { chooseClip } from './editor'
 import { playsVideo, sideFrames } from './clip-settings'
 
@@ -53,6 +54,12 @@ function reviewGap(i: number) {
   $('routeLineRow').scrollIntoView({ block: 'nearest' })
 }
 
+function reviewGPS(i: number) {
+  showPane('map')
+  chooseClip(i)
+  $('gpsRow').scrollIntoView({ block: 'nearest' })
+}
+
 function reviewZone(i: number) {
   showPane('clip')
   chooseClip(i)
@@ -87,6 +94,8 @@ function rail(model = atlas()) {
     const zone = differingZone(clip)
     if (zone) zones.set(clip, zone)
   }
+  const doubts = checksGPS() ? gpsDoubts() : new Map<Clip, Doubt>()
+  cycleMarkers($('nextGPS'), doubts, reviewGPS)
   cycleMarkers($('nextGap'), gaps, reviewGap)
   cycleMarkers($('nextZone'), zones, reviewZone)
   const plan = chapterPlan()
@@ -146,7 +155,7 @@ function rail(model = atlas()) {
       dot.title = stamp(item.c)
       dot.setAttribute('aria-label', 'Select clip ' + (item.i + 1))
       dot.onclick = () => chooseClip(item.i)
-      const tile = tileFor(item, gaps.get(item.c), zones.get(item.c), plan[item.i])
+      const tile = tileFor(item, gaps.get(item.c), zones.get(item.c), plan[item.i], doubts.get(item.c))
       tile.style.left = left + 'px'
       strip.append(tile)
     })
@@ -156,12 +165,12 @@ function rail(model = atlas()) {
     u.className = 'unknown'
     u.textContent = 'Undated'
     track.append(u)
-    for (let item of unknown) u.append(tileFor(item, gaps.get(item.c), zones.get(item.c), plan[item.i]))
+    for (let item of unknown) u.append(tileFor(item, gaps.get(item.c), zones.get(item.c), plan[item.i], doubts.get(item.c)))
   }
   cursorAt(ms(clips[editorState.current]))
 }
 
-function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, zone?: string, chapter?: Chapter) {
+function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, zone?: string, chapter?: Chapter, doubt?: Doubt) {
   const slot = document.createElement('div')
   slot.className = 'tileSlot'
   const tile = document.createElement('button')
@@ -176,6 +185,7 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, z
   tile.append(c.img, badge, time)
   tile.onclick = () => chooseClip(i)
   slot.append(tile)
+  if (gap != null && zone && doubt) slot.className += ' crowded'
   function marker(label: string, title: string, review: (i: number) => void) {
     const button = document.createElement('button')
     button.className = label.toLowerCase() + 'Badge'
@@ -185,6 +195,7 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, z
     button.onclick = () => review(i)
     slot.append(button)
   }
+  if (doubt) marker('GPS', 'Check the GPS of clip ' + (i + 1) + ' · ' + describeDoubt(doubt), reviewGPS)
   if (gap != null) {
     const distance = gap < 1 ? Math.round(gap * 1000) + ' m' : gap.toFixed(1) + ' km'
     marker('Gap', 'Review hidden route line from clip ' + (i + 1) + ' to ' + (i + 2) + ' (' + distance + ')', reviewGap)

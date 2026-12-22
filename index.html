@@ -76,6 +76,7 @@
         <strong>Trip timeline</strong><span id="live"></span><small id="count"></small>
         <div class="row timelineActions">
           <button id="nextZone" class="light" hidden title="Review the next clip whose GPS time zone differs from the trip">Next zone mismatch →</button>
+          <button id="nextGPS" class="light" hidden title="Review the next clip whose GPS position may be wrong">Next GPS check →</button>
           <button id="nextGap" class="light" hidden title="Review the next route line hidden by the trip threshold">Next gap →</button>
           <button
             class="light"
@@ -319,6 +320,14 @@
           <input type="range" id="autoZoom" min="-2" max="2" step="0.05" value="0"
             aria-describedby="autoZoomHint" />
           <small id="autoZoomHint">Applies to all clips using Auto zoom.</small>
+        </div>
+        <div id="gpsRow" role="group" aria-labelledby="gpsTitle" hidden>
+          <strong id="gpsTitle">GPS may be wrong</strong>
+          <small id="gpsHint"></small>
+          <div class="row">
+            <button id="gpsIgnore" class="light" title="Estimate the position from the clips around it">Ignore GPS &amp; estimate</button>
+            <button id="gpsKeep" class="light">GPS is right</button>
+          </div>
         </div>
         <div id="clipConfig" hidden>
           <div class="row">

@@ -18,6 +18,7 @@ const projectFields = [
   'captureZone',
   'omitGPS',
   'mapLocation',
+  'gpsKept',
   'motion',
   'zoomFocus',
   'panZoom',

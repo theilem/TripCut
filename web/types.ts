@@ -40,6 +40,8 @@ export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   opacity?: number
   mapEnd?: View | null
   routeLine?: boolean
+  // The user confirmed a position that looked wrong.
+  gpsKept?: boolean
   // Track altitude to the next clip. Unset follows the route line.
   altitudeLine?: boolean
   transitionSeconds?: number | null
