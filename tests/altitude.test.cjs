@@ -2,7 +2,7 @@ const { test, beforeEach } = require('node:test')
 const assert = require('node:assert/strict')
 const { Context, element, clips, posts, near, settle } = require('./editor.cjs')
 const { legs, heightsOf, loadAltitude, configureAltitude } = require('../build/altitude')
-const { crop } = require('../build/capture-bar')
+const { crop, spread } = require('../build/capture-bar')
 const { drawTime } = require('../build/timeline')
 const { renderMovie } = require('../build/render')
 const { routeFixes } = require('../build/core')
@@ -190,4 +190,30 @@ test('the choice is saved with the project and shown for the clip', async () => 
 test('height lines are cut exactly at both times', () => {
   assert.deepEqual(crop([0, 10, 20], [0, 100, 0], 5, 15), { times: [5, 10, 15], heights: [50, 100, 50] })
   assert.deepEqual(crop([0, 10], [0, 100], 20, 30).times, [])
+})
+
+test('shots far apart within a minute draw a slope instead of a cliff', async () => {
+  const lon = clips[0].gps[1]
+  clips.splice(0, clips.length, shot(0, '2026-08-02T09:35:00', [60, lon]), shot(1, '2026-08-02T11:32:00', [60.01, lon]),
+    shot(2, '2026-08-02T11:33:00', [60.04, lon]), shot(3, '2026-08-02T14:00:00', [60.045, lon]))
+  await loadAltitude()
+  const [a, b, c, d] = [0, 1, 2, 3].map((i) => draw(i))
+  assert.ok((b.y - c.y) / (c.x - b.x) <= 1.21, String((b.y - c.y) / (c.x - b.x)))
+  // The other stretches still share the rest by time.
+  near((b.x - a.x) / (d.x - c.x), 117 / 147, 0.01)
+  assert.deepEqual([a.x, d.x], [480, 1820])
+  let last = b
+  for (let n = 1; n <= 30; n++) {
+    const next = draw(1, 2, n / 30)
+    assert.ok(next.x > last.x && Math.hypot(next.x - last.x, next.y - last.y) < 12)
+    last = next
+  }
+})
+
+test('steps keep their proportions unless one needs more room', () => {
+  assert.deepEqual(spread([0, 10, 40], [0, 0], 100, 500), [100, 200, 500])
+  assert.deepEqual(spread([0, 10, 11, 20], [0, 105, 0], 0, 295), [0, 100, 205, 295])
+  // Never more than half of the width in total.
+  const rough = spread([0, 1, 2, 100], [900, 900, 0], 0, 400)
+  assert.deepEqual(rough, [0, 100, 200, 400])
 })

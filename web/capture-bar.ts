@@ -253,6 +253,7 @@ function dayTitle(g: CanvasRenderingContext2D, days: Day[], day: string, top: nu
 
 // The ground along the current day's route, from its first to its last shot.
 const BASE = 978, PEAK = 884
+const STEEPEST = 1.2 // Pixels up or down for each pixel to the right.
 function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, t: number, text: string) {
   g.fillStyle = 'rgba(7,28,30,.82)'
   g.beginPath()
@@ -264,7 +265,6 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, 
   // A day with one shot still needs some room around it.
   const spare = Math.max(0, 30 * 60000 - (shots.at(-1)! - shots[0])) / 2
   const open = shots[0] - spare, close = shots.at(-1)! + spare
-  const x = (v: number) => mix(from, RIGHT, (v - open) / (close - open))
 
   const tracks: { times: number[]; heights: number[] }[] = [], ends = new Map<Clip, number>()
   for (const leg of legs()) {
@@ -282,6 +282,19 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, 
   // A nearly flat day should look flat instead of magnifying small errors.
   const span = Math.max(150, high - low)
   const y = (h?: number) => (h == null || !known.length ? BASE : BASE - 8 - ((h - low) / span) * (BASE - 8 - PEAK))
+
+  // Two shots far apart within a minute would otherwise draw a cliff.
+  const knots = [open], room: number[] = []
+  const reach = (v: number, least: number) => {
+    if (v <= knots.at(-1)!) return
+    knots.push(v)
+    room.push(least)
+  }
+  for (const { times, heights } of inside)
+    times.forEach((v, k) => reach(v, k ? Math.abs(y(heights[k]) - y(heights[k - 1])) / STEEPEST : 0))
+  reach(close, 0)
+  const places = spread(knots, room, from, RIGHT)
+  const x = (v: number) => valueAt(knots, places, v)
 
   const va = captureMs(a), vb = captureMs(b), other = shotDay(t < 0.5 ? b : a)
   const same = !!other && other === day, now = same ? along(va, vb, t) : captureMs(c)
@@ -322,7 +335,7 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, 
     }
   }
   ground(Infinity, 'rgba(169,191,188,.22)', AHEAD)
-  ground(open + ((head - from) / (RIGHT - from)) * (close - open), 'rgba(255,193,109,.38)', GOLD)
+  ground(same ? now : valueAt(places, knots, head), 'rgba(255,193,109,.38)', GOLD)
   marker(g, clamp(head, from, RIGHT), rise)
 
   dayTitle(g, all.days, day, 893, 937)
@@ -332,6 +345,28 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, 
     g.fillText(Math.round(height) + ' m', LEFT, LABELS - 14)
   }
   labels(g, hours({ ...all, min: open, max: close }, x, RIGHT - from), { x: head, text: text.slice(-5) }, 1011)
+}
+
+// Place times from left to right in proportion, but give every step at least the
+// room it needs. The other steps share what remains.
+export function spread(times: number[], room: number[], from: number, to: number) {
+  const width = to - from, steps = room.map((_, k) => times[k + 1] - times[k])
+  // Rough days keep at least half of the width in proportion to time.
+  const scale = Math.min(1, width / 2 / Math.max(1e-9, room.reduce((sum, w) => sum + w, 0)))
+  const least = room.map((w) => w * scale), fixed = room.map(() => false)
+  let rate = 0
+  for (let changed = true; changed;) {
+    let left = width, time = 0
+    steps.forEach((step, k) => (fixed[k] ? (left -= least[k]) : (time += step)))
+    rate = time ? left / time : 0
+    changed = false
+    steps.forEach((step, k) => {
+      if (!fixed[k] && step * rate < least[k]) fixed[k] = changed = true
+    })
+  }
+  const places = [from]
+  steps.forEach((step, k) => places.push(places[k] + (fixed[k] ? least[k] : step * rate)))
+  return places
 }
 
 // The part of a height line between two times, cut exactly at both.
@@ -346,8 +381,12 @@ export function crop(times: number[], heights: number[], from: number, to: numbe
 }
 
 function valueAt(times: number[], heights: number[], v: number) {
-  let k = 1
-  while (k < times.length - 1 && times[k] < v) k++
+  let k = 1, last = times.length - 1
+  while (k < last) {
+    const middle = (k + last) >> 1
+    if (times[middle] < v) k = middle + 1
+    else last = middle
+  }
   const width = times[k] - times[k - 1]
   return mix(heights[k - 1], heights[k], width > 0 ? clamp((v - times[k - 1]) / width, 0, 1) : 1)
 }

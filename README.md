@@ -147,7 +147,7 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 
 ### Altitude
 
-Choose **Movie → Timeline style → Altitude** to draw the ground along your route. TripCut looks up terrain heights along the same line the map uses, including GPS-only points, so photos need no altitude of their own. The line between two shots is an estimate, and the terrain follows it. Bridges, tunnels, cable cars and flights show the ground, and the sea counts as 0 m.
+Choose **Movie → Timeline style → Altitude** to draw the ground along your route. TripCut looks up terrain heights along the same line the map uses, including GPS-only points, so photos need no altitude of their own. The line between two shots is an estimate, and the terrain follows it. Bridges, tunnels, cable cars and flights show the ground, and the sea counts as 0 m. Where the height changes a lot within a short time, that stretch gets extra width so it stays readable.
 
 Altitude is tracked wherever the route line to the next clip is shown. **Map → Altitude to next clip** changes this for a single stretch. It works with every map style, including **Off**. If terrain cannot be loaded, the timeline stays flat there and TripCut tries again later.
 
