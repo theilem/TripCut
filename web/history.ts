@@ -19,6 +19,8 @@ const projectFields = [
   'omitGPS',
   'mapLocation',
   'motion',
+  'zoomFocus',
+  'panZoom',
   'amount',
   'fill',
   'sound',

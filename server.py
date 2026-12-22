@@ -297,12 +297,20 @@ def photo_motion(row,frames):
  amount=bounded(row.get('amount',8),0,35)/100
  if not amount or direction not in ('left','right','up','down','in','out'):return ''
  # Subpixel sampling avoids the integer crop jumps of zoompan on slow moves.
- phase=f'(0.5-0.5*cos(PI*on/{max(1,frames-1)}))'
+ # FFmpeg counts output frames from one here.
+ phase=f'(0.5-0.5*cos(PI*(on-1)/{max(1,frames-1)}))'
  x=y='0.5'
  z=str(amount)
+ # Keep these positions the same as motionCrop in web/clip-settings.ts.
  if direction in ('left','right'):x=phase if direction=='right' else f'(1-{phase})'
  if direction in ('up','down'):y=phase if direction=='down' else f'(1-{phase})'
- if direction in ('in','out'):z=f'({amount}*{phase})' if direction=='in' else f'({amount}*(1-{phase}))'
+ if direction in ('in','out'):
+  z=f'({amount}*{phase})' if direction=='in' else f'({amount}*(1-{phase}))'
+  focus=str(row.get('zoomFocus','')).split('-')
+  x='0' if 'left' in focus else '1' if 'right' in focus else x
+  y='0' if 'top' in focus else '1' if 'bottom' in focus else y
+ elif row.get('panZoom') in ('in','out'):
+  z=f'({amount}*(0.5+0.5*{phase}))' if row['panZoom']=='in' else f'({amount}*(1-0.5*{phase}))'
  l=f'W*{x}*{z}';r=f'W*(1-{z}+{x}*{z})'
  t=f'H*{y}*{z}';b=f'H*(1-{z}+{y}*{z})'
  return f'perspective=x0={l}:y0={t}:x1={r}:y1={t}:x2={l}:y2={b}:x3={r}:y3={b}:eval=frame:interpolation=linear,'

@@ -19,7 +19,7 @@ import { stopListening } from './music-player'
 import { prepareVideo } from './live-preview'
 import { attachLive, refresh, changeClip } from './editor'
 import { chapterFrames, chapterPlan } from './chapters'
-import { playsLive, two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings'
+import { playsLive, two, durationOf, edges, edgeId, isPan, isZoom, motionOf, motionCrop, sideFrames } from './clip-settings'
 import { scene, atlas, mapMove } from './map'
 import { canvasFrame, drawFrame } from './render'
 
@@ -75,6 +75,11 @@ function configureClip(c: Clip) {
     $('length').disabled = live
     $('length').value = String(live ? durationOf(c) : (c.length ?? secs()))
     $('motion').value = String(motionOf(c))
+    $('zoomFocusRow').hidden = !isZoom(motionOf(c))
+    $('zoomFocusLabel').textContent = motionOf(c) === 'out' ? 'Zoom out from' : 'Zoom toward'
+    $('zoomFocus').value = c.zoomFocus ?? 'center'
+    $('panZoomRow').hidden = !isPan(motionOf(c))
+    $('panZoom').value = c.panZoom ?? 'none'
     $('amount').value = String(c.amount ?? 8)
     $('amt').textContent = $('amount').value + '%'
     $('amountRow').hidden = live || motionOf(c) === 'still'
@@ -100,14 +105,11 @@ function drawSource(c: Clip, t = 0) {
     dw = sw * scale,
     dh = sh * scale
   if (!c.video && !playsLive(c) && motionOf(c) !== 'still') {
-    const dir = motionOf(c),
-      u = 0.5 - 0.5 * Math.cos(t * Math.PI)
-    let amount = (c.amount ?? 8) / 100
-    if (dir === 'in' || dir === 'out') amount *= dir === 'in' ? u : 1 - u
-    x = w * amount * (dir === 'right' ? u : dir === 'left' ? 1 - u : 0.5)
-    y = h * amount * (dir === 'down' ? u : dir === 'up' ? 1 - u : 0.5)
-    sw = w * (1 - amount)
-    sh = h * (1 - amount)
+    const motion = motionCrop(c, t)
+    x = w * motion.cut * motion.x
+    y = h * motion.cut * motion.y
+    sw = w * (1 - motion.cut)
+    sh = h * (1 - motion.cut)
   }
   ctx.fillStyle = 'black'
   ctx.fillRect(0, 0, 1920, 1080)
@@ -238,6 +240,14 @@ function initClips() {
       attachLive(photo)
     } else changeClip('motion', $('motion').value)
   }
+  $('zoomFocus').onchange = () => {
+    const value = $('zoomFocus').value
+    changeClip('zoomFocus', value === 'center' ? undefined : (value as Clip['zoomFocus']))
+  }
+  $('panZoom').onchange = () => {
+    const value = $('panZoom').value
+    changeClip('panZoom', value === 'none' ? undefined : (value as Clip['panZoom']))
+  }
   $('findLive').onclick = () => attachLive(clips[editorState.current])
   $('attachLive').onclick = () => {
     const photo = clips[editorState.current]
@@ -264,6 +274,8 @@ function initClips() {
       ...edges,
       'length',
       'motion',
+      'zoomFocus',
+      'panZoom',
       'amount',
       'fill',
       'sound',

@@ -1,5 +1,5 @@
 import { clips, picture, post, routeFixes } from './core'
-import { assignImportPans } from './clip-settings'
+import { assignImportMotion } from './clip-settings'
 import { reviewedEdit } from './history'
 import { changed, flush } from './projects'
 import { insertDated, mergeFixes, routeAdditions } from './route-plan'
@@ -82,7 +82,7 @@ export async function importReview(draft: Draft, stopped: () => boolean, report:
   if (stopped()) return 'Import paused. All picks are saved.'
   const timeline = clips.slice()
   for (const c of added) insertDated(timeline, c)
-  assignImportPans(timeline, added)
+  assignImportMotion(timeline, added)
   const fixes = mergeFixes(routeFixes, routeAdditions(draft))
   report('Saving the timeline and route…', true)
   const proposal = reviewedEdit(timeline, fixes, added)

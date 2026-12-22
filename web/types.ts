@@ -22,6 +22,10 @@ export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   name: string
   length?: number
   motion?: string
+  // The side or corner a zoom moves toward or starts from. Unset is the centre.
+  zoomFocus?: ZoomFocus
+  // A pan can zoom at the same time.
+  panZoom?: 'in' | 'out'
   amount?: number
   fill?: boolean
   // Unset lowers the song automatically while the clip has sound.
@@ -72,6 +76,8 @@ export interface Music {
   // Falls and rises with the picture at each chapter.
   chapterFades?: boolean
 }
+export type ZoomFocus =
+  | 'left' | 'right' | 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type TimelineStyle = 'time' | 'days' | 'day' | 'line'
 export interface Movie {
   // Missing means 'time'.

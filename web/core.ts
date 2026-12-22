@@ -83,6 +83,8 @@ interface Controls {
   cropBottom: HTMLInputElement
   length: HTMLInputElement
   motion: HTMLSelectElement
+  zoomFocus: HTMLSelectElement
+  panZoom: HTMLSelectElement
   liveFile: HTMLInputElement
   liveOption: HTMLOptionElement
   amount: HTMLInputElement

@@ -1,4 +1,4 @@
-import type { Clip, Edge } from './types'
+import type { Clip, Edge, ZoomFocus } from './types'
 import { hasMapPosition, secs, clips, mode } from './core'
 
 const edges = ['left', 'right', 'top', 'bottom'] as const
@@ -22,25 +22,54 @@ const durationOf = (c: Clip) =>
 
 const motionOf = (c: Clip) => (c.motion === 'live' && !c.live ? 'still' : (c.motion ?? 'right'))
 
+const pans = ['left', 'right', 'up', 'down']
+const zooms = ['in', 'out']
+const focuses: ZoomFocus[] =
+  ['left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right']
+const isPan = (motion: string) => pans.includes(motion)
+const isZoom = (motion: string) => zooms.includes(motion)
+
+// The visible part of a photo from 0 to 1 through its motion, as the share cut
+// away and how much of that lies to the left and above. The export repeats this
+// in photo_motion in server.py.
+function motionCrop(c: Clip, t: number) {
+  const motion = motionOf(c), u = 0.5 - 0.5 * Math.cos(t * Math.PI)
+  let x = 0.5, y = 0.5, cut = (c.amount ?? 8) / 100
+  if (isZoom(motion)) {
+    const focus = c.zoomFocus ?? ''
+    cut *= motion === 'in' ? u : 1 - u
+    x = focus.includes('left') ? 0 : focus.includes('right') ? 1 : 0.5
+    y = focus.includes('top') ? 0 : focus.includes('bottom') ? 1 : 0.5
+  } else if (isPan(motion)) {
+    // Panning needs some room at both ends, so the wide end keeps half the cut.
+    if (c.panZoom) cut *= 0.5 + 0.5 * (c.panZoom === 'in' ? u : 1 - u)
+    if (motion === 'left' || motion === 'right') x = motion === 'right' ? u : 1 - u
+    else y = motion === 'down' ? u : 1 - u
+  } else cut = 0
+  return { x, y, cut }
+}
+
+const pick = <const T>(choices: T[]) => choices[Math.floor(Math.random() * choices.length)]
+
 // Choose once in timeline order, after chronological insertion. Save the choice
-// as normal clip motion so playback, history and export all use the same pan.
-export function assignImportPans(timeline: Clip[], imported: Clip[]) {
+// as normal clip motion so playback, history and export all use the same one.
+export function assignImportMotion(timeline: Clip[], imported: Clip[]) {
   const added = new Set(imported)
-  const pan = (c?: Clip) => (c && !c.video ? motionOf(c) : undefined)
+  const motion = (c?: Clip) => (c && !c.video ? motionOf(c) : undefined)
   for (const [i, c] of timeline.entries()) {
     if (!added.has(c) || c.video || c.motion != null) continue
     const next = timeline[i + 1]
-    const before = pan(timeline[i - 1])
+    const before = motion(timeline[i - 1])
     // A new neighbor without motion will get its own choice on the next pass.
-    const after = added.has(next) && next.motion == null ? undefined : pan(next)
-    const horizontal = ['left', 'right']
-    const vertical = ['up', 'down']
+    const after = added.has(next) && next.motion == null ? undefined : motion(next)
     const { naturalWidth: w, naturalHeight: h } = c.img
-    const preferred = w > h ? horizontal : h > w ? vertical : []
-    const choices = [...horizontal, ...vertical, ...preferred].filter(
-      (dir) => dir !== before && dir !== after
-    )
-    c.motion = choices[Math.floor(Math.random() * choices.length)]
+    const longer = w > h ? ['left', 'right'] : h > w ? ['up', 'down'] : []
+    // Pans and zooms are about equally likely.
+    const choices = [...pans, ...longer, ...zooms, ...zooms, ...zooms]
+      .filter((name) => name !== before && name !== after)
+    c.motion = pick(choices)
+    if (isZoom(c.motion)) c.zoomFocus = pick([undefined, ...focuses])
+    else c.panZoom = pick([undefined, undefined, 'in', 'out'])
   }
 }
 
@@ -61,7 +90,12 @@ const settings = (c: Clip) => ({
         speed: c.speed || 1,
         ...Object.fromEntries(edges.map((k) => [k, c[k] || 0]))
       }
-    : { motion: motionOf(c), amount: c.amount ?? 8 })
+    : {
+        motion: motionOf(c),
+        amount: c.amount ?? 8,
+        ...(isZoom(motionOf(c)) && c.zoomFocus && { zoomFocus: c.zoomFocus }),
+        ...(isPan(motionOf(c)) && c.panZoom && { panZoom: c.panZoom })
+      })
 })
 
 const two = (n: number) => +n.toFixed(2)
@@ -92,6 +126,9 @@ export {
   edges,
   edgeId,
   motionOf,
+  motionCrop,
+  isPan,
+  isZoom,
   opacityOf,
   sideFrames,
   transitionLimit,

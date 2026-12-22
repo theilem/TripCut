@@ -172,6 +172,22 @@
                 <option value="out">Zoom out</option>
               </select></label
             >
+            <label id="zoomFocusRow" hidden><span id="zoomFocusLabel">Zoom toward</span><select id="zoomFocus">
+                <option value="center">Centre</option>
+                <option value="left">Left side</option>
+                <option value="right">Right side</option>
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+                <option value="top-left">Top left corner</option>
+                <option value="top-right">Top right corner</option>
+                <option value="bottom-left">Bottom left corner</option>
+                <option value="bottom-right">Bottom right corner</option>
+              </select></label>
+            <label id="panZoomRow" hidden>Zoom while panning<select id="panZoom">
+                <option value="none">None</option>
+                <option value="in">Zoom in</option>
+                <option value="out">Zoom out</option>
+              </select></label>
             <button type="button" class="light" id="findLive">Find Live Photo in Photos</button>
             <button type="button" class="light" id="attachLive">Attach Live Photo MOV</button>
             <input type="file" id="liveFile" accept=".mov,video/quicktime" hidden />

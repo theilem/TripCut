@@ -22,7 +22,7 @@ import { setView, configure, cancelMapDrag, screenCanvas, editingEnd } from './m
 import { showPane, stopMotion, drawSource } from './clips'
 import { stopLive, loadLive } from './live-preview'
 import { changed, flush } from './projects'
-import { assignImportPans } from './clip-settings'
+import { assignImportMotion } from './clip-settings'
 import { rail, drawTime } from './timeline'
 import { clipLengths, configureChapter, playedLengths, drawShade, drawTitle, typedVeil, initChapters } from './chapters'
 import { atlas, paintMap, progressiveScene } from './map'
@@ -189,7 +189,7 @@ function finishImport(imported: Clip[], bad: string[], notice: string) {
   }
   if (added) {
     editorState.current = clips.indexOf(imported.at(-1)!)
-    assignImportPans(clips, imported)
+    assignImportMotion(clips, imported)
     changed()
   }
   editorState.gesture = null
