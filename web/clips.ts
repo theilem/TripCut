@@ -18,6 +18,7 @@ import { configureMusic, listSamples } from './music'
 import { stopListening } from './music-player'
 import { prepareVideo } from './live-preview'
 import { attachLive, refresh, changeClip } from './editor'
+import { chapterFrames, chapterPlan } from './chapters'
 import { playsLive, two, durationOf, edges, edgeId, motionOf, sideFrames } from './clip-settings'
 import { scene, atlas, mapMove } from './map'
 import { canvasFrame, drawFrame } from './render'
@@ -45,6 +46,8 @@ function configureClip(c: Clip) {
   $('captureSummary').textContent = captureSummary(c)
   $('clipDuration').textContent =
     'In movie · ' + two(durationOf(c)) + ' s' + (c.video ? ' of ' + two(c.duration) + ' s source' : '')
+  const { head, tail } = chapterFrames(chapterPlan(), editorState.current)
+  if (head + tail) $('clipDuration').textContent += ' · + ' + two((head + tail) / 30) + ' s chapter'
   if (c.photosId) $('clipDuration').textContent += ' · Linked to Photos'
   $('videoTools').hidden = !c.video
   $('photoTools').hidden = c.video

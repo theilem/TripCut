@@ -81,6 +81,29 @@ def cuts():
             at += count/30
 
 
+def holds():
+    """Chapter time holds a trimmed video's own first and last picture, in silence."""
+    key = 'e'*16
+    # Every source frame is brighter than the one before. Sound at 44.1 kHz needs resampling.
+    ffmpeg('-f', 'lavfi', '-i', 'color=black:s=320x180:r=30:d=3,format=gray,geq=lum=30+N*2',
+           '-f', 'lavfi', '-i', 'sine=440:d=3:r=44100', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-f', 'mov', key+'.input')
+    server.ingest(key, True)
+    ffmpeg('-f', 'lavfi', '-i', 'color=black@0:s=2x2,format=rgba', '-frames:v', '1', key+'.png')
+    for speed, own in ((1, 45), (2, 23)):
+        row = dict(id=key, start=.5, end=2, speed=speed)
+        plain, held = [server.render([dict(row, **extra)], True) for extra in ({}, dict(lead=40, trail=20))]
+        seen = [list(ffmpeg('-i', name, '-map', '0:v', '-fps_mode', 'passthrough', '-vf', 'scale=1:1',
+                            '-pix_fmt', 'gray', '-f', 'rawvideo', '-')) for name in (plain, held)]
+        assert [len(s) for s in seen] == [own, own+60], [len(s) for s in seen]
+        expected = [seen[0][0]]*40 + seen[0] + [seen[0][-1]]*20
+        assert all(abs(a-b) <= 2 for a, b in zip(seen[1], expected)), (speed, seen[1], expected)
+        sound = array.array('f', ffmpeg('-i', held, '-map', '0:a', '-af', 'pan=mono|c0=c0', '-ar', '8000', '-f', 'f32le', '-'))
+        loud = lambda t: max(map(abs, sound[int(t*8000):int((t+.02)*8000)])) > .02
+        first, last = 40/30, (40+own)/30
+        assert [loud(t) for t in (.1, first-.06, first+.05, last-.06, last+.06, last+.5)] == [
+            False, False, True, True, False, False], ('sound', speed)
+
+
 def check():
     # Dark left, bright right. A quarter turn moves the bright half to the top or bottom.
     ffmpeg('-f', 'lavfi', '-i', 'color=white:s=320x180:r=30:d=0.5,drawbox=w=160:h=180:color=red:t=fill',
@@ -104,7 +127,8 @@ def check():
             else:
                 assert 20 < frame[8*64+4] < 120 and frame[8*64+59] > 220
     cuts()
-    print('Portrait rotation, framing, mixed clip order and exact cuts passed at 720p and 1080p')
+    holds()
+    print('Portrait rotation, framing, mixed clip order, exact cuts and held chapters passed at 720p and 1080p')
 
 
 if __name__ == '__main__':

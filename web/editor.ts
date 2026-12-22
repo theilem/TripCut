@@ -22,9 +22,9 @@ import { setView, configure, cancelMapDrag, screenCanvas, editingEnd } from './m
 import { showPane, stopMotion, drawSource } from './clips'
 import { stopLive, loadLive } from './live-preview'
 import { changed, flush } from './projects'
-import { assignImportPans, durationOf } from './clip-settings'
+import { assignImportPans } from './clip-settings'
 import { rail, drawTime } from './timeline'
-import { configureChapter, drawTypedTitle, initChapters } from './chapters'
+import { clipLengths, configureChapter, playedLengths, drawTypedTitle, initChapters } from './chapters'
 import { atlas, paintMap, progressiveScene } from './map'
 import { rememberMedia } from './history'
 import { combineLivePhotos, findLivePhotos, pairPhoto } from './live-photo'
@@ -105,7 +105,7 @@ async function refresh(previousMap: Scene | null = null) {
   $('count').textContent =
     clips.length +
     (clips.length === 1 ? ' clip  ·  ' : ' clips  ·  ') +
-    Math.round(clips.reduce((a, x) => a + durationOf(x), 0)) +
+    Math.round(clipLengths().reduce((a, x) => a + x, 0)) +
     ' s'
   configure(c)
   configureChapter(editorState.current)
@@ -260,7 +260,7 @@ function navigateClip(index: number) {
     loadLive(editorState.live, clamp(index, editorState.previewStart, clips.length - 1), 0)
   } else if (Number.isFinite(movie.duration)) {
     const next = clamp(index, editorState.previewStart, clips.length - 1)
-    const start = clips.slice(editorState.previewStart, next).reduce((sum, c) => sum + durationOf(c), 0)
+    const start = playedLengths().slice(editorState.previewStart, next).reduce((sum, x) => sum + x, 0)
     movie.currentTime = Math.min(movie.duration, start + (next === editorState.previewStart ? 0 : 0.025))
     previewTime()
   }

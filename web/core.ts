@@ -93,6 +93,7 @@ interface Controls {
   chapters: HTMLInputElement
   chapterStyle: HTMLSelectElement
   chapterTitle: HTMLInputElement
+  chapterFade: HTMLInputElement
   progress: HTMLInputElement
   locationMode: HTMLSelectElement
   locationPhoto: HTMLImageElement

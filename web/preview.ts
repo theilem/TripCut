@@ -18,7 +18,7 @@ import { refresh } from './editor'
 import { RenderCancelled, SongMissing, renderMovie } from './render'
 import { stopListening } from './music-player'
 import { screenCanvas } from './map-controls'
-import { durationOf } from './clip-settings'
+import { clipLengths, playedLengths } from './chapters'
 
 function paint() {
   if (editorState.live) return
@@ -82,6 +82,7 @@ async function togglePreview(start: number) {
       return
     }
     ++editorState.version
+    editorState.lengths = clipLengths()
     editorState.editScene = null
     screenCanvas.style.cursor = ''
     $('remove').disabled = true
@@ -113,9 +114,10 @@ async function togglePreview(start: number) {
 
 function previewIndex() {
   if (editorState.live) return editorState.live.i
+  const lengths = playedLengths()
   let end = 0
   for (let i = editorState.previewStart; i < clips.length; i++) {
-    end += durationOf(clips[i])
+    end += lengths[i]
     if (movie.currentTime < end - 0.0001) return i
   }
   return clips.length - 1

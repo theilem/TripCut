@@ -1,9 +1,12 @@
 const { test, beforeEach } = require('node:test')
 const assert = require('node:assert/strict')
-const { Context, element, clips, ctx, posts, settle, advance, editorState } = require('./editor.cjs')
-const { chapterPlan, chapterFrames, chapterVeil, chooseChapter, dayChoices, setDayChoices, drawChapter } =
+const { Context, element, clips, ctx, movie, near, posts, settle, advance, editorState } = require('./editor.cjs')
+const { chapterPlan, chapterFrames, chapterVeil, clipLengths, chooseChapter, dayChoices, setDayChoices, drawChapter } =
   require('../build/chapters')
 const { renderMovie } = require('../build/render')
+const { seekLive } = require('../build/live-preview')
+const { setSong, musicMix, DUCKED } = require('../build/music')
+const { gainAt } = require('../build/music-player')
 const { togglePreview } = require('../build/preview')
 const { setZones } = require('../build/dates')
 
@@ -18,6 +21,7 @@ beforeEach(() => {
   setZones('UTC', 'UTC')
   setDayChoices()
   element('chapters').checked = true
+  element('chapterFade').value = '1'
 })
 
 test('days start at 04:00 local time, keep calendar numbers and need more than one day', () => {
@@ -74,23 +78,25 @@ test('chapters added by hand belong to their clip and disappear when removed', (
   assert.equal(dayChoices(), undefined)
 })
 
-test('fades meet in black at the cut and leave no jumps, even on very short clips', () => {
+test('fades add time around clips of any length and meet in black at the cut', () => {
   timeline('2026-06-14T10:00:00', '2026-06-15T10:00:00')
   chooseChapter(1, { style: 'title' })
-  for (const length of [3, 1, 0.5, 0.05]) {
+  for (const fade of [0.2, 1, 3]) for (const length of [3, 0.5, 0.05]) {
+    element('chapterFade').value = String(fade)
     clips.forEach((c) => { c.length = length })
-    const plan = chapterPlan()
+    const plan = chapterPlan(), own = Math.max(1, Math.round(length * 30))
+    // The first day fades without a title, the second one has a title for 1.5 s.
+    assert.deepEqual(clipLengths().map((s) => Math.round(s * 30)),
+      [own + 60 * fade, own + 60 * fade + 45].map(Math.round))
     for (const i of [0, 1]) {
       const { total, head, tail } = chapterFrames(plan, i)
-      assert.ok(head + tail <= total)
       const shades = Array.from({ length: total }, (_, n) => chapterVeil(plan, i, n)?.shade ?? 0)
+      assert.equal(total - head - tail, own)
+      assert.ok(shades.slice(head, total - tail).every((s) => s === 0))
       assert.ok(shades.every((s) => s >= 0 && s <= 1))
-      if (length === 3) {
-        assert.ok(shades.every((s, n) => !n || Math.abs(s - shades[n - 1]) < 0.15))
-        assert.ok(shades[0] > 0.99)
-        if (!i) assert.ok(shades.at(-1) > 0.99)
-        else assert.equal(shades.at(-1), 0)
-      }
+      assert.ok(shades[0] > 0.9)
+      if (!i) assert.ok(shades.at(-1) > 0.9)
+      if (fade > 0.2) assert.ok(shades.every((s, n) => !n || Math.abs(s - shades[n - 1]) < 0.1))
     }
   }
   const g = new Context()
@@ -98,7 +104,7 @@ test('fades meet in black at the cut and leave no jumps, even on very short clip
   assert.equal(g.veil, undefined)
 })
 
-test('exports animate exactly the chapter frames and leave the length unchanged', async () => {
+test('exports animate exactly the chapter frames and add their time', async () => {
   timeline('2026-06-14T10:00:00', '2026-06-15T10:00:00', '2026-06-15T11:00:00')
   chooseChapter(1, { style: 'title' })
   for (const overlays of [true, false]) {
@@ -107,14 +113,17 @@ test('exports animate exactly the chapter frames and leave the length unchanged'
     await renderMovie(true)
     const order = JSON.parse(posts.get('/preview'))
     assert.deepEqual(order.map((row) => row.seconds), [3, 3, 3])
+    assert.deepEqual(order.map((row) => [row.lead, row.trail]),
+      [[30, 30], [105, undefined], [undefined, undefined]])
     const plan = chapterPlan()
     for (const [i, row] of order.entries()) {
       const parts = async (op) => row[op]
         ? (await posts.get(`/${op}/${i}`).text()).trim().split('\n').map(JSON.parse) : []
-      const all = new Array(90).fill(undefined)
+      const { total } = chapterFrames(plan, i)
+      const all = new Array(total).fill(undefined)
       ;(await parts('incoming')).forEach((f, n) => { all[n] = f.veil })
-      ;(await parts('outgoing')).forEach((f, n) => { all[90 - row.outgoing + n] = f.veil })
-      for (let n = 0; n < 90; n++) {
+      ;(await parts('outgoing')).forEach((f, n) => { all[total - row.outgoing + n] = f.veil })
+      for (let n = 0; n < total; n++) {
         const veil = chapterVeil(plan, i, n)
         assert.equal(all[n], veil && 'rgba(0,0,0,' + veil.shade.toFixed(4) + ')', `clip ${i} frame ${n}`)
       }
@@ -129,7 +138,8 @@ test('live playback shows the same fade and title', async () => {
   await togglePreview(1)
   await settle()
   await settle()
-  await advance(1000)
+  assert.equal(element('seek').max, '6.5')
+  await advance(2000)
   assert.equal(ctx.text, 'Day 2 · 15.06.2026')
   assert.equal(ctx.veil, 'rgba(0,0,0,0.5000)')
 })
@@ -153,4 +163,89 @@ test('saving omits chapters from older projects and undo restores a title', () =
   assert.equal(chapterPlan()[1].style, 'fade')
   setMovie(saved.movie)
   assert.equal(chapterPlan()[1].title, 'Glacier')
+})
+
+test('live playback holds a video during its chapter and then plays all of it', async () => {
+  timeline('2026-06-14T10:00:00', '2026-06-15T10:00:00', '2026-06-16T10:00:00')
+  Object.assign(clips[1], { video: true, duration: 4 })
+  chooseChapter(1, { style: 'title' })
+  let plays = 0
+  const play = movie.play
+  movie.play = async () => { plays++ }
+  try {
+    editorState.current = 1
+    await togglePreview(1)
+    await settle()
+    await settle()
+    assert.equal(element('seek').max, String(3.5 + 4 + 1 + 1 + 3))
+    await advance(3400)
+    assert.deepEqual([plays, movie.currentTime], [0, 0])
+    await advance(200)
+    assert.equal(plays, 1)
+    movie.currentTime = 2
+    ctx.clearRect()
+    await advance(30)
+    near(editorState.live.pos, 5.5)
+    assert.equal(ctx.veil, undefined)
+    movie.currentTime = 4
+    movie.ended = true
+    await advance(30)
+    await advance(500)
+    near(editorState.live.pos, 8)
+    assert.equal(editorState.live.i, 1)
+    assert.ok(ctx.veil)
+    await advance(600)
+    await settle()
+    assert.equal(editorState.live.i, 2)
+  } finally {
+    movie.play = play
+  }
+})
+
+test('seeking finds the right picture inside and around a chapter', async () => {
+  timeline('2026-06-15T10:00:00', '2026-06-16T10:00:00')
+  Object.assign(clips[0], { video: true, duration: 4 })
+  editorState.current = 0
+  await togglePreview(0)
+  await settle()
+  await settle()
+  // One second of fade, four of video, one of fade.
+  for (const [time, source] of [[0.5, 0], [3, 2], [5.5, 4 - 1 / 60]]) {
+    movie.ended = false
+    seekLive(time)
+    await settle()
+    await settle()
+    near(movie.currentTime, source)
+    near(editorState.live.pos, time)
+  }
+  seekLive(6.5)
+  await settle()
+  assert.equal(editorState.live.i, 1)
+})
+
+test('music rises again while a chapter holds a silent picture', () => {
+  timeline('2026-06-14T10:00:00', '2026-06-15T10:00:00')
+  clips.forEach((c) => Object.assign(c, { video: true, duration: 4, audio: true }))
+  chooseChapter(1, { style: 'title' })
+  setSong({ id: 'a'.repeat(16), name: 'Song.mp3', duration: 60, start: 0, volume: 100, fade: 0, loop: true })
+  const { gain } = musicMix(0)
+  near(gain.at(-1)[0], 6 + 7.5)
+  near(gainAt(gain, 3), DUCKED)
+  near(gainAt(gain, 7.5), 1)
+  near(gainAt(gain, 11), DUCKED)
+  near(musicMix(1).offset, 6)
+  setSong(undefined)
+})
+
+test('the fade duration is saved and older chapter projects use the default', () => {
+  const { projectState, setMovie } = require('../build/history')
+  element('projectName').value = 'Trip'
+  timeline('2026-06-14T10:00:00', '2026-06-15T10:00:00')
+  element('chapterFade').value = '2.5'
+  const { movie: saved } = JSON.parse(projectState())
+  assert.equal(saved.chapterFade, 2.5)
+  setMovie({ ...saved, chapterFade: undefined })
+  assert.equal(element('chapterFade').value, '1')
+  setMovie(saved)
+  assert.equal(chapterFrames(chapterPlan(), 0).tail, 75)
 })

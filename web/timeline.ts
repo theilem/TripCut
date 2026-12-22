@@ -2,10 +2,10 @@ import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFo
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas } from './map'
-import { chapterPlan, type Chapter } from './chapters'
+import { chapterPlan, playedLengths, type Chapter } from './chapters'
 import { showPane } from './clips'
 import { chooseClip } from './editor'
-import { playsVideo, durationOf, sideFrames } from './clip-settings'
+import { playsVideo, sideFrames } from './clip-settings'
 
 function timeScale() {
   const times = clips.map(ms).filter(Number.isFinite)
@@ -273,9 +273,10 @@ function cursorAt(v: number, clip = clips[editorState.current]) {
 
 function follow(time: number) {
   // Include the second half of the incoming transition at the start of a partial preview.
-  let end = editorState.previewStart ? -durationOf(clips[editorState.previewStart - 1]) : 0
+  const lengths = playedLengths()
+  let end = editorState.previewStart ? -lengths[editorState.previewStart - 1] : 0
   for (let i = Math.max(0, editorState.previewStart - 1); i < clips.length; i++) {
-    end += durationOf(clips[i])
+    end += lengths[i]
     const half = sideFrames(i) / 30
     if (half && Math.abs(time - end) <= half && Number.isFinite(ms(clips[i]) + ms(clips[i + 1]))) {
       cursorAt(mix(ms(clips[i]), ms(clips[i + 1]), ease((time - end + half) / (2 * half))),

@@ -73,6 +73,7 @@ export interface Music {
 export interface Movie {
   // Missing in projects made before chapters, which stay unchanged.
   chapters?: boolean
+  chapterFade?: number
   days?: Record<string, ChapterChoice>
   music?: Music
   gpsZones?: boolean
@@ -162,6 +163,9 @@ export interface Scene {
 export type Pair = [Scene, Scene]
 export interface Player {
   chapters: import('./chapters').Chapter[]
+  lengths: number[]
+  // A video is playing, not held by a chapter.
+  rolling: boolean
   music?: ReturnType<typeof import('./music').liveMusic>
   m: Atlas | null
   end: Atlas | null
@@ -206,6 +210,8 @@ export interface EditorState {
   photoRunning: boolean
   frameRequest: number
   previewStart: number
+  // Clip lengths of the movie being played.
+  lengths?: number[]
   editScene: Scene | null
   mapDrag: { id: number; x: number; y: number; scale: number; a: Scene } | null
   wheelEdit: ZoomEdit | null

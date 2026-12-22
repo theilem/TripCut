@@ -217,6 +217,11 @@
         <label><input type="checkbox" checked id="progress" /> Capture timeline</label>
         <label><input type="checkbox" id="chapters" /> Chapters for new days</label>
         <small>Fades to black between days and shows a title. Edit it under Clip on the first clip of the day.</small>
+        <div id="chapterFadeRow" hidden>
+          <label>Fade duration <output id="chapterFadeValue"></output
+            ><input id="chapterFade" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Fade duration" aria-describedby="chapterFadeHint" /></label>
+          <small id="chapterFadeHint"></small>
+        </div>
         <small>Individual clip settings override the photo default.</small>
         <div id="music" role="group" aria-labelledby="musicTitle">
           <strong id="musicTitle">Music</strong>

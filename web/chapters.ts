@@ -1,12 +1,13 @@
 import { captureMs, displayDate, wallTime, zoneFor } from './dates'
 import { $, clamp, clips, ease, editorState, mix, movie } from './core'
-import { durationOf, sideFrames } from './clip-settings'
+import { durationOf, two } from './clip-settings'
 import type { ChapterChoice } from './types'
 
 // A late evening still belongs to the day it started on.
 const dayStart = 4 * 3600000
-const fadeFrames = 12
-const titleFrames = 66
+export const defaultFade = 1
+// Time the title stays fully visible between its fades.
+const titleFrames = 45
 const dim = 0.5
 
 export interface Chapter {
@@ -76,24 +77,32 @@ export interface Veil {
   title: string
 }
 
-// Leading and trailing frames of a clip that a chapter animates.
+const fadeFrames = () => Math.round(clamp(Number($('chapterFade').value) || defaultFade, 0.2, 3) * 30)
+
+// Chapters add time before the first clip of a day and after the clip before
+// it. A photo keeps moving during that time. A video holds its first or last
+// picture, so nothing from the clip itself is covered.
 export function chapterFrames(plan: Chapter[], i: number) {
-  const total = Math.round(durationOf(clips[i]) * 30)
-  const part = Math.max(1, Math.min(fadeFrames, Math.floor(total / 3)))
+  const fade = fadeFrames()
   const starts = (k: number) => !!plan[k] && plan[k].style !== 'none'
-  const tail = starts(i + 1) ? part : 0
-  const free = Math.max(0, total - Math.max(tail, sideFrames(i)))
-  const head = !starts(i) ? 0 : Math.min(free, plan[i].style === 'title' ? titleFrames : part)
-  return { total, head, tail }
+  const head = !starts(i) ? 0 : plan[i].style === 'title' ? 2 * fade + titleFrames : fade
+  const tail = starts(i + 1) ? fade : 0
+  return { total: Math.round(durationOf(clips[i]) * 30) + head + tail, head, tail }
 }
+
+// Seconds each clip takes in the movie, including its chapter time.
+export const clipLengths = (plan = chapterPlan()) => clips.map((_, i) => chapterFrames(plan, i).total / 30)
+// Finding days on every frame would slow down playback.
+export const playedLengths = () => editorState.lengths ?? clipLengths()
 
 // The same frame looks identical in live playback, previews and exports.
 export function chapterVeil(plan: Chapter[], i: number, n: number): Veil | undefined {
   const { total, head, tail } = chapterFrames(plan, i)
+  const fade = fadeFrames()
   if (n < head) {
-    const fade = Math.max(1, Math.min(fadeFrames, Math.floor(head / 3)))
-    if (plan[i].style === 'fade') return { shade: 1 - ease((n + 0.5) / head), ink: 0, title: '' }
-    const opening = ease(clamp((n + 0.5) / fade, 0, 1)), closing = ease(clamp((head - n - 0.5) / fade, 0, 1))
+    const opening = ease(clamp((n + 0.5) / fade, 0, 1))
+    if (plan[i].style === 'fade') return { shade: 1 - opening, ink: 0, title: '' }
+    const closing = ease(clamp((head - n - 0.5) / fade, 0, 1))
     return {
       shade: n < fade ? mix(1, dim, opening) : dim * closing,
       ink: Math.min(opening, closing),
@@ -130,7 +139,16 @@ export function drawTypedTitle(g: CanvasRenderingContext2D, i = editorState.curr
   if (chapter?.style === 'title') drawChapter(g, { shade: dim, ink: 1, title: chapter.title })
 }
 
+function configureFade() {
+  const fade = fadeFrames() / 30
+  $('chapterFadeRow').hidden = !$('chapters').checked
+  $('chapterFadeValue').textContent = two(fade) + ' s'
+  $('chapterFadeHint').textContent = 'Each title adds ' + two(3 * fade + titleFrames / 30) +
+    ' s to the movie and each plain fade ' + two(2 * fade) + ' s. Clips keep their full length.'
+}
+
 export function configureChapter(i: number) {
+  configureFade()
   const chapter = chapterPlan()[i]
   $('chapterRow').hidden = !chapter
   if (!chapter) return
@@ -151,9 +169,9 @@ export function initChapters(refresh: () => void) {
     chooseChapter(editorState.current, { style: $('chapterStyle').value as Chapter['style'] })
     refresh()
   }
-  title.onfocus = () => {
-    refresh()
-  }
+  $('chapterFade').oninput = configureFade
+  $('chapterFade').onchange = refresh
+  title.onfocus = refresh
   title.oninput = () => {
     // One undo step for the whole title.
     editorState.gesture = typing

@@ -354,7 +354,9 @@ def encode(order,preview,job,prefix,output,music=None):
   start=bounded(row.get('start',0),0,max(0,item['duration']-.1)) if v else 0
   stop=bounded(row.get('end',item.get('duration',0)),start+.1,item['duration']) if v else 0
   seconds=(stop-start)/speed if v else bounded(row['seconds'],.5,120)
-  return speed,start,stop,max(1,int(seconds*30+.5))
+  # Chapters add time around a clip, during which a video holds its picture.
+  lead,trail=[int(bounded(row.get(key,0),0,600)) for key in ('lead','trail')]
+  return speed,start,stop,lead,trail,max(1,int(seconds*30+.5))+lead+trail
  files=[]
  clips=[]
  for row in order:
@@ -364,7 +366,7 @@ def encode(order,preview,job,prefix,output,music=None):
  # Exports spend more time on smaller files. Previews should start quickly.
  quality=['-preset','veryfast','-crf','23','-bf','0'] if preview else ['-preset','medium','-crf','20','-bf','3']
  job.begin('encode',sum(clip[-1] for clip in clips)/30)
- for k,(row,item,source,v,speed,start,stop,frames) in enumerate(clips):
+ for k,(row,item,source,v,speed,start,stop,lead,trail,frames) in enumerate(clips):
   i=row['id']
   duration=str(frames/30)
   # Compressed sound cannot end exactly on a cut, so clips keep theirs
@@ -374,6 +376,8 @@ def encode(order,preview,job,prefix,output,music=None):
   cmd=['ffmpeg','-loglevel','error','-nostats','-progress','pipe:1']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',i+'.png']
   audio='asetpts=PTS-STARTPTS,'
   if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
+  own=frames-lead-trail
+  if lead or trail:audio+=f'aresample=48000,atrim=end_sample={own*1600},adelay={lead*1600}S:all=1,'
   audio+=samples
   crop=''
   if v:
@@ -391,9 +395,11 @@ def encode(order,preview,job,prefix,output,music=None):
    cmd+=['-i',name+'.wav']
    audio=samples
   else: cmd+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
+  hold='tpad=stop_mode=clone:stop_duration=1'
+  if v and (lead or trail):hold=f'trim=end_frame={own},tpad=start={lead}:start_mode=clone:stop_mode=clone:stop_duration={trail/30+1}'
   first_static=int(row.get('incoming',0))
   last_static=round(float(duration)*30)-int(row.get('outgoing',0))-1 if row.get('outgoing') else 99999999
-  filters=(f'[0:v:0]{crop}settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps=30,tpad=stop_mode=clone:stop_duration=1,scale={size}:force_original_aspect_ratio={fit}:force_divisible_by=2{color},'
+  filters=(f'[0:v:0]{crop}settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps=30,{hold},scale={size}:force_original_aspect_ratio={fit}:force_divisible_by=2{color},'
            f'format=yuv420p,{drift}{framing},setsar=1[bg];[1:v]scale={size},format=yuva420p[layer];[bg][layer]overlay=0:0:enable=between(n\\,{first_static}\\,{last_static})[base]')
   idx=3
   layer='base'

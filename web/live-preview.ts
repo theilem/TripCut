@@ -1,10 +1,10 @@
 import type { Clip, Player, Pair } from './types'
-import { playsVideo, settings, durationOf, sideFrames } from './clip-settings'
+import { playsVideo, settings, sideFrames } from './clip-settings'
 import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, transport, msg } from './core'
 import { png } from './render'
 import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
 import { follow, drawTime } from './timeline'
-import { chapterPlan, chapterVeil, drawChapter } from './chapters'
+import { chapterFrames, chapterPlan, chapterVeil, clipLengths, drawChapter } from './chapters'
 import { drawSource, stopMotion, showPane } from './clips'
 import { previewTime } from './preview'
 import { cannotPlay, liveMusic, noteSound, soundKnown } from './music'
@@ -74,6 +74,7 @@ function pauseLive() {
 function stopLive() {
   pauseLive()
   editorState.live = null
+  editorState.lengths = undefined
 }
 
 function liveError(p: Player, message: string) {
@@ -85,7 +86,7 @@ function liveError(p: Player, message: string) {
 function displayLive(p: Player, time: number) {
   const { i, offsets } = p,
     c = clips[i],
-    total = durationOf(c)
+    total = p.lengths[i]
   p.pos = clamp(time, 0, total)
   const elapsed = offsets[i] + p.pos
   seek.value = String(elapsed)
@@ -122,17 +123,29 @@ function liveTick() {
   const p = editorState.live
   if (!p?.playing || !p.ready) return
   const video = playsVideo(clips[p.i])
-  const time = video ? movie.currentTime : (performance.now() - p.epoch) / 1000
   if (video && movie.seeking) {
     editorState.painting = requestAnimationFrame(liveTick)
     return
   }
+  const { start, stop } = footage(p, p.i)
+  let time = p.rolling ? start + movie.currentTime : (performance.now() - p.epoch) / 1000
+  const total = p.lengths[p.i]
+  // A chapter holds the first and last picture of a video.
+  const begins = video && !p.rolling && p.pos < start && time >= start
+  const ends = p.rolling && (movie.ended || time >= stop)
+  if (begins) time = start
+  if (ends) time = stop
   displayLive(p, time)
   if (p.music?.song) {
     const { position, level } = p.music.at(p.offsets[p.i] + p.pos)
     followSong(p.music.song, position, movie.muted ? 0 : level)
   }
-  if (time >= durationOf(clips[p.i]) || (video && movie.ended)) {
+  if (begins || (ends && stop < total)) {
+    movie.pause()
+    runLive(p)
+    return
+  }
+  if (time >= total || ends) {
     if (p.i + 1 < clips.length) loadLive(p, p.i + 1, 0)
     else {
       p.finished = true
@@ -143,11 +156,19 @@ function liveTick() {
   editorState.painting = requestAnimationFrame(liveTick)
 }
 
+// Seconds between which a clip shows its own footage.
+function footage(p: Player, i: number) {
+  const { head, tail } = chapterFrames(p.chapters, i)
+  return { start: head / 30, stop: p.lengths[i] - tail / 30 }
+}
+
 function runLive(p: Player) {
   if (!p.ready || !p.playing) return
   cancelAnimationFrame(editorState.painting)
   p.epoch = performance.now() - 1000 * p.pos
-  if (playsVideo(clips[p.i])) {
+  const { start, stop } = footage(p, p.i)
+  p.rolling = playsVideo(clips[p.i]) && p.pos >= start && (p.pos < stop || stop >= p.lengths[p.i])
+  if (p.rolling) {
     const token = p.token
     movie.play().catch((e) => {
       if (token === p.token && e.name !== 'AbortError')
@@ -163,7 +184,7 @@ async function loadLive(p: Player, i: number, pos: number) {
   const previous = p.ready && p.pair && p.i + 1 === i ? p.pair[1] : null
   cancelAnimationFrame(editorState.painting)
   movie.pause()
-  p.ready = false
+  p.ready = p.rolling = false
   p.i = i
   p.pos = pos
   p.frame = -1
@@ -212,8 +233,10 @@ async function loadLive(p: Player, i: number, pos: number) {
       }
       if (movie.readyState < 2) await mediaReady('loadeddata')
       if (!valid()) return
-      if (Math.abs(movie.currentTime - pos) > 0.001 || movie.ended) {
-        movie.currentTime = pos
+      const { start, stop } = footage(p, i)
+      const at = clamp(pos - start, 0, pos < stop ? Infinity : Math.max(0, stop - start - 1 / 60))
+      if (Math.abs(movie.currentTime - at) > 0.001 || movie.ended) {
+        movie.currentTime = at
         if (movie.seeking) await mediaReady('seeked')
       }
     }
@@ -254,7 +277,7 @@ function seekLive(time: number) {
   if (!p) return
   let i = editorState.previewStart
   while (i + 1 < clips.length && p.offsets[i + 1] <= time) i++
-  loadLive(p, i, clamp(time - p.offsets[i], 0, durationOf(clips[i]) - 1 / 30))
+  loadLive(p, i, clamp(time - p.offsets[i], 0, p.lengths[i] - 1 / 30))
 }
 
 function toggleLive(start: number) {
@@ -268,14 +291,18 @@ function toggleLive(start: number) {
     clearTimeout(editorState.zoomTimer)
     editorState.adjustingZoom = false
     editorState.previewStart = start
+    const chapters = chapterPlan(), lengths = clipLengths(chapters)
+    editorState.lengths = lengths
     let total = 0
-    const offsets = clips.map((c, i) => {
+    const offsets = clips.map((_, i) => {
       const offset = total
-      if (i >= start) total += durationOf(c)
+      if (i >= start) total += lengths[i]
       return offset
     })
     editorState.live = {
-      chapters: chapterPlan(),
+      chapters,
+      lengths,
+      rolling: false,
       m: atlas(),
       end: atlas(true),
       scenes: new Map(),

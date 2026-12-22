@@ -1,6 +1,7 @@
 import type { Clip, Music } from './types'
 import { $, clips, clamp, editorState, msg, post } from './core'
 import { durationOf, playsLive, playsVideo } from './clip-settings'
+import { chapterFrames, chapterPlan, clipLengths } from './chapters'
 import { lock, refresh } from './editor'
 import { gainAt, listen, stopListening } from './music-player'
 
@@ -84,10 +85,17 @@ export function musicCurve(
 
 export function musicMix(start: number) {
   if (!song) return null
-  const rows = clips.slice(start).map((c) => ({
-    seconds: durationOf(c), sound: c.sound, audio: hasSound(c)
-  }))
-  const offset = clips.slice(0, start).reduce((sum, c) => sum + durationOf(c), 0)
+  const plan = chapterPlan(), lengths = clipLengths(plan)
+  // Clips are silent while a chapter holds their picture.
+  const rows = clips.slice(start).flatMap((c, k) => {
+    const { head, tail } = chapterFrames(plan, start + k)
+    return [
+      { seconds: head / 30, sound: c.sound, audio: false },
+      { seconds: durationOf(c), sound: c.sound, audio: hasSound(c) },
+      { seconds: tail / 30, sound: c.sound, audio: false }
+    ].filter((row) => row.seconds)
+  })
+  const offset = lengths.slice(0, start).reduce((sum, x) => sum + x, 0)
   return {
     id: song.id, start: song.start, loop: song.loop, offset,
     gain: musicCurve(rows, song, offset + song.start > 0)
@@ -122,7 +130,7 @@ export function configureMusic(c?: Clip) {
     ? song.name + ' · ' + clock(song.duration) + (songMissing() ? ' · File missing' : '')
     : 'No song'
   if (!song) return
-  const total = clips.reduce((sum, clip) => sum + durationOf(clip), 0)
+  const total = clipLengths().reduce((sum, x) => sum + x, 0)
   const left = song.duration - song.start
   $('songVolume').value = String(song.volume)
   $('songVolumeValue').textContent = song.volume + '%'

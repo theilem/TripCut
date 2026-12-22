@@ -889,7 +889,8 @@ header {
 #music input[type=range] { display: block; width: 100%; }
 #sampleSong { display: block; width: 100%; margin: 4px 0 8px; }
 #samples { margin: 10px 0 14px; }
-#music output { float: right; }
+#music output, #chapterFadeRow output { float: right; }
+#chapterFade { display: block; width: 100%; }
 #renderDialog { width: min(440px, calc(100vw - 32px)); }
 #renderBar { width: 100%; accent-color: #285f50; }
 #renderDetail { font-variant-numeric: tabular-nums; }

@@ -20,7 +20,7 @@ import {
 } from './core'
 import { currentSong, musicMix, noteSound, songMissing } from './music'
 import { stopMotion } from './clips'
-import { settings, sideFrames, durationOf } from './clip-settings'
+import { settings, sideFrames } from './clip-settings'
 import { lock, edit } from './editor'
 import { pauseLive } from './live-preview'
 import { previewTime } from './preview'
@@ -120,9 +120,14 @@ const previewFiles = new Map<string, string>()
 async function renderMovie(preview: boolean, start = 0, report: Report | null = null) {
   stopMotion()
   editorState.frameRequest++
-  let order: (ReturnType<typeof settings> & { incoming?: number; outgoing?: number })[] =
+  let order: (ReturnType<typeof settings> & { incoming?: number; outgoing?: number; lead?: number; trail?: number })[] =
     clips.map(settings)
   const plan = chapterPlan()
+  for (const [i, row] of order.entries()) {
+    const { head, tail } = chapterFrames(plan, i)
+    if (head) row.lead = head
+    if (tail) row.trail = tail
+  }
   let key = JSON.stringify([
     plan,
     start,
