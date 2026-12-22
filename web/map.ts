@@ -24,7 +24,7 @@ function atlas(end = false): Atlas | null {
 }
 
 export function routeModel(clips: Clip[], samples: RouteFix[], end = false, online = true): Atlas | null {
-  const locations = anchors(clips)
+  const locations = anchors(clips, samples)
   const fixes = clips.filter(c => locations.has(c))
   if (!fixes.length) return null
   const rad = Math.PI / 180
@@ -66,12 +66,12 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
     const base = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
     return clamp(base * factor, min, max)
   })
-  const { paths, extras, tails, ambiguous, trimmed } = routePaths(fixes, points, samples, ([lat, lon], anchor) => {
+  const { paths, marks, extras, tails, ambiguous, trimmed } = routePaths(fixes, points, samples, ([lat, lon], anchor) => {
     const [x, y] = projectGPS([lat, lon])
     const dx = x - box.x
     return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
   })
-  const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths)
+  const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths, marks)
   const stopGPS = positions.map(([x, y], i) =>
     locations.get(stops[i]) ?? unprojectLocation([box.x + x * unit, box.y + y * unit])
   )
@@ -128,30 +128,48 @@ function routePaths(fixes: Clip[], points: Point[], samples: RouteFix[], project
   const smooth = $('curve').checked
   const paths = geometry(points, smooth)
   const extras: Atlas['extras'] = []
+  const marks: Mark[][] = paths.map(() => [])
   const tails: Point[][] = []
   const { spans, before, after, ambiguous, trimmed } = routeSpans(fixes.map(captureKey), samples)
-  function append(via: Point[], fixes: RouteFix[]) {
+  function append(via: Point[], fixes: RouteFix[], reached: number[] = []) {
     for (const fix of fixes) {
       const point = project(fix.mapLocation ?? fix.gps, via.at(-1)!)
       extras.push({ fix, p: point })
       if (distance(via.at(-1)!, point) > 0.001) via.push(point)
+      reached.push(via.length - 1)
     }
     return via
   }
   if (before.length) tails.push(append([points[0]], before.reverse()))
   if (after.length) tails.push(append([points.at(-1)!], after))
   for (let i = 0; i < paths.length; i++) {
-    const via = append([points[i]], spans[i])
+    const reached: number[] = []
+    const via = append([points[i]], spans[i], reached)
+    marks[i] = spans[i].map((fix) => ({ time: captureMs(fix), s: 0 }))
     if (via.length === 1) continue
     via.push(points[i + 1])
     const joined: Route = [{ p: points[i], s: 0 }]
+    const offsets = [0]
     for (const section of geometry(via, smooth, smooth ? 12 : 1)) {
       const offset = joined.at(-1)!.s
       for (const sample of section.slice(1)) joined.push({ p: sample.p, s: sample.s + offset })
+      offsets.push(joined.at(-1)!.s)
     }
     paths[i] = joined
+    marks[i].forEach((mark, k) => (mark.s = offsets[reached[k]]))
   }
-  return { paths, extras, tails, ambiguous, trimmed }
+  return { paths, marks, extras, tails, ambiguous, trimmed }
+}
+
+// When a GPS-only point was reached, as distance along its line.
+interface Mark { time: number; s: number }
+
+// Move at a steady speed between two points with a known time.
+function distanceAt(time: number, marks: Mark[]) {
+  let k = 1
+  while (k < marks.length - 1 && marks[k].time < time) k++
+  const a = marks[k - 1], b = marks[k]
+  return mix(a.s, b.s, clamp((time - a.time) / (b.time - a.time), 0, 1))
 }
 
 // Split the existing projected route rather than fitting a new spline through
@@ -163,7 +181,8 @@ function interpolateStops(
   defaults: number[],
   min: number,
   max: number,
-  paths: Route[]
+  paths: Route[],
+  marks: Mark[][]
 ) {
   if (fixes.length === clips.length)
     return { stops: fixes, positions: points, lines: paths, zooms: defaults }
@@ -183,10 +202,12 @@ function interpolateStops(
       const z0 = clamp(from.zoom ?? defaults[i], min, max)
       const z1 = clamp(fixes[i + 1].zoom ?? defaults[i + 1], min, max)
       const length = path.at(-1)!.s
+      const known = [{ time: times[0], s: 0 }, ...marks[i], { time: times.at(-1)!, s: length }]
       let start = 0
       for (let k = left + 1; k <= right; k++) {
         const t = timed
-          ? (times[k - left] - times[0]) / (times.at(-1)! - times[0])
+          ? !marks[i].length || !length ? (times[k - left] - times[0]) / (times.at(-1)! - times[0])
+            : distanceAt(times[k - left], known) / length
           : (k - left) / (right - left)
         const end = length * t
         const point = k === right ? points[i + 1] : atDistance(path, t)

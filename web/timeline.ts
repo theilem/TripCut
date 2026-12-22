@@ -1,5 +1,5 @@
 import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFor } from './dates'
-import type { Clip, Scene } from './types'
+import type { Clip, RouteFix, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas } from './map'
 import { drawBar } from './capture-bar'
@@ -7,6 +7,7 @@ import { chapterPlan, playedLengths, type Chapter } from './chapters'
 import { showPane } from './clips'
 import { checksGPS, describeDoubt, gpsDoubts, type Doubt } from './gps-check'
 import { chooseClip } from './editor'
+import { initGPSPoints, markFixes } from './gps-points'
 import { playsVideo, sideFrames } from './clip-settings'
 
 function timeScale() {
@@ -73,8 +74,8 @@ function reviewChapter(i: number) {
   if (!$('chapterTitleRow').hidden) $('chapterTitle').focus()
 }
 
-function cycleMarkers(button: HTMLElement, matches: Map<Clip, unknown>, review: (i: number) => void) {
-  button.hidden = !matches.size
+function cycleMarkers(button: HTMLElement, matches: { has(c: Clip): boolean }, review: (i: number) => void) {
+  button.hidden = !clips.some((c) => matches.has(c))
   button.onclick = () => {
     const i = clips.findIndex((c, i) => i > editorState.current && matches.has(c))
     const target = i < 0 ? clips.findIndex(c => matches.has(c)) : i
@@ -94,7 +95,7 @@ function rail(model = atlas()) {
     const zone = differingZone(clip)
     if (zone) zones.set(clip, zone)
   }
-  const doubts = checksGPS() ? gpsDoubts() : new Map<Clip, Doubt>()
+  const doubts = checksGPS() ? gpsDoubts() : new Map<Clip | RouteFix, Doubt>()
   cycleMarkers($('nextGPS'), doubts, reviewGPS)
   cycleMarkers($('nextGap'), gaps, reviewGap)
   cycleMarkers($('nextZone'), zones, reviewZone)
@@ -108,6 +109,7 @@ function rail(model = atlas()) {
   $('span').textContent = dated.length ? stampAt(min) + (max > min ? '  –  ' + stampAt(max) : '') : ''
   if (!ordered.length) {
     $('live').hidden = true
+    markFixes(null, pos, doubts)
     return
   }
   const width = Math.max(track.clientWidth - 2, dated.length * 108 + 22, 360)
@@ -160,6 +162,8 @@ function rail(model = atlas()) {
       strip.append(tile)
     })
   }
+  // Points before the first or after the last clip wait in the margins.
+  markFixes(dated.length ? strip : null, (v) => v < min ? 22 : v > max ? width - 22 : X(v), doubts)
   if (unknown.length) {
     const u = document.createElement('div')
     u.className = 'unknown'
@@ -267,6 +271,7 @@ function scrollTimeline(e: WheelEvent) {
 }
 
 function initTimeline() {
+  initGPSPoints()
   $('track').addEventListener('wheel', scrollTimeline, { passive: false })
   new ResizeObserver(() => {
     if (!editorState.busy && movie.hidden) rail()

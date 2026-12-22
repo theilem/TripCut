@@ -85,6 +85,8 @@ interface Controls {
   motion: HTMLSelectElement
   zoomFocus: HTMLSelectElement
   altitudeLine: HTMLSelectElement
+  fixPrevious: HTMLButtonElement
+  fixNext: HTMLButtonElement
   shuffleMotion: HTMLButtonElement
   panZoom: HTMLSelectElement
   liveFile: HTMLInputElement

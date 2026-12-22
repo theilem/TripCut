@@ -6,7 +6,7 @@ import type { Clip, GPS, RouteFix } from './types'
 
 // Find recorded positions that would need an unlikely jump from the shots
 // around them. Phones often reuse an old position for the first photo.
-interface Stop { clip?: Clip; at: GPS; time: number }
+interface Stop { clip?: Clip; fix?: RouteFix; at: GPS; time: number }
 interface Leg { km: number; speed: number; jump: boolean; brisk: boolean }
 export interface Doubt { km: number; minutes: number; other?: Clip; unsure: boolean }
 
@@ -29,7 +29,7 @@ function leg(a: Stop, b: Stop): Leg {
 }
 
 export function gpsDoubts(timeline: Clip[] = clips, fixes: RouteFix[] = routeFixes) {
-  const found = new Map<Clip, Doubt>()
+  const found = new Map<Clip | RouteFix, Doubt>()
   const stops: Stop[] = []
   for (const clip of timeline) {
     const at = clipGPS(clip), time = captureMs(clip)
@@ -38,15 +38,17 @@ export function gpsDoubts(timeline: Clip[] = clips, fixes: RouteFix[] = routeFix
   if (stops.length < 2) return found
   for (const fix of fixes) {
     const time = captureMs(fix)
-    if (Number.isFinite(time)) stops.push({ at: fix.mapLocation ?? fix.gps, time })
+    if (Number.isFinite(time)) stops.push({ fix, at: fix.mapLocation ?? fix.gps, time })
   }
   stops.sort((a, b) => a.time - b.time)
   const legs = stops.slice(1).map((stop, i) => leg(stops[i], stop))
+  const known = ({ clip, fix }: Stop) => !!(clip?.gpsKept || (clip ?? fix)!.mapLocation)
   const mark = (stop: Stop, other: Stop, { km }: Leg, unsure: boolean) => {
     // A position the user placed or confirmed is right.
-    if (!stop.clip || stop.clip.gpsKept || stop.clip.mapLocation) return
+    if (known(stop)) return
     const minutes = Math.abs(stop.time - other.time) / 60000
-    if (!found.has(stop.clip)) found.set(stop.clip, { km, minutes, other: other.clip, unsure })
+    const source = stop.clip ?? stop.fix!
+    if (!found.has(source)) found.set(source, { km, minutes, other: other.clip, unsure })
   }
 
   // There and back again: the shot in between is off.
@@ -71,7 +73,6 @@ export function gpsDoubts(timeline: Clip[] = clips, fixes: RouteFix[] = routeFix
     if (beside.some((k) => (legs[k].jump || legs[k].brisk) && !settled.has(k))) return
     if (!jump.jump && !(jump.brisk && around.length && around.every((one) => one.speed < SLOW))) return
     const [p, a, b, n] = [stops[i - 1], stops[i], stops[i + 1], stops[i + 2]]
-    const known = (stop: Stop) => !!stop.clip && !!(stop.clip.gpsKept || stop.clip.mapLocation)
     const detour = (from: Stop, by: Stop, to: Stop) =>
       distanceKm(from.at, by.at) + distanceKm(by.at, to.at) - distanceKm(from.at, to.at)
     const first = p ? detour(p, a, b) : NaN, second = n ? detour(a, b, n) : NaN
@@ -89,7 +90,7 @@ export function describeDoubt({ km, minutes, other, unsure }: Doubt) {
   const time = minutes < 1 ? 'less than a minute' : Math.round(minutes) + ' min'
   const from = other ? 'clip ' + (clips.indexOf(other) + 1) : 'a GPS-only point'
   return distance + ' from ' + from + ' within ' + time + '.' +
-    (unsure && other ? ' Either of the two positions could be wrong.' : '')
+    (unsure ? ' Either of the two positions could be wrong.' : '')
 }
 
 export function configureGPSCheck(c?: Clip) {

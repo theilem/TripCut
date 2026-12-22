@@ -74,5 +74,5 @@ test('the Map tab explains the doubt and saves the answer', () => {
   assert.equal(element('gpsRow').hidden, true)
   clips[1].gpsKept = true
   assert.equal(JSON.parse(projectState()).clips[1].gpsKept, true)
-  assert.match(describeDoubt({ km: 0.5, minutes: 0.2, unsure: true }), /^500 m from a GPS-only point within less than a minute\.$/)
+  assert.match(describeDoubt({ km: 0.5, minutes: 0.2, unsure: true }), /^500 m from a GPS-only point within less than a minute\. Either/)
 })

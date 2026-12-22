@@ -1,4 +1,4 @@
-import { displayDate, parseDate, tripZone } from './dates'
+import { captureMs, displayDate, parseDate, tripZone, wallTime } from './dates'
 import { mergeFixes } from './route-plan'
 export { mergeFixes } from './route-plan'
 import { openTimelineAlbum } from './review-album'
@@ -479,6 +479,17 @@ export function initPhotos() {
   dialog.oncancel = (e) => {
     e.preventDefault()
     close()
+  }
+  $('gpsNearby').onclick = () => {
+    const time = captureMs(clips[editorState.current])
+    if (!editorState.ready || editorState.busy) return
+    const day = Number.isFinite(time) ? wallTime(time, tripZone).slice(0, 10) : ''
+    for (const { text } of dates) {
+      text.value = day && displayDate(day)
+      text.setCustomValidity('')
+    }
+    $('browsePhotos').click()
+    $('photoHint').textContent = 'Select photos or videos near the time you need, then choose Use GPS only.'
   }
   $('browsePhotos').onclick = () => {
     if (!editorState.ready || editorState.busy) return

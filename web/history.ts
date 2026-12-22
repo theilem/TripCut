@@ -201,7 +201,8 @@ function recordEdit() {
         before.movie.autoZoomFactor !== data.movie.autoZoomFactor
           ? 'map'
           : 'global'
-      label = pane === 'map' ? 'map settings'
+      label = JSON.stringify({ ...before.movie, routeFixes: 0 }) === JSON.stringify({ ...data.movie, routeFixes: 0 }) ? 'GPS-only points'
+        : pane === 'map' ? 'map settings'
         : JSON.stringify(before.movie.music) !== JSON.stringify(data.movie.music) ? 'music' : 'movie settings'
     } else if (!$('globalPane').hidden && before.clips.some((c, i) => c.motionChosen !== data.clips[i].motionChosen ||
       c.motion !== data.clips[i].motion || c.zoomFocus !== data.clips[i].zoomFocus || c.panZoom !== data.clips[i].panZoom)) {

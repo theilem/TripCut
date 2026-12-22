@@ -89,6 +89,16 @@
         </div>
       </div>
       <small id="span"></small>
+      <div id="fixBar" class="row" role="group" aria-label="GPS-only point" hidden>
+        <small id="fixLabel" role="status"></small>
+        <span><button id="fixPrevious" class="light" aria-label="Previous GPS-only point here">‹</button>
+        <small id="fixCount"></small>
+        <button id="fixNext" class="light" aria-label="Next GPS-only point here">›</button></span>
+        <button id="fixAdjust" class="light">Adjust</button>
+        <button id="fixRemove" class="light" title="Remove this GPS-only point (Delete)">Remove point</button>
+        <button id="fixRemoveAll" class="light"></button>
+        <button id="fixClose" class="light" aria-label="Close">✕</button>
+      </div>
       <div id="track"></div>
       <div id="status">
         Choose Browse Photos to import pictures, videos and Live Photos directly from your library.
@@ -337,6 +347,7 @@
             <small id="locationSource"></small>
             <button id="adjustLocation" class="light push">Adjust location</button>
           </div>
+          <button id="gpsNearby" class="light" title="Open Photos on this day. Select items and choose Use GPS only to improve the route and estimates.">Add GPS points from this day…</button>
           <small id="missing" hidden>No GPS for this clip</small>
           <div id="controls">
             <label><input type="checkbox" id="visibleMap" checked /> Show map on this clip</label>
