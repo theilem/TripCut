@@ -28,8 +28,8 @@ test('days start at 04:00 local time, keep calendar numbers and need more than o
   timeline('2026-06-14T10:00:00', '2026-06-14T12:00:00', '2026-06-15T01:30:00',
     '2026-06-17T04:00:00', '2026-06-17T05:00:00', '2026-06-17T06:00:00', '')
   assert.deepEqual(styles(), ['title', 'none', 'none', 'title', 'none', 'none', 'none'])
-  assert.equal(chapterPlan()[0].title, 'Day 1 · 14.06.2026')
-  assert.equal(chapterPlan()[3].title, 'Day 4 · 17.06.2026')
+  assert.equal(chapterPlan()[0].title, 'Day 1')
+  assert.equal(chapterPlan()[3].title, 'Day 4')
   timeline('2026-06-14T10:00:00', '2026-06-15T01:30:00')
   assert.deepEqual(styles(), ['none', 'none'])
   element('chapters').checked = false
@@ -60,7 +60,7 @@ test('a renamed or removed day keeps its choice when earlier clips arrive', () =
   clips.splice(1, 0, photo('early', '2026-06-15T08:00:00'))
   clips.splice(3, 0, photo('first', '2026-06-16T07:00:00'))
   assert.deepEqual(chapterPlan().map((c) => c.style === 'none' ? '' : c.title),
-    ['Day 1 · 14.06.2026', 'Glacier', '', '', ''])
+    ['Day 1', 'Glacier', '', '', ''])
   assert.ok(clips.every((c) => !c.chapter))
 })
 
@@ -140,7 +140,7 @@ test('live playback shows the same fade and title', async () => {
   await settle()
   assert.equal(element('seek').max, '6.5')
   await advance(2000)
-  assert.equal(ctx.text, 'Day 2 · 15.06.2026')
+  assert.equal(ctx.text, 'Day 2')
   assert.equal(ctx.veil, 'rgba(0,0,0,0.5000)')
 })
 

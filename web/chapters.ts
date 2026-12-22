@@ -46,7 +46,7 @@ export function chapterPlan(): Chapter[] {
     const number = day && 'Day ' + (Math.round((Date.parse(day) - Date.parse(first)) / 86400000) + 1)
     const time = day && wallTime(captureMs(c), zoneFor(c)).slice(11, 16)
     const placeholder = !day ? 'New chapter' :
-      auto ? number + ' · ' + displayDate(day) : counts.size > 1 ? number + ' · ' + time : time
+      auto ? number : counts.size > 1 ? number + ' · ' + time : time
     // A title on every short day would interrupt more than it explains.
     const titled = choice?.title || ($('chapterTitles').checked && counts.get(day)! > 2)
     const style = choice?.style ?? (auto ? (titled ? 'title' : 'fade') : 'none')
