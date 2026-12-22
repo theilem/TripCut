@@ -84,6 +84,7 @@ interface Controls {
   length: HTMLInputElement
   motion: HTMLSelectElement
   zoomFocus: HTMLSelectElement
+  altitudeLine: HTMLSelectElement
   shuffleMotion: HTMLButtonElement
   panZoom: HTMLSelectElement
   liveFile: HTMLInputElement
@@ -175,6 +176,7 @@ const apiRoot = document.querySelector<HTMLMetaElement>('meta[name="trip-api"]')
 
 interface Responses {
   'review-motion': { file: string }
+  terrain: (number[] | null)[]
   'upgrade-previews': string[]
   'album-titles': { status: 'ok'; titles: string[] } | { status: 'denied' | 'invalid' }
   'create-album': { status: 'ok' | 'missing' | 'denied' | 'failed' | 'invalid' | 'unknown' }

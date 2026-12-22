@@ -3,6 +3,7 @@ import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
 import { timelineStyle } from './capture-bar'
+import { loadAltitude, showsAltitude } from './altitude'
 import { chapterFrames, endSoundFade, chapterPlan, chapterVeil, drawShade, drawTitle, type Veil } from './chapters'
 import {
   routeFixes,
@@ -139,7 +140,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     clips.map((c) => c.img.src),
     order,
     tripZone, sourceZone, clips.map(c => [c.captureOverride, zoneFor(c)]),
-    clips.map((c) => [c.omitGPS, c.mapLocation, c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds, c.routeLine]),
+    clips.map((c) => [c.omitGPS, c.mapLocation, c.zoom, c.opacity, c.visible, c.mapOffset, c.mapEnd, c.transitionSeconds, c.routeLine, c.altitudeLine]),
     mode(),
     autoZoomFactor(),
     routeFixes,
@@ -168,6 +169,12 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     }
     const drawing = (i: number, part = 0) => task.show(1, (i - start + part) / (clips.length - start),
       'Drawing maps and dates · Clip ' + (i - start + 1) + ' of ' + (clips.length - start))
+    let complete = true
+    if (showsAltitude()) {
+      task.show(1, 0, 'Loading terrain heights…')
+      complete = await task.wait(loadAltitude(true))
+      if (!complete && report) report.altitude = true
+    }
     const m = atlas(),
       endModel = atlas(true),
       layer = canvasFrame()
@@ -227,7 +234,8 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     const rows = order.slice(start), music = musicMix(start)
     let file = await task.wait(
       post(preview ? 'preview' : 'render', JSON.stringify(music ? { clips: rows, music } : rows), task.id))
-    if (preview) {
+    // Try again next time when some terrain was unavailable.
+    if (preview && complete) {
       if (previewFiles.size >= 12) previewFiles.delete(previewFiles.keys().next().value!)
       previewFiles.set(key, file)
     }
@@ -244,13 +252,15 @@ function initRender() {
     movie.pause()
     $('link').hidden = true
     try {
-      const report = { missing: new Set<string>() }
+      const report: Report = { missing: new Set<string>() }
       let file = await renderMovie(false, 0, report)
       $('link').href = apiRoot + file
       $('link').hidden = false
       msg(
         report.missing.size
           ? 'Movie ready. Some Apple Maps images failed to load after retrying. Map detail may be missing.'
+          : report.altitude
+          ? 'Movie ready. Some altitudes are missing because terrain heights could not be loaded.'
           : 'Movie ready. Download before ending the session.'
       )
       $('link').click()

@@ -20,6 +20,7 @@ node "$root/node_modules/typescript/bin/tsc" --noEmit false --module commonjs \
 node --test "$tmp"/tests/*.test.cjs
 python3 -B tests/video_orientation.py
 python3 -B tests/photo_motion.py
+python3 -B tests/terrain.py
 python3 -B tests/hdr_video.py
 python3 -B tests/render_job.py
 python3 -B tests/music_mix.py

@@ -22,6 +22,7 @@ import { setView, configure, cancelMapDrag, screenCanvas, editingEnd } from './m
 import { showPane, stopMotion, drawSource } from './clips'
 import { stopLive, loadLive } from './live-preview'
 import { changed, flush } from './projects'
+import { configureAltitude, loadAltitude, showsAltitude } from './altitude'
 import { assignImportMotion } from './clip-settings'
 import { rail, drawTime } from './timeline'
 import { clipLengths, configureChapter, playedLengths, drawShade, drawTitle, typedVeil, initChapters } from './chapters'
@@ -93,6 +94,7 @@ async function refresh(previousMap: Scene | null = null) {
   edit()
   $('curveRow').hidden = !mode()
   $('timelineStyleRow').hidden = !$('progress').checked
+  configureAltitude(clips[editorState.current])
 
   let v = ++editorState.version,
     c = clips[editorState.current]
@@ -143,8 +145,14 @@ async function refresh(previousMap: Scene | null = null) {
         (a.sheets.length ? '' : finished ? ' · Map unavailable, showing route' : ' · Loading map…')
     }
   }
-  editorState.editScene = progressiveScene(editorState.current, m, repaint)
-  repaint(editorState.editScene)
+  const scene = (editorState.editScene = progressiveScene(editorState.current, m, repaint))
+  repaint(scene)
+  if (showsAltitude())
+    loadAltitude().then(() => {
+      if (v !== editorState.version) return
+      configureAltitude(c)
+      repaint(scene)
+    })
 }
 
 function lock(x: boolean) {

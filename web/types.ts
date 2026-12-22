@@ -40,6 +40,8 @@ export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   opacity?: number
   mapEnd?: View | null
   routeLine?: boolean
+  // Track altitude to the next clip. Unset follows the route line.
+  altitudeLine?: boolean
   transitionSeconds?: number | null
 }
 export interface Media {
@@ -81,7 +83,7 @@ export interface Music {
 }
 export type ZoomFocus =
   | 'left' | 'right' | 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-export type TimelineStyle = 'time' | 'days' | 'day' | 'line'
+export type TimelineStyle = 'time' | 'days' | 'day' | 'line' | 'altitude'
 export interface Movie {
   // Missing means 'time'.
   timelineStyle?: TimelineStyle
@@ -147,6 +149,8 @@ export interface Sheet extends CameraPosition {
 export type Route = { p: Point; s: number }[]
 export interface Report {
   missing: Set<string>
+  // Some terrain heights could not be loaded.
+  altitude?: boolean
 }
 export interface Atlas {
   stops: Clip[]

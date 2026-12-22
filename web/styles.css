@@ -379,6 +379,8 @@ h2 {
 }
 #shuffleMotion { margin-top: 10px; }
 #shuffleMotionHint { display: block; margin: 6px 0 10px; }
+#altitudeRow select { width: 100%; }
+#altitudeRow small { display: block; margin: 6px 0; }
 #opacityRow { margin-top: 10px; }
 #opacityRow label { flex: 1; margin: 0; }
 #opacityRow button { padding: 5px 9px; font-size: 12px; }

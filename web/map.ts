@@ -243,7 +243,7 @@ function segment(a: Point, b: Point, c: Point, d: Point, smooth: boolean, steps:
   return samples
 }
 
-function atDistance(path: Route, t: number) {
+export function atDistance(path: Route, t: number) {
   const s = t * path.at(-1)!.s
   let j = 1
   while (j < path.length - 1 && path[j].s < s) j++

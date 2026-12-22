@@ -14,6 +14,8 @@ from render_job import Cancelled,RenderJob,RenderJobs
 render_jobs=RenderJobs(root)
 from music import Samples,add_music,check_song
 samples=Samples(base/'Music',root)
+from terrain import Terrain
+terrain=Terrain(base/'Terrain')
 def run(*a,timeout=3600):
  return sp.check_output(a,cwd=root,timeout=timeout,stderr=sp.PIPE)
 def extract_frame(src,target,time=0):
@@ -545,6 +547,7 @@ class Handler(BaseHTTPRequestHandler):
     name=secrets.token_hex(8)+'.map.png'
     run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
     return self.reply(dict(file=name))
+   if op=='terrain':return self.reply(terrain.heights(json.loads(self.rfile.read(n))))
    if op=='review-motion':return self.reply(review_motion(json.loads(self.rfile.read(n))))
    if op=='upgrade-previews':return self.reply(upgrade_previews(json.loads(self.rfile.read(n))))
    if op=='album-titles':return self.reply(browse_photos(dict(action='albumTitles')))

@@ -121,6 +121,7 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
   - **Day by day** gives every day an equal segment that fills as its shots appear. A day without shots is thinner.
   - **Current day** shows one day from 06:00 to midnight, with its number in the trip.
   - **Simple line** shows only the days and your position.
+  - **Altitude** draws the ground along the route of the current day, from its first to its last shot, with the height at your position. See [Altitude](#altitude).
 
   **Day by day** and **Current day** start each day at 04:00, like chapters. A trip within one day uses **True time** for both.
 - **Movie → Chapters for new days** marks where a new day starts. It is on for new projects and off in older ones until you enable it. The picture fades through black at the cut while the map and capture timeline stay visible. The movie shows a title such as "Day 3" over the first shot. **Fade duration** sets the length of each fade from 0.2 to 3 seconds. Chapters add time to the movie, so clips keep their full length. With the default of 1 second, a new day adds 2 seconds. A title adds no time. It appears with the picture and stays for up to 2 seconds after the fade, or for half of a shorter clip. During the fades photos keep moving, videos hold their first or last picture in silence, and music continues unless you choose to [fade it](#add-music). A day starts at 04:00 on the clock shown for the clip, so a late evening stays with the day before. Day numbers follow the calendar. Days with one or two clips fade without a title. Turn off **Show day titles** to use plain fades for all days. Titles you type or choose for a clip still appear. A movie from a single day has no automatic chapters.
@@ -143,6 +144,14 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 | Delete | Remove the selected clip immediately while editing |
 | Cmd+Z / Cmd+Shift+Z | Undo / redo, including deletions and clip settings |
 | F / Esc / ? | Toggle fullscreen / return to editing / show shortcuts |
+
+### Altitude
+
+Choose **Movie → Timeline style → Altitude** to draw the ground along your route. TripCut looks up terrain heights along the same line the map uses, including GPS-only points, so photos need no altitude of their own. The line between two shots is an estimate, and the terrain follows it. Bridges, tunnels, cable cars and flights show the ground, and the sea counts as 0 m.
+
+Altitude is tracked wherever the route line to the next clip is shown. **Map → Altitude to next clip** changes this for a single stretch. It works with every map style, including **Off**. If terrain cannot be loaded, the timeline stays flat there and TripCut tries again later.
+
+Heights come from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) by Mapzen on AWS. Its [sources ask for credit](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) when you publish a movie that uses them.
 
 ### Add music
 
@@ -170,7 +179,7 @@ If an editing preview is missing, the project still opens. TripCut recreates pre
 
 Choose **Projects → Delete** and confirm to move the entire saved project folder, including its draft and copied media, to the Mac’s Trash. Other projects and originals in Photos stay intact. To restore a project, use **Put Back** in Finder’s Trash or move the folder back into TripCut/Projects, then reopen Projects.
 
-The editor runs on your Mac. Photos may download media from iCloud and Apple Maps requests online imagery. Use **Offline route** to draw the route without fetching backgrounds. Check visible dates and locations before sharing an export.
+The editor runs on your Mac. Photos may download media from iCloud and Apple Maps requests online imagery. Use **Offline route** to draw the route without fetching backgrounds. The **Altitude** timeline requests the terrain tiles your route crosses, each a few kilometres wide, from Amazon Web Services. It sends no positions, times or media. TripCut keeps these tiles in the `Terrain` folder, which shows the areas you visited. You can delete it at any time. Check visible dates and locations before sharing an export.
 
 ## How it works
 
@@ -182,7 +191,7 @@ The editor runs on your Mac. Photos may download media from iCloud and Apple Map
 | Review | [Grouping and import choices](web/triage.ts), [review grid](web/review.ts), [comparison rounds](web/comparison.ts), [side-by-side view](web/compare-view.ts) and [Photos album creation](web/review-album.ts). |
 | Saving | [Review checkpoints](web/review-import.ts) prepare picks. [History](web/history.ts) and [project UI](web/projects.ts) apply the combined edit after [projects.py](projects.py) saves it with revision checks. |
 | Route | [Route planning](web/route-plan.ts) and [route preview](web/route-review.ts) share [map geometry and cameras](web/map.ts) with playback. See [gestures](web/map-controls.ts), [location adjustments](web/location-editor.ts) and [snapshot cache](web/snapshots.ts). |
-| Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts), [music](web/music.ts), [live song player](web/music-player.ts) [chapters](web/chapters.ts), [editing timeline](web/timeline.ts) and [movie timeline](web/capture-bar.ts). |
+| Editing | [Editor](web/editor.ts), [clips](web/clips.ts), [clip settings](web/clip-settings.ts), [shortcuts](web/shortcuts.ts), [music](web/music.ts), [live song player](web/music-player.ts) [chapters](web/chapters.ts), [editing timeline](web/timeline.ts) and [movie timeline](web/capture-bar.ts) with [altitude](web/altitude.ts) from [terrain tiles](terrain.py). |
 | Playback | [Preview controls](web/preview.ts), [live playback](web/live-preview.ts) and [rendered previews and exports](web/render.ts). |
 
 ## Development

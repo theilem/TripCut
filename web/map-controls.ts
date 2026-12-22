@@ -299,6 +299,10 @@ function initMapControls() {
     const value = $('routeLine').value
     changeClip('routeLine', value === 'auto' ? undefined : value === 'show')
   }
+  $('altitudeLine').onchange = () => {
+    const value = $('altitudeLine').value
+    changeClip('altitudeLine', value === 'auto' ? undefined : value === 'show')
+  }
   $('cutAuto').onclick = () => setTransition(null)
   screenCanvas.addEventListener(
     'wheel',

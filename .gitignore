@@ -3,6 +3,8 @@
 /Media
 # Sample songs stay on this Mac.
 /Music/
+# Downloaded terrain shows which areas a trip visited.
+/Terrain/
 .DS_Store
 __pycache__/
 *.pyc

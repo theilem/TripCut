@@ -238,7 +238,9 @@
             <option value="days">Day by day</option>
             <option value="day">Current day</option>
             <option value="line">Simple line</option>
+            <option value="altitude">Altitude</option>
           </select></label>
+        <small id="altitudeHint" hidden>Ground height along your route, from Mapzen Terrain Tiles. TripCut requests the map areas you crossed and keeps them on this Mac. Turn it off for single stretches under Map.</small>
         <label><input type="checkbox" id="chapters" /> Chapters for new days</label>
         <small>Fades to black between days. Edit a chapter under Clip on the first clip of the day.</small>
         <div id="chapterFadeRow" hidden>
@@ -374,6 +376,16 @@
               <small id="routeLineHint"></small>
             </div>
           </div>
+        </div>
+        <div id="altitudeRow" hidden>
+          <label>Altitude to next clip
+            <select id="altitudeLine" aria-describedby="altitudeLineHint">
+              <option value="auto">Same as route line</option>
+              <option value="show">Track altitude</option>
+              <option value="hide">Do not track</option>
+            </select>
+          </label>
+          <small id="altitudeLineHint"></small>
         </div>
         <small id="hint">Apple Maps uses online map images.</small>
       </div>

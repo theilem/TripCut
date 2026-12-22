@@ -1,6 +1,7 @@
 import { captureMs, displayDate, possibleTimes, tripZone, wallTime, zoneFor } from './dates'
 import { $, clamp, clips, mix } from './core'
 import { shotDay } from './chapters'
+import { heightsOf, legs } from './altitude'
 import type { Clip, TimelineStyle } from './types'
 
 // The capture timeline inside the movie. Every style reads the same trip and
@@ -71,9 +72,9 @@ function stroke(g: CanvasRenderingContext2D, from: number, to: number, color: st
   g.stroke()
 }
 
-function marker(g: CanvasRenderingContext2D, x: number) {
+function marker(g: CanvasRenderingContext2D, x: number, y = LINE) {
   g.beginPath()
-  g.arc(x, LINE, 14, 0, Math.PI * 2)
+  g.arc(x, y, 14, 0, Math.PI * 2)
   g.fillStyle = GOLD
   g.fill()
   g.lineWidth = 4
@@ -102,7 +103,7 @@ function shotMarks(g: CanvasRenderingContext2D, xs: number[], head: number) {
 
 interface Label { x: number; text: string; now?: boolean }
 // Labels keep clear of the date and of each other.
-function labels(g: CanvasRenderingContext2D, items: Label[], stamp?: { x: number; text: string }) {
+function labels(g: CanvasRenderingContext2D, items: Label[], stamp?: { x: number; text: string }, y = LABELS) {
   g.textAlign = 'center'
   const taken: [number, number][] = []
   const put = (x: number, text: string, color: string, font: string, gap: number) => {
@@ -112,7 +113,7 @@ function labels(g: CanvasRenderingContext2D, items: Label[], stamp?: { x: number
     if (taken.some(([from, to]) => x + half + gap > from && x - half - gap < to)) return
     taken.push([x - half, x + half])
     g.fillStyle = color
-    g.fillText(text, x, LABELS)
+    g.fillText(text, x, y)
   }
   if (stamp?.text) put(stamp.x, stamp.text, GOLD, '600 34px -apple-system,sans-serif', 0)
   const small = '500 25px -apple-system,sans-serif'
@@ -121,9 +122,9 @@ function labels(g: CanvasRenderingContext2D, items: Label[], stamp?: { x: number
 }
 
 // Round clock times for a trip within one day.
-function hours({ min, max }: Trip, x: (v: number) => number): Label[] {
+function hours({ min, max }: Trip, x: (v: number) => number, width = RIGHT - LEFT): Label[] {
   const step = [5, 10, 15, 30, 60, 120, 180, 360, 720].map((m) => m * 60000)
-    .find((s) => (s / (max - min)) * (RIGHT - LEFT) >= 170)
+    .find((s) => (s / (max - min)) * width >= 170)
   const items: Label[] = []
   if (!step) return items
   const midnight = possibleTimes(wallTime(min).slice(0, 10) + 'T00:00:00', tripZone)[0] ?? min
@@ -139,6 +140,7 @@ const along = (a: number, b: number, t: number) =>
 export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number, text: string) {
   const all = trip(), { min, max, times, days, dates } = all
   let style = timelineStyle()
+  if (style === 'altitude') return drawAltitude(g, all, a, b, t, text)
   // One day has nothing to compare, and very many days leave no room.
   if (days.length < 2 || (style === 'days' && days.length > 60)) if (style !== 'line') style = 'time'
   const va = captureMs(a), vb = captureMs(b), now = along(va, vb, t)
@@ -220,17 +222,7 @@ function drawDay(g: CanvasRenderingContext2D, { days }: Trip, a: Clip, b: Clip, 
   const head = !other ? x(captureMs(c)) : other === day ? x(along(captureMs(a), captureMs(b), t)) :
     t < 0.5 ? mix(x(captureMs(a)), RIGHT, 2 * t) : mix(from, x(captureMs(b)), 2 * t - 1)
 
-  const count = between(days[0].day, days.at(-1)!.day) + 1
-  g.fillStyle = GOLD
-  g.font = '600 34px -apple-system,sans-serif'
-  const title = 'Day ' + (between(days[0].day, day) + 1)
-  g.fillText(title, LEFT, LINE)
-  const beside = LEFT + g.measureText(title).width + 14
-  g.fillStyle = PALE
-  g.font = '500 25px -apple-system,sans-serif'
-  g.fillText('of ' + count, beside, LINE + 2)
-  g.fillText(displayDate(day), LEFT, LABELS)
-
+  dayTitle(g, days, day, LINE, LABELS)
   stroke(g, from, RIGHT, TRACK, 4)
   stroke(g, from, head, GOLD, 4)
   shotMarks(g, shots.map(x), head)
@@ -240,4 +232,122 @@ function drawDay(g: CanvasRenderingContext2D, { days }: Trip, a: Clip, b: Clip, 
     items.push({ x: mix(from, RIGHT, (hour - open) / (close - open)), text: String(hour % 24).padStart(2, '0') + ':00' })
   // The date already stands on the left, so the marker needs only the time.
   labels(g, items, { x: head, text: text.slice(-5) })
+}
+
+function dayTitle(g: CanvasRenderingContext2D, days: Day[], day: string, top: number, bottom: number) {
+  g.textAlign = 'left'
+  if (days.length > 1) {
+    g.fillStyle = GOLD
+    g.font = '600 34px -apple-system,sans-serif'
+    const title = 'Day ' + (between(days[0].day, day) + 1)
+    g.fillText(title, LEFT, top)
+    const beside = LEFT + g.measureText(title).width + 14
+    g.fillStyle = PALE
+    g.font = '500 25px -apple-system,sans-serif'
+    g.fillText('of ' + (between(days[0].day, days.at(-1)!.day) + 1), beside, top + 2)
+  }
+  g.fillStyle = PALE
+  g.font = '500 25px -apple-system,sans-serif'
+  g.fillText(displayDate(day), LEFT, bottom)
+}
+
+// The ground along the current day's route, from its first to its last shot.
+const BASE = 978, PEAK = 884
+function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, t: number, text: string) {
+  g.fillStyle = 'rgba(7,28,30,.82)'
+  g.beginPath()
+  g.roundRect(60, 856, 1800, 180, 22)
+  g.fill()
+  const c = t < 0.5 ? a : b, day = shotDay(c), from = 480
+  if (!day) return
+  const shots = all.days.find((one) => one.day === day)?.shots ?? []
+  // A day with one shot still needs some room around it.
+  const spare = Math.max(0, 30 * 60000 - (shots.at(-1)! - shots[0])) / 2
+  const open = shots[0] - spare, close = shots.at(-1)! + spare
+  const x = (v: number) => mix(from, RIGHT, (v - open) / (close - open))
+
+  const tracks: { times: number[]; heights: number[] }[] = [], ends = new Map<Clip, number>()
+  for (const leg of legs()) {
+    const heights = heightsOf(leg)
+    if (!heights) continue
+    ends.set(leg.from, heights[0])
+    ends.set(leg.to, heights.at(-1)!)
+    if (leg.end > open && leg.start < close) tracks.push({ times: leg.times, heights })
+  }
+  const inside = tracks.map(({ times, heights }) => crop(times, heights, open, close))
+  const known = inside.flatMap(({ heights }) => heights)
+  // A shot can be known only from a leg that leaves this day.
+  for (const [clip, height] of ends) if (shotDay(clip) === day) known.push(height)
+  const low = Math.min(...known), high = Math.max(...known)
+  // A nearly flat day should look flat instead of magnifying small errors.
+  const span = Math.max(150, high - low)
+  const y = (h?: number) => (h == null || !known.length ? BASE : BASE - 8 - ((h - low) / span) * (BASE - 8 - PEAK))
+
+  const va = captureMs(a), vb = captureMs(b), other = shotDay(t < 0.5 ? b : a)
+  const same = !!other && other === day, now = same ? along(va, vb, t) : captureMs(c)
+  const head = !other || same ? x(now) : t < 0.5 ? mix(x(va), RIGHT, 2 * t) : mix(from, x(vb), 2 * t - 1)
+  const track = same && a !== b ? tracks.find(({ times }) => times[0] === va && times.at(-1) === vb) : undefined
+  const height = !same || a === b ? ends.get(c) : track ? valueAt(track.times, track.heights, now) : undefined
+  const rise = height != null || !same ? y(height) : mix(y(ends.get(a)), y(ends.get(b)), t)
+
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  const line = (to: number, color: string) => {
+    g.lineWidth = 3
+    g.strokeStyle = color
+    g.beginPath()
+    g.moveTo(from, BASE)
+    g.lineTo(to, BASE)
+    g.stroke()
+  }
+  line(RIGHT, TRACK)
+  if (head > from) line(Math.min(head, RIGHT), GOLD)
+  const ground = (until: number, fill: string, edge: string) => {
+    for (const { times, heights } of inside) {
+      const part = crop(times, heights, -Infinity, until)
+      if (part.times.length < 2) continue
+      const path = part.times.map((v, k) => [x(v), y(part.heights[k])] as const)
+      const outline = () => path.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)))
+      g.beginPath()
+      outline()
+      g.lineTo(path.at(-1)![0], BASE)
+      g.lineTo(path[0][0], BASE)
+      g.fillStyle = fill
+      g.fill()
+      g.beginPath()
+      outline()
+      g.lineWidth = 4
+      g.strokeStyle = edge
+      g.stroke()
+    }
+  }
+  ground(Infinity, 'rgba(169,191,188,.22)', AHEAD)
+  ground(open + ((head - from) / (RIGHT - from)) * (close - open), 'rgba(255,193,109,.38)', GOLD)
+  marker(g, clamp(head, from, RIGHT), rise)
+
+  dayTitle(g, all.days, day, 893, 937)
+  if (height != null) {
+    g.fillStyle = GOLD
+    g.font = '600 34px -apple-system,sans-serif'
+    g.fillText(Math.round(height) + ' m', LEFT, LABELS - 14)
+  }
+  labels(g, hours({ ...all, min: open, max: close }, x, RIGHT - from), { x: head, text: text.slice(-5) }, 1011)
+}
+
+// The part of a height line between two times, cut exactly at both.
+export function crop(times: number[], heights: number[], from: number, to: number) {
+  const start = Math.max(from, times[0]), end = Math.min(to, times.at(-1)!)
+  if (!(end > start)) return { times: [], heights: [] }
+  const middle = times.map((_, k) => k).filter((k) => times[k] > start && times[k] < end)
+  return {
+    times: [start, ...middle.map((k) => times[k]), end],
+    heights: [valueAt(times, heights, start), ...middle.map((k) => heights[k]), valueAt(times, heights, end)]
+  }
+}
+
+function valueAt(times: number[], heights: number[], v: number) {
+  let k = 1
+  while (k < times.length - 1 && times[k] < v) k++
+  const width = times[k] - times[k - 1]
+  return mix(heights[k - 1], heights[k], width > 0 ? clamp((v - times[k - 1]) / width, 0, 1) : 1)
 }

@@ -38,6 +38,7 @@ const projectFields = [
   'mapOffset',
   'mapEnd',
   'routeLine',
+  'altitudeLine',
   'transitionSeconds'
 ] as const satisfies readonly (keyof ClipSettings)[]
 
