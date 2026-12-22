@@ -2,6 +2,7 @@ import { tripZone, sourceZone, zoneFor } from './dates'
 import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
+import { chapterFrames, chapterPlan, chapterVeil, drawChapter } from './chapters'
 import {
   routeFixes,
   routeGapKm,
@@ -114,18 +115,6 @@ function renderTask(preview: boolean, linked: boolean) {
 }
 type Task = ReturnType<typeof renderTask>
 
-async function transitionFrames(a: Scene, b: Scene, half: number, task: Task) {
-  await task.wait(prepareCut(a, b, half))
-  const layer = canvasFrame(),
-    frames = []
-  for (let n = 0; n < half * 2; n++) {
-    task.check()
-    drawFrame(layer, a, b, ease((n + 0.5) / (2 * half)))
-    frames.push(await png(layer))
-  }
-  return [new Blob(frames.slice(0, half)), new Blob(frames.slice(half))]
-}
-
 const previewFiles = new Map<string, string>()
 
 async function renderMovie(preview: boolean, start = 0, report: Report | null = null) {
@@ -133,7 +122,9 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
   editorState.frameRequest++
   let order: (ReturnType<typeof settings> & { incoming?: number; outgoing?: number })[] =
     clips.map(settings)
+  const plan = chapterPlan()
   let key = JSON.stringify([
+    plan,
     start,
     clips.map((c) => c.img.src),
     order,
@@ -170,16 +161,12 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
       endModel = atlas(true),
       layer = canvasFrame()
     if (m && endModel) m.report = endModel.report = report
+    const overlays = !!m || $('dates').checked || $('progress').checked
     let a = await task.wait(scene(start, m)),
-      lead = null
-    if (start > 0 && (m || $('dates').checked || $('progress').checked)) {
-      const half = sideFrames(start - 1)
-      if (half) {
-        const prev = await task.wait(scene(start - 1, endModel))
-        const [, incoming] = await transitionFrames(prev, a, half, task)
-        lead = incoming
-        order[start].incoming = half
-      }
+      before: Scene | null = null
+    if (overlays && start > 0 && sideFrames(start - 1)) {
+      before = await task.wait(scene(start - 1, endModel))
+      await task.wait(prepareCut(before, a, sideFrames(start - 1)))
     }
     for (let i = start; i < clips.length; i++) {
       task.check()
@@ -187,34 +174,43 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
       drawFrame(layer, a)
       await task.wait(post(`overlay/${clips[i].id}`, await png(layer)))
       const end = await task.wait(mapMove(a, endModel))
-      // The existing FFmpeg overlay stream can cover both the incoming
-      // transition and the moving portion, leaving the outgoing cut intact.
-      if (end !== a) {
-        const first = order[i].incoming || 0
-        const limit = Math.round(durationOf(a.c) * 30) - sideFrames(i)
-        const parts = lead ? [lead] : []
-        for (let n = first; n < limit; n++) {
+      const next = i + 1 < clips.length ? await task.wait(scene(i + 1, m)) : null
+      const { total, head, tail } = chapterFrames(plan, i)
+      const first = before ? sideFrames(i - 1) : 0,
+        out = overlays && next ? sideFrames(i) : 0,
+        limit = total - out
+      if (next && out) await task.wait(prepareCut(end, next, out))
+      // Nothing moves while a title is held, so its picture can be reused.
+      let held = '', picture: Blob | undefined
+      const frame = async (n: number) => {
+        const veil = chapterVeil(plan, i, n)
+        const state = end === a && n >= first && n < limit ? JSON.stringify(veil ?? null) : ''
+        if (state && state === held) return picture!
+        if (before && n < first) drawFrame(layer, before, a, ease((first + n + 0.5) / (2 * first)))
+        else if (next && n >= limit) drawFrame(layer, end, next, ease((n - limit + 0.5) / (2 * out)))
+        else drawFrame(layer, a, end, end === a ? 0 : ease((n - first) / Math.max(1, limit - first - 1)))
+        drawChapter(layer.getContext('2d')!, veil)
+        held = state
+        return (picture = await png(layer))
+      }
+      // The still overlay covers every frame between these two streams. A
+      // moving map needs its own frames up to the outgoing cut.
+      const incoming = Math.min(limit, end === a ? Math.max(first, head) : limit)
+      const outgoing = Math.min(total - incoming, Math.max(out, tail))
+      for (const [op, from, count] of [['incoming', 0, incoming], ['outgoing', total - outgoing, outgoing]] as const) {
+        if (!count) continue
+        const frames = []
+        for (let n = from; n < from + count; n++) {
           task.check()
-          drawing(i, n / limit)
-          drawFrame(layer, a, end, ease((n - first) / Math.max(1, limit - first - 1)))
-          parts.push(await png(layer))
+          drawing(i, n / total)
+          frames.push(await frame(n))
         }
-        lead = new Blob(parts)
-        order[i].incoming = limit
+        order[i][op] = count
+        await task.wait(post(`${op}/${clips[i].id}`, new Blob(frames)))
       }
-      if (lead) await task.wait(post(`incoming/${a.c.id}`, lead))
-      lead = null
-      if (i + 1 === clips.length) break
-      const b = await task.wait(scene(i + 1, m)),
-        half = sideFrames(i)
-      if (half > 0 && (m || $('dates').checked || $('progress').checked)) {
-        const [outgoing, incoming] = await transitionFrames(end, b, half, task)
-        order[i].outgoing = half
-        order[i + 1].incoming = half
-        await task.wait(post(`outgoing/${clips[i].id}`, outgoing))
-        lead = incoming
-      }
-      a = b
+      if (!next) break
+      before = out ? end : null
+      a = next
     }
     task.show(2, 0, 'Encoding…')
     if (!linked) task.poll()

@@ -4,6 +4,7 @@ import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, tr
 import { png } from './render'
 import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
 import { follow, drawTime } from './timeline'
+import { chapterPlan, chapterVeil, drawChapter } from './chapters'
 import { drawSource, stopMotion, showPane } from './clips'
 import { previewTime } from './preview'
 import { cannotPlay, liveMusic, noteSound, soundKnown } from './music'
@@ -114,6 +115,7 @@ function displayLive(p: Player, time: number) {
   t = ease(clamp(t, 0, 1))
   paintMap(ctx, a, b, t, p)
   drawTime(ctx, a, b, t)
+  drawChapter(ctx, chapterVeil(p.chapters, i, n))
 }
 
 function liveTick() {
@@ -273,6 +275,7 @@ function toggleLive(start: number) {
       return offset
     })
     editorState.live = {
+      chapters: chapterPlan(),
       m: atlas(),
       end: atlas(true),
       scenes: new Map(),

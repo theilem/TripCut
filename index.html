@@ -109,6 +109,15 @@
             <small id="captureSummary"></small>
             <button id="editCapture" class="light push">Edit date &amp; time</button>
           </div>
+          <div id="chapterRow" hidden>
+            <label>Chapter<select id="chapterStyle" aria-describedby="chapterHint">
+                <option value="title">Fade with title</option>
+                <option value="fade">Fade only</option>
+                <option value="none">None</option>
+              </select></label>
+            <label id="chapterTitleRow">Chapter title<input id="chapterTitle" type="text" maxlength="60" autocomplete="off" /></label>
+            <small id="chapterHint"></small>
+          </div>
           <div id="videoTools">
             <label class="row"
               >Speed<select class="push" id="speed">
@@ -206,6 +215,8 @@
         /></label>
         <label><input type="checkbox" checked id="dates" /> Capture date & time</label>
         <label><input type="checkbox" checked id="progress" /> Capture timeline</label>
+        <label><input type="checkbox" id="chapters" /> Chapters for new days</label>
+        <small>Fades to black between days and shows a title. Edit it under Clip on the first clip of the day.</small>
         <small>Individual clip settings override the photo default.</small>
         <div id="music" role="group" aria-labelledby="musicTitle">
           <strong id="musicTitle">Music</strong>

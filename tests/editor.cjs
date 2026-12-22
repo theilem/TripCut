@@ -12,11 +12,15 @@ class Context {
   beginPath() {}
   roundRect() {}
   clip() {}
-  fillText() {}
-  fillRect() {}
+  fillText(text) { this.text = text }
+  measureText() { return { width: 100 } }
+  fillRect() {
+    if (String(this.fillStyle).startsWith('rgba(0,0,0,')) this.veil = this.fillStyle
+  }
   moveTo() {}
   lineTo() {}
   clearRect() {
+    this.veil = this.text = undefined
     this.arcs = []
     this.images = []
     this.paths = []
@@ -72,6 +76,7 @@ function canvas() {
 function overlay(context) {
   const map = context.images.find((image) => image.source.width === 480)?.source.getContext('2d')
   return {
+    ...(context.veil && { veil: context.veil }),
     cursor: context.arcs.find((dot) => dot.radius === 14)?.x,
     routeStart: map?.paths[0][0],
     marker: map?.arcs.find((dot) => dot.color === '#ff991f')?.x
@@ -148,6 +153,7 @@ beforeEach(() => {
   })
   element('locationMode').selectedIndex = 1
   element('progress').checked = true
+  element('chapters').checked = false
   element('rendered').checked = false
   element('curve').checked = true
   element('cursor').dataset.scale = '1000'

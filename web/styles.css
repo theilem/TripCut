@@ -479,6 +479,34 @@ h2 {
   box-shadow: 0 1px 3px #0005;
 }
 #nextGap:hover, .gapBadge:hover { background: #ffb13b; }
+.chapterFlag {
+  position: absolute;
+  left: 3px;
+  top: 38px;
+  max-width: 90px;
+  padding: 3px 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 6px;
+  color: white;
+  background: #6a3f96;
+  font: 700 11px -apple-system, sans-serif;
+  box-shadow: 0 1px 3px #0005;
+}
+#chapterTitle {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 10px;
+  color: inherit;
+  font: 14px -apple-system, sans-serif;
+  background: #f3f4ee;
+  border: 1px solid #d5ddd3;
+  border-radius: 8px;
+}
+.chapterFlag:hover { background: #7d4eac; }
+.chapterFlag[data-style=fade] { color: #4a2a6c; background: #e6d9f3; }
 .tile.active img,
 .tile:focus-visible img {
   outline: 3px solid #148064;

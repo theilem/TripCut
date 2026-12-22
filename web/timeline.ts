@@ -2,6 +2,7 @@ import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFo
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas } from './map'
+import { chapterPlan, type Chapter } from './chapters'
 import { showPane } from './clips'
 import { chooseClip } from './editor'
 import { playsVideo, durationOf, sideFrames } from './clip-settings'
@@ -107,6 +108,13 @@ function reviewZone(i: number) {
   $('editCapture').click()
 }
 
+function reviewChapter(i: number) {
+  showPane('clip')
+  chooseClip(i)
+  $('chapterRow').scrollIntoView({ block: 'nearest' })
+  if (!$('chapterTitleRow').hidden) $('chapterTitle').focus()
+}
+
 function cycleMarkers(button: HTMLElement, matches: Map<Clip, unknown>, review: (i: number) => void) {
   button.hidden = !matches.size
   button.onclick = () => {
@@ -130,6 +138,7 @@ function rail(model = atlas()) {
   }
   cycleMarkers($('nextGap'), gaps, reviewGap)
   cycleMarkers($('nextZone'), zones, reviewZone)
+  const plan = chapterPlan()
   const track = $('track')
   track.replaceChildren()
   const { min, max, pos } = timeScale()
@@ -186,7 +195,7 @@ function rail(model = atlas()) {
       dot.title = stamp(item.c)
       dot.setAttribute('aria-label', 'Select clip ' + (item.i + 1))
       dot.onclick = () => chooseClip(item.i)
-      const tile = tileFor(item, gaps.get(item.c), zones.get(item.c))
+      const tile = tileFor(item, gaps.get(item.c), zones.get(item.c), plan[item.i])
       tile.style.left = left + 'px'
       strip.append(tile)
     })
@@ -196,12 +205,12 @@ function rail(model = atlas()) {
     u.className = 'unknown'
     u.textContent = 'Undated'
     track.append(u)
-    for (let item of unknown) u.append(tileFor(item, gaps.get(item.c), zones.get(item.c)))
+    for (let item of unknown) u.append(tileFor(item, gaps.get(item.c), zones.get(item.c), plan[item.i]))
   }
   cursorAt(ms(clips[editorState.current]))
 }
 
-function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, zone?: string) {
+function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, zone?: string, chapter?: Chapter) {
   const slot = document.createElement('div')
   slot.className = 'tileSlot'
   const tile = document.createElement('button')
@@ -231,6 +240,18 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, z
   }
   if (zone) {
     marker('Zone', 'Edit time zone for clip ' + (i + 1) + ' · GPS ' + zone + ' · Trip ' + tripZone, reviewZone)
+  }
+  if (chapter && chapter.style !== 'none') {
+    const flag = document.createElement('button')
+    const titled = chapter.style === 'title'
+    flag.className = 'chapterFlag'
+    flag.dataset.style = chapter.style
+    flag.textContent = chapter.title === chapter.placeholder
+      ? chapter.title.split(' · ').at(chapter.auto ? 0 : -1)! : chapter.title
+    flag.title = 'Chapter · ' + (titled ? chapter.title : 'Fade without title')
+    flag.setAttribute('aria-label', flag.title + ' · Clip ' + (i + 1))
+    flag.onclick = () => reviewChapter(i)
+    slot.append(flag)
   }
   return slot
 }

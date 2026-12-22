@@ -3,6 +3,7 @@ import { routeFixes, routeGapKm, autoZoomFactor, secs, $, mode, clips, editorSta
 import { gpsZones, sourceZone, fallbackZone, setZones, macZone, updateTripZone } from './dates'
 import { captureOrder } from './route-plan'
 import { currentSong, setSong } from './music'
+import { dayChoices, setDayChoices } from './chapters'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
 
@@ -10,6 +11,7 @@ const projectFields = [
   'id',
   'name',
   'length',
+  'chapter',
   'copiedPhotosId',
   'captureOverride',
   'captureZone',
@@ -75,7 +77,9 @@ function editData(timeline = clips, fixes = routeFixes): Edit {
       hideLongLinks: $('hideLongLinks').checked,
       routeGapKm: routeGapKm(),
       curve: $('curve').checked,
-      music: currentSong()
+      music: currentSong(),
+      chapters: $('chapters').checked || undefined,
+      days: dayChoices()
     },
     clips: timeline.map((c) => ({
       id: c.id,
@@ -173,7 +177,11 @@ function recordEdit() {
       pane = 'global'
     } else if (before.clips.some((c, i) => c.captureOverride !== data.clips[i].captureOverride ||
       c.captureZone !== data.clips[i].captureZone)) label = 'capture time'
-    else if (JSON.stringify(data.movie) !== JSON.stringify(before.movie)) {
+    else if (JSON.stringify(data.movie.days) !== JSON.stringify(before.movie.days) ||
+      before.clips.some((c, i) => JSON.stringify(c.chapter) !== JSON.stringify(data.clips[i].chapter))) {
+      label = 'chapter'
+      pane = 'clip'
+    } else if (JSON.stringify(data.movie) !== JSON.stringify(before.movie)) {
       pane =
         JSON.stringify(before.movie.routeFixes) !== JSON.stringify(data.movie.routeFixes) ||
         before.movie.mode !== data.movie.mode ||
@@ -201,6 +209,7 @@ function recordEdit() {
 function setMovie(opts: Movie, timeline = clips) {
   setZones(opts.tripZone || macZone, opts.sourceZone || macZone, opts.gpsZones, timeline)
   setSong(opts.music)
+  setDayChoices(opts.days)
   $('gpsZones').checked = gpsZones
   $('tripZone').value = fallbackZone
   $('sourceZone').value = sourceZone
@@ -209,7 +218,7 @@ function setMovie(opts: Movie, timeline = clips) {
   $('autoZoom').value = String(Math.log2(opts.autoZoomFactor ?? 1))
   $('seconds').value = String(opts.seconds)
   $('locationMode').selectedIndex = opts.mode
-  for (const key of ['dates', 'progress', 'curve', 'hideLongLinks'] as const) $(key).checked = !!opts[key]
+  for (const key of ['dates', 'progress', 'chapters', 'curve', 'hideLongLinks'] as const) $(key).checked = !!opts[key]
 }
 
 function stepHistory(redo: boolean) {

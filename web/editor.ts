@@ -24,6 +24,7 @@ import { stopLive, loadLive } from './live-preview'
 import { changed, flush } from './projects'
 import { assignImportPans, durationOf } from './clip-settings'
 import { rail, drawTime } from './timeline'
+import { configureChapter, drawTypedTitle, initChapters } from './chapters'
 import { atlas, paintMap, progressiveScene } from './map'
 import { rememberMedia } from './history'
 import { combineLivePhotos, findLivePhotos, pairPhoto } from './live-photo'
@@ -75,6 +76,7 @@ export function repaintPreview(img: HTMLImageElement) {
   drawSource(a.c)
   paintMap(ctx, a, a, 0)
   drawTime(ctx, a, a, 0)
+  drawTypedTitle(ctx)
 }
 
 async function refresh(previousMap: Scene | null = null) {
@@ -106,6 +108,7 @@ async function refresh(previousMap: Scene | null = null) {
     Math.round(clips.reduce((a, x) => a + durationOf(x), 0)) +
     ' s'
   configure(c)
+  configureChapter(editorState.current)
   const m = atlas(editingEnd(c))
   rail(m)
   $('live').hidden = !c
@@ -128,6 +131,7 @@ async function refresh(previousMap: Scene | null = null) {
     drawSource(c)
     paintMap(ctx, a, a, 0)
     drawTime(ctx, a, a, 0)
+    drawTypedTitle(ctx)
     if (mode() === 2 && a.cam?.opacity) {
       $('detail').textContent =
         [stamp(c), coords(c)].join(' · ') +
@@ -286,9 +290,10 @@ function initEditor() {
     if (e.dataTransfer?.files.length) add([...e.dataTransfer.files], true)
     else msg('No photo received. Drag the picture from the Photos library grid.')
   }
-  for (let id of ['dates', 'progress', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
+  for (let id of ['dates', 'progress', 'chapters', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
     $(id).onchange = () => refresh()
   $('remove').onclick = removeClip
+  initChapters(refresh)
 }
 
 export {

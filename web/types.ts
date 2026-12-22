@@ -5,9 +5,15 @@ export interface View {
   zoom?: number | null
   mapOffset?: Point | null
 }
+// Unset fields follow the automatic choice.
+export interface ChapterChoice {
+  title?: string
+  style?: 'title' | 'fade' | 'none'
+}
 export interface ClipSettings extends View, Partial<Record<Edge, number>> {
   // Album export only. Copied media still plays and renders from local files.
   copiedPhotosId?: string
+  chapter?: ChapterChoice
   captureOverride?: string
   captureZone?: string
   omitGPS?: boolean
@@ -65,6 +71,9 @@ export interface Music {
   loop: boolean
 }
 export interface Movie {
+  // Missing in projects made before chapters, which stay unchanged.
+  chapters?: boolean
+  days?: Record<string, ChapterChoice>
   music?: Music
   gpsZones?: boolean
   tripZone?: string
@@ -152,6 +161,7 @@ export interface Scene {
 }
 export type Pair = [Scene, Scene]
 export interface Player {
+  chapters: import('./chapters').Chapter[]
   music?: ReturnType<typeof import('./music').liveMusic>
   m: Atlas | null
   end: Atlas | null
@@ -181,7 +191,7 @@ export interface ZoomEdit {
   clip: Clip
   dirty?: boolean
 }
-export type Gesture = ZoomEdit | { pointer: number } | { importing: true }
+export type Gesture = { typing: true } | ZoomEdit | { pointer: number } | { importing: true }
 export interface EditorState {
   review?: import('./triage').Draft
   current: number

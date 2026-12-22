@@ -149,7 +149,7 @@ async function switchTo(id?: string | null) {
     movie.removeAttribute('src')
     movie.load()
     previewFiles.clear()
-    const opts = doc?.movie ?? { seconds: 3, dates: true, progress: true, mode: 0, curve: true }
+    const opts = doc?.movie ?? { chapters: true, seconds: 3, dates: true, progress: true, mode: 0, curve: true }
     setMovie(opts, restored)
     setSong(opts.music, !!doc?.missingMusic)
     restoreTimeline(restored, doc?.current || 0)

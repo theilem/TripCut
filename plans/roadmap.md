@@ -36,7 +36,11 @@ Record any reproducible issue with synthetic inputs before changing code. Keep p
 
 **Possible improvement** — Flag a suspicious jump followed by a return near the preceding stop. Let the user inspect it and decide whether to exclude it. Preserve legitimate travel and the original metadata. Test sparse samples, equal timestamps, genuine fast travel, missing GPS and dateline crossings. Start in [route-plan.ts](../web/route-plan.ts), [route-review.ts](../web/route-review.ts) and [route tests](../tests/route-review.test.cjs).
 
-### 3. Expand the Photos browser
+### 3. Chapters for sub-trips
+
+Day chapters have shipped in [chapters.ts](../web/chapters.ts). Next, detect sub-trips from a jump that is large for this trip or several days without photos. Treat day trips from one base as a single sub-trip. Open each with a full-screen map card. Then offer place names from Apple as an option, because looking them up sends locations to Apple.
+
+### 4. Expand the Photos browser
 
 The next small feature proposed in [browser stage 2](photos-browser.md) is **Use trip dates**. Fill From and Through from the earliest and latest dated clips. Ignore manual clip order, leave both fields editable and disable the action when all clips are undated. Test same-day trips and date boundaries without UTC shifts. Start in [photos.ts](../web/photos.ts), [dates.ts](../web/dates.ts) and [index.html](../index.html).
 

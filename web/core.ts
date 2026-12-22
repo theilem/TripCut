@@ -90,6 +90,9 @@ interface Controls {
   fill: HTMLInputElement
   seconds: HTMLInputElement
   dates: HTMLInputElement
+  chapters: HTMLInputElement
+  chapterStyle: HTMLSelectElement
+  chapterTitle: HTMLInputElement
   progress: HTMLInputElement
   locationMode: HTMLSelectElement
   locationPhoto: HTMLImageElement
