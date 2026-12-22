@@ -92,6 +92,7 @@ async function refresh(previousMap: Scene | null = null) {
   stopMotion()
   edit()
   $('curveRow').hidden = !mode()
+  $('timelineStyleRow').hidden = !$('progress').checked
 
   let v = ++editorState.version,
     c = clips[editorState.current]
@@ -294,7 +295,7 @@ function initEditor() {
     if (e.dataTransfer?.files.length) add([...e.dataTransfer.files], true)
     else msg('No photo received. Drag the picture from the Photos library grid.')
   }
-  for (let id of ['dates', 'progress', 'chapters', 'chapterTitles', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
+  for (let id of ['dates', 'progress', 'timelineStyle', 'chapters', 'chapterTitles', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
     $(id).onchange = () => refresh()
   $('remove').onclick = removeClip
   initChapters(refresh)

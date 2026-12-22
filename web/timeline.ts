@@ -2,6 +2,7 @@ import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFo
 import type { Clip, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas } from './map'
+import { drawBar } from './capture-bar'
 import { chapterPlan, playedLengths, type Chapter } from './chapters'
 import { showPane } from './clips'
 import { chooseClip } from './editor'
@@ -25,73 +26,23 @@ function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
   const dates = $('dates').checked,
     axis = $('progress').checked
   if (!axis && !dates) return
-  const { min, max, pos } = timeScale()
-  if (!Number.isFinite(min)) return
+  if (!clips.some((c) => Number.isFinite(ms(c)))) return
   const va = ms(a.c),
     vb = ms(b.c),
     now = Number.isFinite(va + vb) ? mix(va, vb, t) : t < 0.5 ? va : vb
-  const valid = Number.isFinite(now),
-    ink = '#0b2627',
-    gold = '#ffc16d'
+  const text = dates && Number.isFinite(now) ? stampAt(now, false, zoneFor(t < 0.5 ? a.c : b.c)) : ''
   g.save()
   g.textBaseline = 'middle'
-  if (axis) {
-    const x = (v: number) => 100 + 1720 * pos(v)
+  if (axis) drawBar(g, a.c, b.c, t, text)
+  else if (text) {
+    g.font = '600 34px -apple-system,sans-serif'
     g.fillStyle = 'rgba(7,28,30,.82)'
     g.beginPath()
-    g.roundRect(60, 924, 1800, 112, 22)
+    g.roundRect(60, 941, 394, 86, 18)
     g.fill()
-    g.lineWidth = 4
-    g.strokeStyle = '#77918e'
-    g.beginPath()
-    g.moveTo(100, 960)
-    g.lineTo(1820, 960)
-    g.stroke()
-    if (valid) {
-      g.strokeStyle = gold
-      g.beginPath()
-      g.moveTo(100, 960)
-      g.lineTo(x(now), 960)
-      g.stroke()
-    }
-    for (const c of clips)
-      if (Number.isFinite(ms(c))) {
-        g.beginPath()
-        g.arc(x(ms(c)), 960, 8, 0, Math.PI * 2)
-        g.fillStyle = ms(c) <= now ? gold : 'white'
-        g.fill()
-        g.lineWidth = 2
-        g.strokeStyle = ink
-        g.stroke()
-      }
-    if (valid) {
-      g.beginPath()
-      g.arc(x(now), 960, 14, 0, Math.PI * 2)
-      g.fillStyle = gold
-      g.fill()
-      g.lineWidth = 4
-      g.strokeStyle = 'white'
-      g.stroke()
-    }
-    g.fillStyle = '#d5e5e2'
-    g.font = '500 25px -apple-system,sans-serif'
-    if (min !== max) {
-      g.fillText(stampAt(min), 100, 1002)
-      g.textAlign = 'right'
-      g.fillText(stampAt(max), 1820, 1002)
-    }
-  }
-  if (dates && valid) {
-    g.font = '600 34px -apple-system,sans-serif'
-    if (!axis) {
-      g.fillStyle = 'rgba(7,28,30,.82)'
-      g.beginPath()
-      g.roundRect(60, 941, 394, 86, 18)
-      g.fill()
-    }
-    g.textAlign = axis ? 'center' : 'left'
-    g.fillStyle = axis ? gold : 'white'
-    g.fillText(stampAt(now, false, zoneFor(t < 0.5 ? a.c : b.c)), axis ? 960 : 88, axis ? 1001 : 984)
+    g.textAlign = 'left'
+    g.fillStyle = 'white'
+    g.fillText(text, 88, 984)
   }
   g.restore()
 }

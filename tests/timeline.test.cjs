@@ -5,9 +5,13 @@ const { drawTime, follow } = require('../build/timeline')
 const { sideFrames } = require('../build/clip-settings')
 
 function axis(a, b, t) {
-  const g = new Context()
+  // Shot marks are short, wide strokes in the colour of shots still to come.
+  const g = new Context(), marks = []
+  let from = 0
+  g.moveTo = (x) => { from = x }
+  g.lineTo = () => { if (g.strokeStyle === '#a9bfbc') marks.push(from) }
   drawTime(g, { c: clips[a] }, { c: clips[b] }, t)
-  return g.arcs.map((dot) => dot.x)
+  return [...marks, ...g.arcs.map((dot) => dot.x)]
 }
 
 function cursor(time) {
@@ -20,7 +24,7 @@ test('capture gaps determine overlay spacing, independent of clip length or orde
   clips[0].length = 10
   assert.deepEqual(axis(0, 1, 0.5), [100, 530, 1820, 315])
   clips.reverse()
-  assert.deepEqual(axis(0, 1, 0.5), [1820, 530, 100, 1175])
+  assert.deepEqual(axis(0, 1, 0.5), [100, 530, 1820, 1175])
 })
 
 test('the cursor lingers, eases through the cut and never reverses', () => {
@@ -59,7 +63,7 @@ test('instant cuts, very short clips and long requested transitions stay within 
 test('identical timestamps center the cursor and undated clips hide it', () => {
   clips[1].date = clips[0].date
   clips[2].date = ''
-  assert.deepEqual(axis(0, 1, 0.5), [960, 960, 960])
+  assert.deepEqual(axis(0, 1, 0.5), [960, 960])
   near(cursor(1), 0.5)
   assert.equal(cursor(8), null)
   for (const c of clips) c.date = ''
@@ -177,7 +181,7 @@ test('movie GPS setting persists and changes the overlay clock without moving th
   movie.routeFixes = Array.from({length:5}, () => ({date:clips[0].date,gps:[40.72,-74]}))
   const g = new Context()
   let stamp
-  g.fillText = text => { stamp = text }
+  g.fillText = text => { if (text.length > 6) stamp = text }
   const draw = () => drawTime(g,{c:clips[0]},{c:clips[0]},0)
   setMovie(movie)
   draw()

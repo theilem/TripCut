@@ -1,7 +1,7 @@
 import { captureMs, displayDate, wallTime, zoneFor } from './dates'
 import { $, clamp, clips, ease, editorState, mix, movie } from './core'
 import { durationOf, two } from './clip-settings'
-import type { ChapterChoice } from './types'
+import type { ChapterChoice, Clip } from './types'
 
 // A late evening still belongs to the day it started on.
 const dayStart = 4 * 3600000
@@ -27,12 +27,14 @@ export function setDayChoices(choices?: Record<string, ChapterChoice>) {
   days = { ...choices }
 }
 
+export function shotDay(c: Clip) {
+  const ms = captureMs(c)
+  return Number.isFinite(ms) ? wallTime(ms - dayStart, zoneFor(c)).slice(0, 10) : ''
+}
+
 export function chapterPlan(): Chapter[] {
   if (!$('chapters').checked) return []
-  const dates = clips.map((c) => {
-    const ms = captureMs(c)
-    return Number.isFinite(ms) ? wallTime(ms - dayStart, zoneFor(c)).slice(0, 10) : ''
-  })
+  const dates = clips.map(shotDay)
   const counts = new Map<string, number>()
   for (const day of dates) if (day) counts.set(day, (counts.get(day) ?? 0) + 1)
   const first = dates.find(Boolean) ?? ''

@@ -215,6 +215,12 @@
         /></label>
         <label><input type="checkbox" checked id="dates" /> Capture date & time</label>
         <label><input type="checkbox" checked id="progress" /> Capture timeline</label>
+        <label id="timelineStyleRow">Timeline style<select id="timelineStyle">
+            <option value="time">True time</option>
+            <option value="days">Day by day</option>
+            <option value="day">Current day</option>
+            <option value="line">Simple line</option>
+          </select></label>
         <label><input type="checkbox" id="chapters" /> Chapters for new days</label>
         <small>Fades to black between days. Edit a chapter under Clip on the first clip of the day.</small>
         <div id="chapterFadeRow" hidden>

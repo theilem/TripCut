@@ -91,6 +91,7 @@ interface Controls {
   seconds: HTMLInputElement
   dates: HTMLInputElement
   chapters: HTMLInputElement
+  timelineStyle: HTMLSelectElement
   chapterStyle: HTMLSelectElement
   chapterTitle: HTMLInputElement
   chapterFade: HTMLInputElement

@@ -1,0 +1,243 @@
+import { captureMs, displayDate, possibleTimes, tripZone, wallTime, zoneFor } from './dates'
+import { $, clamp, clips, mix } from './core'
+import { shotDay } from './chapters'
+import type { Clip, TimelineStyle } from './types'
+
+// The capture timeline inside the movie. Every style reads the same trip and
+// draws on the same panel, so live playback, previews and exports agree.
+const LEFT = 100, RIGHT = 1820, LINE = 959, LABELS = 1002
+const GOLD = '#ffc16d', AHEAD = '#a9bfbc', TRACK = '#5f7c79', PALE = '#d5e5e2', INK = '#0b2627'
+const MERGE = 24 // Shots closer together than this share one mark.
+const HOUR = 3600000
+
+interface Day { day: string; shots: number[] }
+interface Trip {
+  min: number
+  max: number
+  times: number[]
+  days: Day[]
+  dates: { from: number; day: string }[]
+}
+
+export const timelineStyle = (): TimelineStyle => ($('timelineStyle').value || 'time') as TimelineStyle
+
+const nextDay = (day: string) => new Date(Date.parse(day) + 24 * HOUR).toISOString().slice(0, 10)
+const between = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / (24 * HOUR))
+const short = (day: string) => displayDate(day).slice(0, 6)
+
+let known: { key: string; trip: Trip } | undefined
+// Finding days is slow and playback asks for every frame.
+export function trip(): Trip {
+  const dated = clips.map((c) => ({ v: captureMs(c), zone: zoneFor(c), c })).filter(({ v }) => Number.isFinite(v))
+  const key = tripZone + '|' + dated.map(({ v, zone }) => v + zone).join()
+  if (known?.key === key) return known.trip
+  dated.sort((a, b) => a.v - b.v)
+  const times = dated.map(({ v }) => v)
+  const min = times[0] ?? NaN, max = times.at(-1) ?? NaN
+  const shots = new Map<string, number[]>()
+  for (const { v, c } of dated) {
+    const day = shotDay(c)
+    shots.set(day, [...(shots.get(day) ?? []), v])
+  }
+  const found = [...shots.keys()].sort()
+  // Keep days without shots, unless the trip is spread over months.
+  const all: string[] = []
+  if (found.length && between(found[0], found.at(-1)!) < 31)
+    for (let day = found[0]; day <= found.at(-1)!; day = nextDay(day)) all.push(day)
+  const days = (all.length ? all : found).map((day) => ({ day, shots: shots.get(day) ?? [] }))
+
+  const dates: Trip['dates'] = []
+  if (times.length) {
+    const last = wallTime(max).slice(0, 10)
+    let day = wallTime(min).slice(0, 10)
+    dates.push({ from: min, day })
+    while (day < last && dates.length < 400) {
+      day = nextDay(day)
+      const from = possibleTimes(day + 'T00:00:00', tripZone)[0]
+      if (from != null && from <= max) dates.push({ from, day })
+    }
+  }
+  known = { key, trip: { min, max, times, days, dates } }
+  return known.trip
+}
+
+function stroke(g: CanvasRenderingContext2D, from: number, to: number, color: string, width: number) {
+  g.lineCap = 'round'
+  g.lineWidth = width
+  g.strokeStyle = color
+  g.beginPath()
+  g.moveTo(from, LINE)
+  g.lineTo(to, LINE)
+  g.stroke()
+}
+
+function marker(g: CanvasRenderingContext2D, x: number) {
+  g.beginPath()
+  g.arc(x, LINE, 14, 0, Math.PI * 2)
+  g.fillStyle = GOLD
+  g.fill()
+  g.lineWidth = 4
+  g.strokeStyle = 'white'
+  g.stroke()
+}
+
+// Join shots taken close together, so marks never overlap.
+export function merged(xs: number[]): [number, number][] {
+  const marks: [number, number][] = []
+  for (const x of xs) {
+    const last = marks.at(-1)
+    if (last && x - last[1] < MERGE) last[1] = x
+    else marks.push([x, x])
+  }
+  return marks
+}
+
+function shotMarks(g: CanvasRenderingContext2D, xs: number[], head: number) {
+  for (const [from, to] of merged(xs)) {
+    stroke(g, from, to + 0.1, INK, 18)
+    stroke(g, from, to + 0.1, AHEAD, 14)
+    if (from <= head) stroke(g, from, Math.min(to, head) + 0.1, GOLD, 14)
+  }
+}
+
+interface Label { x: number; text: string; now?: boolean }
+// Labels keep clear of the date and of each other.
+function labels(g: CanvasRenderingContext2D, items: Label[], stamp?: { x: number; text: string }) {
+  g.textAlign = 'center'
+  const taken: [number, number][] = []
+  const put = (x: number, text: string, color: string, font: string, gap: number) => {
+    g.font = font
+    const half = g.measureText(text).width / 2
+    x = clamp(x, LEFT + half, RIGHT - half)
+    if (taken.some(([from, to]) => x + half + gap > from && x - half - gap < to)) return
+    taken.push([x - half, x + half])
+    g.fillStyle = color
+    g.fillText(text, x, LABELS)
+  }
+  if (stamp?.text) put(stamp.x, stamp.text, GOLD, '600 34px -apple-system,sans-serif', 0)
+  const small = '500 25px -apple-system,sans-serif'
+  for (const { x, text } of items.filter((item) => item.now)) put(x, text, GOLD, small, 24)
+  for (const { x, text } of items.filter((item) => !item.now)) put(x, text, PALE, small, 24)
+}
+
+// Round clock times for a trip within one day.
+function hours({ min, max }: Trip, x: (v: number) => number): Label[] {
+  const step = [5, 10, 15, 30, 60, 120, 180, 360, 720].map((m) => m * 60000)
+    .find((s) => (s / (max - min)) * (RIGHT - LEFT) >= 170)
+  const items: Label[] = []
+  if (!step) return items
+  const midnight = possibleTimes(wallTime(min).slice(0, 10) + 'T00:00:00', tripZone)[0] ?? min
+  for (let v = midnight + Math.ceil((min - midnight) / step) * step; v <= max; v += step)
+    items.push({ x: x(v), text: wallTime(v).slice(11, 16) })
+  return items
+}
+
+// Position of a cut between two clips, or of the only dated one.
+const along = (a: number, b: number, t: number) =>
+  Number.isFinite(a + b) ? mix(a, b, t) : t < 0.5 ? a : b
+
+export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number, text: string) {
+  const all = trip(), { min, max, times, days, dates } = all
+  let style = timelineStyle()
+  // One day has nothing to compare, and very many days leave no room.
+  if (days.length < 2 || (style === 'days' && days.length > 60)) if (style !== 'line') style = 'time'
+  const va = captureMs(a), vb = captureMs(b), now = along(va, vb, t)
+  const x = (v: number) => (max === min ? (LEFT + RIGHT) / 2 : mix(LEFT, RIGHT, (v - min) / (max - min)))
+
+  g.fillStyle = 'rgba(7,28,30,.82)'
+  g.beginPath()
+  g.roundRect(60, 924, 1800, 112, 22)
+  g.fill()
+  if (style === 'days') return drawDays(g, all, a, b, t, text)
+  if (style === 'day') return drawDay(g, all, a, b, t, text)
+
+  const head = x(now), valid = Number.isFinite(now)
+  const lines = dates.slice(1).map(({ from }) => x(from)).filter((at, i, xs) => !i || at - xs[i - 1] >= 14)
+  stroke(g, LEFT, RIGHT, TRACK, 4)
+  if (valid) stroke(g, LEFT, head, GOLD, 4)
+  if (style === 'line') {
+    for (const at of lines) stroke(g, at, at + 0.1, at <= head ? GOLD : AHEAD, 14)
+    if (valid) marker(g, head)
+    labels(g, max > min ? [{ x: LEFT, text: stampFull(min) }, { x: RIGHT, text: stampFull(max) }] : [],
+      { x: (LEFT + RIGHT) / 2, text })
+    return
+  }
+  g.lineWidth = 3
+  g.strokeStyle = TRACK
+  for (const at of lines) {
+    g.beginPath()
+    g.moveTo(at, LINE - 19)
+    g.lineTo(at, LINE + 19)
+    g.stroke()
+  }
+  shotMarks(g, times.map(x), valid ? head : -Infinity)
+  if (valid) marker(g, head)
+  const today = valid ? wallTime(now).slice(0, 10) : ''
+  labels(g, dates.length < 2 ? hours(all, x) : dates.map(({ from, day }, i) => ({
+    x: (x(from) + x(dates[i + 1]?.from ?? max)) / 2, text: short(day), now: day === today
+  })), { x: head, text: valid ? text : '' })
+}
+
+const stampFull = (v: number) => displayDate(wallTime(v)) + ' ' + wallTime(v).slice(11, 16)
+
+// One equal segment per day, filled as its shots are shown.
+function drawDays(g: CanvasRenderingContext2D, { days }: Trip, a: Clip, b: Clip, t: number, text: string) {
+  const space = Math.min(20, 400 / days.length), width = (RIGHT - LEFT - space * (days.length - 1)) / days.length
+  const start = (i: number) => LEFT + i * (width + space)
+  const index = (c: Clip) => days.findIndex(({ day }) => day === shotDay(c))
+  const reach = (c: Clip) => {
+    const i = index(c), v = captureMs(c)
+    if (i < 0) return NaN
+    const { shots } = days[i]
+    return start(i) + (width * shots.filter((shot) => shot <= v).length) / shots.length
+  }
+  const head = along(reach(a), reach(b), t), valid = Number.isFinite(head)
+  days.forEach(({ shots }, i) => {
+    // Round ends stay inside the segment. A day without shots is thinner.
+    const size = shots.length ? 16 : 6, inset = Math.min(8, width / 2)
+    const from = start(i) + inset, to = Math.max(from + 0.1, start(i) + width - inset)
+    stroke(g, from, to, TRACK, size)
+    if (valid && head > start(i)) stroke(g, from, clamp(head - inset, from + 0.1, to), GOLD, size)
+  })
+  const middle = (c: Clip) => (index(c) < 0 ? NaN : start(index(c)) + width / 2)
+  const today = index(t < 0.5 ? a : b)
+  labels(g, days.map(({ day }, i) => ({ x: start(i) + width / 2, text: short(day), now: i === today })),
+    { x: along(middle(a), middle(b), t), text: valid ? text : '' })
+}
+
+// The current day on its own, from morning to midnight.
+function drawDay(g: CanvasRenderingContext2D, { days }: Trip, a: Clip, b: Clip, t: number, text: string) {
+  const c = t < 0.5 ? a : b, day = shotDay(c), from = 480
+  g.textAlign = 'left'
+  if (!day) return labels(g, [], undefined)
+  const zone = zoneFor(c), midnight = possibleTimes(day + 'T00:00:00', zone)[0] ?? captureMs(c)
+  const clock = (v: number) => (v - midnight) / HOUR
+  const shots = days.find((one) => one.day === day)?.shots ?? []
+  const open = Math.min(6, Math.floor(clock(shots[0]))), close = Math.max(24, Math.ceil(clock(shots.at(-1)!)))
+  const x = (v: number) => mix(from, RIGHT, (clock(v) - open) / (close - open))
+  // Between two days the marker leaves on the right and returns on the left.
+  const other = shotDay(t < 0.5 ? b : a)
+  const head = !other ? x(captureMs(c)) : other === day ? x(along(captureMs(a), captureMs(b), t)) :
+    t < 0.5 ? mix(x(captureMs(a)), RIGHT, 2 * t) : mix(from, x(captureMs(b)), 2 * t - 1)
+
+  const count = between(days[0].day, days.at(-1)!.day) + 1
+  g.fillStyle = GOLD
+  g.font = '600 34px -apple-system,sans-serif'
+  const title = 'Day ' + (between(days[0].day, day) + 1)
+  g.fillText(title, LEFT, LINE)
+  const beside = LEFT + g.measureText(title).width + 14
+  g.fillStyle = PALE
+  g.font = '500 25px -apple-system,sans-serif'
+  g.fillText('of ' + count, beside, LINE + 2)
+  g.fillText(displayDate(day), LEFT, LABELS)
+
+  stroke(g, from, RIGHT, TRACK, 4)
+  stroke(g, from, head, GOLD, 4)
+  shotMarks(g, shots.map(x), head)
+  marker(g, head)
+  const items: Label[] = []
+  for (let hour = Math.ceil(open / 6) * 6; hour <= close; hour += 6)
+    items.push({ x: mix(from, RIGHT, (hour - open) / (close - open)), text: String(hour % 24).padStart(2, '0') + ':00' })
+  // The date already stands on the left, so the marker needs only the time.
+  labels(g, items, { x: head, text: text.slice(-5) })
+}

@@ -72,7 +72,10 @@ export interface Music {
   // Falls and rises with the picture at each chapter.
   chapterFades?: boolean
 }
+export type TimelineStyle = 'time' | 'days' | 'day' | 'line'
 export interface Movie {
+  // Missing means 'time'.
+  timelineStyle?: TimelineStyle
   // Missing in projects made before chapters, which stay unchanged.
   chapters?: boolean
   chapterFade?: number
