@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { newDraft, moments, reviewSummary, importPlan, upgradeGroups } = require('../build/triage')
+const { newDraft, moments, reviewSummary, importPlan, upgradeGroups, neighbours } = require('../build/triage')
 
 function shot(n, gps = [60, 10]) {
   return {
@@ -343,4 +343,39 @@ test('review steps through standalone photos, videos and pairs without revisitin
   assert.deepEqual(startRound(marked.shots).pair, ['4'])
   groups[2].forEach(s => s.decision = 'keep')
   assert.deepEqual(target('4'), [])
+})
+
+test('neighbouring moments show times, gaps and picks from the side facing the current shots', () => {
+  const day = 86400
+  const rows = [0, 60, 120, 1000, 1010, 5600, 5600 + 2 * day].map(n => shot(n))
+  const { shots } = newDraft(rows.map(s => s.id), rows, false)
+  assert.deepEqual(moments(shots).map(g => g.length), [3, 2, 1, 1])
+  const ids = list => list.map(s => s.id)
+  let { previous, next } = neighbours(shots, ['1000', '1010'])
+  assert.deepEqual([previous.time, previous.gap, previous.status], ['00:00–00:02', '15 min earlier', 'Undecided'])
+  assert.deepEqual([next.time, next.gap, next.status], ['01:33', '1 h 17 min later', 'Undecided'])
+  assert.deepEqual(ids(previous.shots), ['60', '120'])
+
+  // Picks stand for the moment. A moment without any still shows what it was.
+  shots[0].decision = 'keep'
+  shots[5].decision = 'skip'
+  ;({ previous, next } = neighbours(shots, ['1000']))
+  assert.deepEqual([ids(previous.shots), previous.status], [['0'], '1 of 3 kept'])
+  assert.deepEqual([ids(next.shots), next.status], [['5600'], 'No picks'])
+
+  // Other days need a date, and the outermost moments have no neighbour.
+  next = neighbours(shots, ['5600']).next
+  assert.deepEqual([next.time, next.gap], ['03.01.2026 01:33', '2 days later'])
+  assert.equal(neighbours(shots, ['0']).previous, undefined)
+  assert.equal(neighbours(shots, [String(5600 + 2 * day)]).next, undefined)
+  // Comparing across moments looks outside both shots.
+  ;({ previous, next } = neighbours(shots, ['1000', '5600']))
+  assert.deepEqual([ids(previous.shots), ids(next.shots)], [['0'], [String(5600 + 2 * day)]])
+  assert.deepEqual(neighbours(shots, ['unknown']), {})
+})
+
+test('undated neighbours have no gap', () => {
+  const { shots } = newDraft(['0', 'missing'], [shot(0)], false)
+  const { next } = neighbours(shots, ['0'])
+  assert.deepEqual([next.time, next.gap], ['Undated', ''])
 })

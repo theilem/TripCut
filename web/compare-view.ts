@@ -1,6 +1,6 @@
 import { localDate } from './dates'
 import { $, apiRoot, post, secs } from './core'
-import { reviewSummary, type Shot, type Draft } from './triage'
+import { neighbours, reviewSummary, type Neighbour, type Shot, type Draft } from './triage'
 import type { Choice } from './comparison'
 
 const recordings = new Map<string, string>()
@@ -110,10 +110,31 @@ export function comparisonView(actions: Actions) {
     }
   })
 
+  function showNeighbour(panel: HTMLElement, title: string, end: string, moment: Neighbour | undefined, missing: Set<string>) {
+    const text = document.createElement('div')
+    const lines = moment ? [title, moment.time, moment.gap, moment.status] : [end]
+    lines.filter(Boolean).forEach((line, i) => {
+      const row = document.createElement(moment && i === 1 ? 'strong' : 'small')
+      row.textContent = line
+      text.append(row)
+    })
+    const pictures = (moment?.shots ?? []).filter(shot => !missing.has(shot.id)).map(shot => {
+      const img = new Image()
+      img.alt = ''
+      img.dataset.id = shot.id
+      return img
+    })
+    panel.dataset.empty = String(moment?.status === 'No picks')
+    panel.replaceChildren(...pictures, text)
+    pictures.forEach(img => thumbs.observe(img))
+  }
+
   function close() {
     dialog.close()
     thumbs.disconnect()
     strip.replaceChildren()
+    $('comparePrevious').replaceChildren()
+    $('compareNext').replaceChildren()
     pair.replaceChildren()
     large.clear()
     fit()
@@ -244,6 +265,10 @@ export function comparisonView(actions: Actions) {
       load().catch(() => { caption.textContent = name + ' · Preview unavailable' })
     }
     if (!finished) transform()
+    // A round of picks can span the trip, so follow the photos on screen.
+    const around = neighbours(draft.shots, round.pair.length ? round.pair : all.map(s => s.id))
+    showNeighbour($('comparePrevious'), 'Previous moment', 'First moment', around.previous, missing)
+    showNeighbour($('compareNext'), 'Next moment', 'Last moment', around.next, missing)
     const scroll = strip.scrollLeft
     strip.replaceChildren()
     const upcoming = new Set(finished ? [] : round.ids.slice(round.seen))

@@ -1,4 +1,4 @@
-import { captureMs, localDate } from './dates'
+import { captureMs, displayDate, localDate } from './dates'
 import { captureOrder } from './route-plan'
 import type { GPS, RouteFix, Source } from './types'
 
@@ -106,6 +106,55 @@ export function moments(shots: Shot[], legacy = false) {
     else group.push(shot)
   }
   return groups
+}
+
+export interface Neighbour {
+  shots: Shot[]
+  time: string
+  gap: string
+  status: string
+}
+
+function span(ms: number) {
+  const minutes = Math.round(ms / 60000)
+  if (ms < 60000) return Math.floor(ms / 1000) + ' s'
+  if (minutes < 60) return minutes + ' min'
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return hours + ' h' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '')
+  const days = Math.round(hours / 24)
+  return days + (days === 1 ? ' day' : ' days')
+}
+
+// Describe the moments on both sides of the shots being compared, so the gap
+// left by dropping them is visible. Shots come from the side facing them.
+export function neighbours(shots: Shot[], ids: string[]) {
+  const groups = moments(shots)
+  const wanted = new Set(ids)
+  const inside = groups.flatMap((group, i) => group.some(s => wanted.has(s.id)) ? [i] : [])
+  function describe(index: number, edge: Shot, before: boolean): Neighbour | undefined {
+    const group = groups[index]
+    if (!group) return
+    const near = before ? group.at(-1)! : group[0]
+    const kept = group.filter(s => s.decision === 'keep')
+    const open = group.filter(s => s.decision === 'undecided')
+    const choices = kept.length ? kept : open.length ? open : group
+    const start = localDate(group[0]), end = localDate(group.at(-1)!)
+    const from = start.slice(11, 16), to = end.slice(11, 16)
+    const day = start.slice(0, 10) === localDate(edge).slice(0, 10) ? '' : displayDate(start) + ' '
+    const ms = before ? captureMs(edge) - captureMs(near) : captureMs(near) - captureMs(edge)
+    return {
+      shots: before ? choices.slice(-2) : choices.slice(0, 2),
+      time: from ? day + from + (to && to !== from ? '–' + to : '') : 'Undated',
+      gap: ms >= 0 ? span(ms) + (before ? ' earlier' : ' later') : '',
+      status: kept.length ? kept.length + ' of ' + group.length + ' kept' : open.length ? 'Undecided' : 'No picks'
+    }
+  }
+  if (!inside.length) return {}
+  const first = inside[0], last = inside.at(-1)!
+  return {
+    previous: describe(first - 1, groups[first][0], true),
+    next: describe(last + 1, groups[last].at(-1)!, false)
+  }
 }
 
 export function reviewSummary(shots: Shot[], seconds: number) {
