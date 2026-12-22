@@ -35,7 +35,7 @@ test('moment boundaries use the first shot and do not chain through time or dist
   assert.deepEqual(sizes([shot(0, null), shot(120, null), shot(121, null)]), [2, 1])
   assert.deepEqual(
     sizes([shot(0), { ...shot(1), video: true }, shot(2), { ...shot(3), date: '' }]),
-    [1, 1, 1, 1]
+    [3, 1]
   )
   assert.deepEqual(
     sizes([shot(0), { ...shot(1), boundary: true }, { ...shot(200), boundary: false }]),
@@ -392,4 +392,63 @@ test('visiting a moment compares undecided shots or reopens its finished picks',
   // Its picks can still be compared, with the skipped shots in the filmstrip.
   const next = repeatRound(round, group, new Set())
   assert.deepEqual([next.pair, next.pool, next.visited], [['0', '3'], round.pool, undefined])
+})
+
+test('moments say whether they contain photos, a video or both', () => {
+  const { contents } = require('../build/triage')
+  const video = { ...shot(1), video: true, duration: 68.4 }
+  assert.equal(contents([video]), 'Video · 1:08')
+  assert.equal(contents([shot(0)]), '1 photo')
+  assert.equal(contents([shot(0), shot(2), video]), '2 photos + 1 video')
+  assert.equal(contents([video, video]), '2 videos')
+  const { shots } = newDraft(['0', '1', '2'], [shot(0), video, shot(2)], false)
+  assert.deepEqual(neighbours(shots, ['0']), { previous: undefined, next: undefined })
+  // Two previews are enough only if one of them reveals the video.
+  const later = [500, 501, 502, 503].map(n => shot(n))
+  later[0].video = later[3].video = true
+  const list = newDraft(['0', '500', '501', '502', '503', '1000'], [shot(0), ...later, shot(1000)], false).shots
+  list[4].decision = 'skip'
+  const { next } = neighbours(list, ['0']), { previous } = neighbours(list, ['1000'])
+  assert.equal(next.contents, '2 photos + 2 videos')
+  assert.deepEqual(next.shots.map(s => s.id), ['500', '501'])
+  assert.deepEqual(previous.shots.map(s => s.id), ['500', '502'])
+})
+
+test('opening an older review groups videos and keeps decisions, manual splits and merges', () => {
+  const clip = n => ({ ...shot(n), video: true, duration: 5 })
+  const shots = [shot(0), clip(10), shot(20), shot(1000), clip(1010), shot(1020), shot(2000), clip(2010), clip(4000)]
+  // Version 2 started a moment at and after every video.
+  const starts = [1, 1, 1, 1, 1, 1, 1, 1, 1]
+  const draft = { groupingVersion: 2, shots: shots.map((s, i) => ({ ...s, boundary: !!starts[i] })) }
+  draft.shots[1].decision = 'keep'
+  draft.shots[8].boundary = false
+  upgradeGroups(draft)
+  const sizes = () => moments(draft.shots).map(g => g.length)
+  assert.deepEqual(sizes(), [3, 3, 3])
+  assert.equal(draft.shots[1].decision, 'keep')
+  assert.equal(draft.groupingVersion, 3)
+  draft.shots[1].boundary = true
+  upgradeGroups(draft)
+  assert.deepEqual(sizes(), [1, 2, 3, 3])
+  // A photo split from its burst by hand stays split.
+  const split = { groupingVersion: 2, shots: [shot(0), shot(1), clip(2)].map(s => ({ ...s, boundary: true })) }
+  upgradeGroups(split)
+  assert.deepEqual(moments(split.shots).map(g => g.length), [1, 2])
+})
+
+test('a mixed moment compares its photos, then reviews each video before moving on', () => {
+  const { visitRound } = require('../build/comparison')
+  const shots = [shot(0), { ...shot(1), video: true }, shot(2), { ...shot(3), video: true }, shot(900)]
+  const groups = moments(shots)
+  assert.deepEqual(groups.map(g => g.length), [4, 1])
+  const target = current => comparisonTarget(groups, current, 'all', new Set(), new Set()).shots.map(s => s.id)
+  assert.deepEqual(visitRound(groups[0], new Set()).pair, ['0', '2'])
+  assert.deepEqual(target('0'), ['0', '2'])
+  shots[0].decision = 'keep'
+  shots[2].decision = 'skip'
+  assert.deepEqual(target('0'), ['1'])
+  shots[1].decision = 'keep'
+  assert.deepEqual(target('1'), ['3'])
+  shots[3].decision = 'skip'
+  assert.deepEqual(target('3'), ['900'])
 })

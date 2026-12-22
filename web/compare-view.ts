@@ -34,6 +34,34 @@ export async function playRecording(shot: Shot) {
   }
 }
 
+// Grid cards are buttons themselves, so their play control is a span.
+export function playButton(shot: Shot, tag: 'button' | 'span' = 'button') {
+  const play = document.createElement(tag)
+  play.className = 'play'
+  play.title = 'Play video'
+  play.textContent = '▶'
+  if (tag === 'span') play.setAttribute('aria-hidden', 'true')
+  else play.setAttribute('aria-label', 'Play video')
+  // Neither select the card nor start dragging the picture.
+  play.onpointerdown = e => e.stopPropagation()
+  play.ondblclick = e => e.stopPropagation()
+  play.onclick = e => {
+    e.stopPropagation()
+    playRecording(shot)
+  }
+  return play
+}
+
+function thumbnail(shot: Shot) {
+  const box = document.createElement('span'), img = new Image()
+  box.className = 'thumb'
+  box.dataset.video = String(shot.video)
+  img.alt = shot.video ? 'Video' : ''
+  img.dataset.id = shot.id
+  box.append(img)
+  return { box, img }
+}
+
 interface Actions {
   visit: (moment: Shot[]) => void
   decideAgain: (moment: Shot[]) => void
@@ -114,18 +142,14 @@ export function comparisonView(actions: Actions) {
 
   function showNeighbour(panel: HTMLButtonElement, title: string, end: string, moment: Neighbour | undefined, missing: Set<string>) {
     const text = document.createElement('span')
-    const lines = moment ? [title, moment.time, moment.gap, moment.status] : [end]
+    text.className = 'about'
+    const lines = moment ? [title, moment.time, moment.contents, moment.gap, moment.status] : [end]
     lines.filter(Boolean).forEach((line, i) => {
       const row = document.createElement(moment && i === 1 ? 'strong' : 'small')
       row.textContent = line
       text.append(row)
     })
-    const pictures = (moment?.shots ?? []).filter(shot => !missing.has(shot.id)).map(shot => {
-      const img = new Image()
-      img.alt = ''
-      img.dataset.id = shot.id
-      return img
-    })
+    const pictures = (moment?.shots ?? []).filter(shot => !missing.has(shot.id)).map(thumbnail)
     panel.disabled = !moment
     panel.title = moment ? 'Go to this moment' : ''
     panel.onclick = () => {
@@ -134,8 +158,8 @@ export function comparisonView(actions: Actions) {
       actions.visit(moment.moment)
     }
     panel.dataset.empty = String(moment?.status === 'No picks')
-    panel.replaceChildren(...pictures, text)
-    pictures.forEach(img => thumbs.observe(img))
+    panel.replaceChildren(...pictures.map(p => p.box), text)
+    pictures.forEach(p => thumbs.observe(p.img))
   }
 
   function close() {
@@ -153,7 +177,7 @@ export function comparisonView(actions: Actions) {
     const round = draft.round!
     const shots = new Map(draft.shots.map(s => [s.id, s]))
     const all = (round.pool ?? round.ids).map(id => shots.get(id)!)
-    const { picks, length, skipped, undecided } = reviewSummary(all, secs())
+    const { picks } = reviewSummary(all, secs())
     const leave = () => actions.leave(false)
     const proceed = next ? () => {
       fit()
@@ -161,6 +185,14 @@ export function comparisonView(actions: Actions) {
     } : leave
     const finished = !round.pair.length
     const single = all.length === 1
+    const group = moments(draft.shots).find(group => group.includes(all[0]))!
+    // Picks compared across the trip have no single moment.
+    const moment = all.every(shot => group.includes(shot)) ? group : undefined
+    const film = moment ?? all
+    const { picks: kept, length, skipped, undecided } = reviewSummary(film, secs())
+    const later = new Set(moment?.filter(shot => shot.video && shot.decision === 'undecided' &&
+      !all.includes(shot) && !missing.has(shot.id)))
+    const onward = later.size ? 'review video' : 'next'
     if (finished && !round.visited && (single || !picks.length)) return proceed()
     if (!dialog.open) dialog.showModal()
     $('compareUndo').disabled = !undo
@@ -172,7 +204,7 @@ export function comparisonView(actions: Actions) {
     $('compareProgress').textContent = finished
       ? (round.visited ? 'Nothing left to decide' : 'Round complete')
       : round.seen + ' of ' + round.ids.length + ' seen'
-    $('compareSummary').textContent = (picks.length ? picks.length + ' kept · ~' + length + ' s' : 'No picks yet') +
+    $('compareSummary').textContent = (kept.length ? kept.length + ' kept · ~' + length + ' s' : 'No picks yet') +
       ' · ' + skipped + ' skipped · ' + undecided + ' undecided' +
       (round.pair.length === 2 ? ' · The winner advances. Click a skipped shot below to recover it.' :
         ' · Click a skipped shot below to recover it.')
@@ -201,13 +233,13 @@ export function comparisonView(actions: Actions) {
       if (canKeepOne)
         pairButtons.push(control('Keep B ⇧→', 'Shift+ArrowRight', () => actions.choose('keepRight'), true))
     } else {
-      const available = picks.filter(id => !missing.has(id))
+      const available = picks.filter(id => !missing.has(id) && !shots.get(id)!.video)
       if (available.length > 1)
         control('← Round ' + (pass + 1) + ' · ' + available.length + ' picks · C', 'ArrowLeft C', () => {
           fit()
           actions.repeat()
         })
-      if (picks.length) control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
+      if (picks.length) control(next ? '↓ Skip all & ' + onward + ' · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
         actions.skipAll(picks)
         proceed()
       }, true)
@@ -217,26 +249,26 @@ export function comparisonView(actions: Actions) {
         pair.append(note)
       }
       control(picks.length
-        ? (next ? 'Keep all & next · N →' : 'Keep all & return · Enter →')
+        ? (next ? 'Keep all & ' + onward + ' · N →' : 'Keep all & return · Enter →')
         : (next ? 'Next undecided moment · N →' : 'Return to review · Enter →'),
         next ? 'ArrowRight ArrowUp K N' : 'ArrowRight ArrowUp K Enter', proceed, available.length > 1)
       if (next) shortcuts.set('enter', back)
-      // Picks compared across the trip have no single moment to start over.
-      const moment = moments(draft.shots).find(group => group.includes(all[0]))!
-      if (all.every(shot => moment.includes(shot)) && moment.some(shot => !missing.has(shot.id)))
+      if (moment?.some(shot => !missing.has(shot.id)))
         control('↺ Decide again · D', 'D', () => {
           fit()
           actions.decideAgain(moment)
         }, true)
       for (const id of picks) {
         const shot = shots.get(id)!
-        const figure = document.createElement('figure'), img = new Image()
+        const figure = document.createElement('figure'), box = document.createElement('div'), img = new Image()
         const caption = document.createElement('figcaption')
         img.alt = shot.video ? 'Kept video' : 'Kept photo'
         img.dataset.id = id
         caption.textContent = '✓ Kept · ' + (localDate(shot).slice(11,19) || 'Undated') +
           (missing.has(id) ? ' · Unavailable' : '')
-        figure.append(img, caption)
+        box.append(img)
+        if (shot.video) box.append(playButton(shot))
+        figure.append(box, caption)
         pair.append(figure)
         if (large.has(id)) img.src = large.get(id)!
         else if (!missing.has(id)) thumbs.observe(img)
@@ -254,6 +286,7 @@ export function comparisonView(actions: Actions) {
       img.draggable = false
       caption.textContent = name + ' · Loading…'
       box.append(img)
+      if (shot.video) box.append(playButton(shot))
       figure.append(box, caption)
       pair.append(figure)
       box.onpointerdown = e => {
@@ -295,24 +328,22 @@ export function comparisonView(actions: Actions) {
     const scroll = strip.scrollLeft
     strip.replaceChildren()
     const upcoming = new Set(finished ? [] : round.ids.slice(round.seen))
-    for (const shot of all) {
-      const b = document.createElement('button'), img = new Image()
+    for (const shot of film) {
+      const b = document.createElement('button'), { box, img } = thumbnail(shot)
       const active = round.pair.includes(shot.id)
       b.dataset.choice = shot.decision
       b.setAttribute('aria-current', String(active))
-      img.dataset.id = shot.id
-      img.alt = ''
-      b.append(img, active ? (round.pair[0] === shot.id ? 'A' : 'B') :
-        upcoming.has(shot.id) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' :
+      b.append(box, active ? (!both ? 'Current' : round.pair[0] === shot.id ? 'A' : 'B') :
+        upcoming.has(shot.id) || later.has(shot) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' :
         shot.decision === 'route' ? 'GPS only' : 'Undecided')
-      b.disabled = active || upcoming.has(shot.id) || shot.decision === 'keep' || missing.has(shot.id)
+      b.disabled = active || upcoming.has(shot.id) || later.has(shot) || shot.decision === 'keep' || missing.has(shot.id)
       if (!b.disabled) b.title = 'Keep this item'
       b.onclick = () => actions.promote(shot.id)
       strip.append(b)
       thumbs.observe(img)
     }
     strip.scrollLeft = scroll
-    const latest = Math.max(...round.pair.map(id => (round.pool ?? round.ids).indexOf(id)))
+    const latest = Math.max(...round.pair.map(id => film.findIndex(shot => shot.id === id)))
     if (latest >= 0) strip.children[latest]?.scrollIntoView({block:'nearest',inline:'nearest'})
   }
   return { show, close }

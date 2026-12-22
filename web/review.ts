@@ -3,10 +3,10 @@ import { openAlbum } from './review-album'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
 import { advance, applyDecisions, canCompare, comparisonTarget, momentCandidates, repeatRound, startRound, visitRound, type Round, type Choice } from './comparison'
-import { comparisonView, playRecording } from './compare-view'
+import { comparisonView, playButton, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
-import { importPlan, moments, newDraft, reviewSummary, upgradeGroups } from './triage'
+import { contents, duration, importPlan, moments, newDraft, reviewSummary, upgradeGroups } from './triage'
 import type { Candidate, Decision, Draft, Shot } from './triage'
 
 const labels = { all: 'All', undecided: 'Undecided', keep: 'Picks', route: 'GPS only', skip: 'Skipped' }
@@ -18,8 +18,6 @@ type Edit = {
   round?: Round
 }
 const time = (s: Shot) => localDate(s).slice(11, 19) || 'Undated'
-const duration = (n: number) =>
-  Math.floor(Math.round(n) / 60) + ':' + String(Math.round(n) % 60).padStart(2, '0')
 const caption = (s: Shot) =>
   [s.favorite ? '♥' : '', time(s), s.video ? duration(s.duration) : s.live ? 'LIVE' : '']
     .filter(Boolean)
@@ -217,7 +215,7 @@ export function initReview(
       const start = localDate(group[0]).slice(11, 16) || 'Undated'
       const summary = reviewSummary(group, secs())
       const kept = summary.picks.length
-      btn.textContent = start + ' · ' + kept + ' of ' + group.length + ' kept' +
+      btn.textContent = start + (group.some(s => s.video) ? ' ▶' : '') + ' · ' + kept + ' of ' + group.length + ' kept' +
         (kept ? ' · ~' + duration(summary.length) : summary.undecided ? '' : ' · No picks')
       const selected = !!current && group.includes(current)
       btn.setAttribute('aria-pressed', String(selected))
@@ -238,9 +236,9 @@ export function initReview(
       ? (shots[0].video ? 'Review video' : 'Review photo') + ' · C'
       : label + (shots.length ? ' (' + shots.length + ')' : '') + ' · C'
     for (const [group, b] of compareButtons) {
-      const n = candidates(group).length
+      const open = candidates(group), n = open.length
       b.hidden = !n && (draft.filter !== 'all' || group.every(s => unavailable.has(s.id)))
-      b.textContent = !n ? 'Decide again' : n === 1 ? 'Review' : 'Compare ' + n
+      b.textContent = !n ? 'Decide again' : n === 1 ? (open[0].video ? 'Review video' : 'Review photo') : 'Compare ' + n
     }
     $('reviewActions').hidden = !current
     $('reviewRoute').disabled = !current?.gps || !current.date
@@ -325,8 +323,7 @@ export function initReview(
         date +
         (group[0].date ? ' · ' + time(group[0]) : '') +
         ' · ' +
-        group.length +
-        (group.length === 1 ? ' item' : ' items')
+        contents(group)
       const compare = button('', () => {
         const open = candidates(shots)
         if (open.length) start(open)
@@ -349,7 +346,9 @@ export function initReview(
         media.textContent = 'Loading…'
         const info = document.createElement('span')
         info.textContent = caption(shot)
-        card.append(media, info, document.createElement('strong'))
+        card.append(media, info)
+        if (shot.video) card.append(playButton(shot, 'span'))
+        card.append(document.createElement('strong'))
         card.ondblclick = enlarge
         block.append(card)
         cards.set(shot.id, card)

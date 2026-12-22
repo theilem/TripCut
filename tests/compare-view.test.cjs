@@ -107,3 +107,23 @@ test('Decide again covers the whole finished moment but never picks from several
   press()
   assert.deepEqual(calls, [])
 })
+
+test('the filmstrip shows the whole moment and announces a video still to review', () => {
+  const strip = [], controls = []
+  element('compareStrip').append = b => strip.push(b)
+  element('compareActions').append = b => controls.push(b)
+  const view = comparisonView({})
+  const shots = ['keep', 'undecided', 'keep'].map((decision, id) => ({
+    id: String(id), decision, date: '2026-06-14T10:00:0' + id, video: id === 1, duration: 5
+  }))
+  const draft = { shots, round: { ids: ['0', '2'], pair: [], seen: 2 } }
+  view.show(draft, false, false, new Set(), () => {})
+  assert.deepEqual(strip.map(b => !!b.disabled), [true, true, true])
+  assert.ok(controls.some(b => b.textContent === 'Keep all & review video · N →'))
+  assert.match(element('compareSummary').textContent, /^2 kept .* 0 skipped · 1 undecided/)
+  strip.length = controls.length = 0
+  shots[1].decision = 'skip'
+  view.show(draft, false, false, new Set(), () => {})
+  assert.equal(strip[1].disabled, false)
+  assert.ok(controls.some(b => b.textContent === 'Keep all & next · N →'))
+})

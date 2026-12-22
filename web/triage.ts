@@ -57,7 +57,7 @@ export function newDraft(ids: string[], rows: Candidate[], copy: boolean): Draft
       s.boundary = i === 0
     })
   }
-  return { groupingVersion: 2, shots, current: shots[0]?.id ?? '', filter: 'all', copy }
+  return { groupingVersion: grouping, shots, current: shots[0]?.id ?? '', filter: 'all', copy }
 }
 
 function nearby(a: GPS, b: GPS, metres: number) {
@@ -68,17 +68,19 @@ function nearby(a: GPS, b: GPS, metres: number) {
   return h <= Math.sin(metres / (2 * 6371000)) ** 2
 }
 
-function sameMoment(first: Shot, next: Shot, legacy: boolean) {
+// Version 1 split bursts on GPS jumps. Version 2 kept every video apart.
+const grouping = 3
+
+function sameMoment(first: Shot, next: Shot, version: number) {
   if (
     !first.date ||
     !next.date ||
-    first.video ||
-    next.video ||
+    (version < 3 && (first.video || next.video)) ||
     localDate(first).slice(0, 10) !== localDate(next).slice(0, 10)
   )
     return false
   const elapsed = captureMs(next) - captureMs(first)
-  if (legacy)
+  if (version === 1)
     return first.gps && next.gps ? elapsed <= 120000 && nearby(first.gps, next.gps, 100) : elapsed <= 30000
   // A single inaccurate GPS reading should not split a burst.
   if (elapsed <= 30000) return true
@@ -88,27 +90,51 @@ function sameMoment(first: Shot, next: Shot, legacy: boolean) {
 // Old drafts stored every boundary without distinguishing manual edits.
 // Only regroup when we can reproduce the entire original grouping.
 export function upgradeGroups(draft: Draft) {
-  if (draft.groupingVersion) return
   const automatic = draft.shots.map(s => ({ ...s, boundary: undefined }))
-  const old = new Set(moments(automatic, true).map(group => group[0]))
-  if (draft.shots.every((s, i) => s.boundary === old.has(automatic[i]))) {
-    const starts = new Set(moments(automatic).map(group => group[0]))
-    draft.shots.forEach((s,i) => { s.boundary = starts.has(automatic[i]) })
+  const starts = (version: number) => {
+    const first = new Set<Shot>(moments(automatic, version).map(group => group[0]))
+    return automatic.map(s => first.has(s))
   }
-  draft.groupingVersion = 2
+  if (!draft.groupingVersion) {
+    const old = starts(1)
+    if (draft.shots.every((s, i) => s.boundary === old[i])) {
+      const next = starts(2)
+      draft.shots.forEach((s, i) => { s.boundary = next[i] })
+    }
+    draft.groupingVersion = 2
+  }
+  if (draft.groupingVersion === 2) {
+    // Videos join the shots around them. A boundary that differs from the
+    // automatic one was split or merged by hand, so keep it.
+    const old = starts(2), next = starts(3)
+    draft.shots.forEach((s, i) => { if (s.boundary === old[i]) s.boundary = next[i] })
+    draft.groupingVersion = 3
+  }
 }
 
-export function moments(shots: Shot[], legacy = false) {
+export function moments(shots: Shot[], version = grouping) {
   const groups: Shot[][] = []
   for (const shot of shots) {
     const group = groups.at(-1)
-    if (!group || (shot.boundary ?? !sameMoment(group[0], shot, legacy))) groups.push([shot])
+    if (!group || (shot.boundary ?? !sameMoment(group[0], shot, version))) groups.push([shot])
     else group.push(shot)
   }
   return groups
 }
 
+export const duration = (n: number) =>
+  Math.floor(Math.round(n) / 60) + ':' + String(Math.round(n) % 60).padStart(2, '0')
+
+// Shots cover photos and videos taken close together.
+export function contents(shots: Shot[]) {
+  const videos = shots.filter(s => s.video), photos = shots.length - videos.length
+  if (!photos && videos.length === 1) return 'Video · ' + duration(videos[0].duration)
+  return [photos && photos + (photos === 1 ? ' photo' : ' photos'),
+    videos.length && videos.length + (videos.length === 1 ? ' video' : ' videos')].filter(Boolean).join(' + ')
+}
+
 export interface Neighbour {
+  contents: string
   moment: Shot[]
   shots: Shot[]
   time: string
@@ -132,6 +158,14 @@ export function neighbours(shots: Shot[], ids: string[]) {
   const groups = moments(shots)
   const wanted = new Set(ids)
   const inside = groups.flatMap((group, i) => group.some(s => wanted.has(s.id)) ? [i] : [])
+  // Show the nearest two shots, but never hide that there is a video.
+  function nearest(choices: Shot[], before: boolean) {
+    const order = before ? choices.slice().reverse() : choices
+    const chosen = order.slice(0, 2)
+    const video = order.find(s => s.video)
+    if (video && !chosen.includes(video)) chosen[1] = video
+    return choices.filter(s => chosen.includes(s))
+  }
   function describe(index: number, edge: Shot, before: boolean): Neighbour | undefined {
     const group = groups[index]
     if (!group) return
@@ -145,7 +179,8 @@ export function neighbours(shots: Shot[], ids: string[]) {
     const ms = before ? captureMs(edge) - captureMs(near) : captureMs(near) - captureMs(edge)
     return {
       moment: group,
-      shots: before ? choices.slice(-2) : choices.slice(0, 2),
+      contents: contents(group),
+      shots: nearest(choices, before),
       time: from ? day + from + (to && to !== from ? '–' + to : '') : 'Undated',
       gap: ms >= 0 ? span(ms) + (before ? ' earlier' : ' later') : '',
       status: kept.length ? kept.length + ' of ' + group.length + ' kept' : open.length ? 'Undecided' : 'No picks'
