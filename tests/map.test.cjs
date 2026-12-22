@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { Context, clips, near } = require('./editor.cjs')
+const { Context, clips, element, near } = require('./editor.cjs')
 const { atlas, sceneLayout, paintMap } = require('../build/map')
 
 function paint(a, b, t) {
@@ -47,6 +47,7 @@ test('in-clip zoom doubles at halfway from 1× to 4× and holds the chosen offse
 
 test('map fades to hidden and handles a missing GPS fix without jumping', () => {
   clips[0].opacity = 0.8
+  clips[2].opacity = 1
   clips[1].visible = false
   clips[2].gps = null
   const model = atlas()
@@ -328,4 +329,25 @@ test('each trip remembers its gap threshold while individual lines override the 
   setMovie(saved)
   assert.equal(element('routeGap').value, '4.5')
   assert.deepEqual(visible(), [false,true])
+})
+
+test('map opacity follows the picture shape until the clip is adjusted', () => {
+  const { projectState } = require('../build/history')
+  element('projectName').value = 'Trip'
+  const [landscape, portrait, square] = clips
+  portrait.img = { naturalWidth: 600, naturalHeight: 800 }
+  square.img = { naturalWidth: 800, naturalHeight: 800 }
+  const shown = () => atlas().cameras.map((c) => c.opacity)
+  assert.deepEqual(shown(), [0.7, 1, 1])
+  Object.assign(landscape, { video: true, duration: 3 })
+  near(paint(sceneLayout(0, atlas()), sceneLayout(0, atlas()), 0).alpha, 0.7)
+  // The default is not stored, so older projects use it too.
+  const saved = () => JSON.parse(projectState()).clips.map((c) => c.opacity)
+  assert.deepEqual(saved(), [undefined, undefined, undefined])
+  landscape.opacity = 1
+  portrait.opacity = 0
+  assert.deepEqual(shown(), [1, 0, 1])
+  assert.deepEqual(saved(), [1, 0, undefined])
+  landscape.opacity = undefined
+  assert.equal(shown()[0], 0.7)
 })

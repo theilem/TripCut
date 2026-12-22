@@ -325,10 +325,11 @@
               >Zoom <output id="level"></output
               ><input type="range" min="0" max="7" step=".01" id="zoom" aria-label="Clip map zoom"
             /></label>
-            <label
-              >Opacity <output id="strength"></output
-              ><input type="range" min="0" max="100" step="1" id="opacity" aria-label="Clip map opacity"
-            /></label>
+            <div class="row" id="opacityRow">
+              <label for="opacity">Opacity <output id="strength"></output></label
+              ><button class="light push" id="autoOpacity" aria-label="Use automatic opacity">Auto</button>
+            </div>
+            <input type="range" min="0" max="100" step="1" id="opacity" aria-label="Clip map opacity" />
           </div>
           <div id="cutSettings" hidden>
             <div class="row">

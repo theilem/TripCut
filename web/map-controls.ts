@@ -5,7 +5,7 @@ import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $,
 import { configureClip, stopMotion, drawSource, showPane } from './clips'
 import { atlas, paintMap } from './map'
 import { refresh, changeClip } from './editor'
-import { sideFrames, transitionLimit } from './clip-settings'
+import { opacityOf, sideFrames, transitionLimit } from './clip-settings'
 import { changed } from './projects'
 import { drawTime } from './timeline'
 
@@ -79,8 +79,9 @@ function configure(c: Clip) {
   $('centerMode').textContent = view.mapOffset ? 'Custom center' : 'Following location'
   $('followLocation').hidden = !view.mapOffset
   $('visibleMap').checked = c.visible !== false
-  $('opacity').value = String(Math.round((c.opacity ?? 1) * 100))
-  $('strength').textContent = $('opacity').value + '%'
+  $('opacity').value = String(Math.round(opacityOf(c) * 100))
+  $('strength').textContent = (c.opacity == null ? 'Auto · ' : '') + $('opacity').value + '%'
+  $('autoOpacity').disabled = c.opacity == null
   $('zoom').min = String(Math.log2(m.min))
   $('zoom').max = String(Math.log2(m.max))
   $('zoom').value = String(Math.log2(cam.z))
@@ -289,6 +290,7 @@ function initMapControls() {
     refresh(editorState.editScene)
   }
   $('opacity').oninput = (e) => changeClip('opacity', +(e.target as HTMLInputElement).value / 100)
+  $('autoOpacity').onclick = () => changeClip('opacity', undefined)
   $('visibleMap').onchange = (e) => changeClip('visible', (e.target as HTMLInputElement).checked)
   $('followLocation').onclick = () => changeClip('mapOffset', null)
   $('auto').onclick = () => changeClip('zoom', null)

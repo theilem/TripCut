@@ -377,6 +377,9 @@ h2 {
   font-weight: 600;
   color: #12654e;
 }
+#opacityRow { margin-top: 10px; }
+#opacityRow label { flex: 1; margin: 0; }
+#opacityRow button { padding: 5px 9px; font-size: 12px; }
 #cutSettings {
   border-top: 1px solid #d5e4da;
   margin-top: 12px;

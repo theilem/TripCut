@@ -44,6 +44,11 @@ export function assignImportPans(timeline: Clip[], imported: Clip[]) {
   }
 }
 
+// A landscape picture fills the frame behind the map, so let it show through.
+// A portrait one leaves the map on the black beside it.
+const opacityOf = (c: Clip) =>
+  c.opacity ?? (c.img?.naturalWidth > c.img?.naturalHeight ? 0.7 : 1)
+
 const settings = (c: Clip) => ({
   id: c.id,
   seconds: durationOf(c),
@@ -87,6 +92,7 @@ export {
   edges,
   edgeId,
   motionOf,
+  opacityOf,
   sideFrames,
   transitionLimit,
   settings

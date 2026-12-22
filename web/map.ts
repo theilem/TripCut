@@ -4,6 +4,7 @@ import { routeSpans } from './route-plan'
 import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
 import { routeFixes, routeGapKm, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
 import { sheet } from './snapshots'
+import { opacityOf } from './clip-settings'
 
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -89,7 +90,7 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
       dy,
       z,
       auto,
-      opacity: c.visible === false ? 0 : (c.opacity ?? 1)
+      opacity: c.visible === false ? 0 : opacityOf(c)
     }
   })
   return {

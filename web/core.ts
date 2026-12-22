@@ -114,6 +114,7 @@ interface Controls {
   autoZoom: HTMLInputElement
   resetAutoZoom: HTMLButtonElement
   auto: HTMLButtonElement
+  autoOpacity: HTMLButtonElement
   visibleMap: HTMLInputElement
   animateMap: HTMLInputElement
   mapStart: HTMLButtonElement

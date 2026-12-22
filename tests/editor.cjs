@@ -7,8 +7,9 @@ class Context {
   images = []
   paths = []
   globalAlpha = 1
-  save() {}
-  restore() {}
+  saved = []
+  save() { this.saved.push(this.globalAlpha) }
+  restore() { this.globalAlpha = this.saved.pop() ?? this.globalAlpha }
   beginPath() {}
   roundRect() {}
   clip() {}
