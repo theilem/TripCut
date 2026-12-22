@@ -281,12 +281,12 @@ test('music can fade down and up with the picture at each chapter', () => {
     assert.ok(musicMix(0).gain.every(([, g]) => g === 0.5))
     setSong({ ...song, chapterFades: true })
     const { gain } = musicMix(0), cut = 3 + 2 * fade
-    for (const [t, level] of [[0, 0], [fade / 2, 0.25], [fade, 0.5], [cut - fade, 0.5], [cut - fade / 2, 0.25],
-      [cut, 0], [cut + fade / 2, 0.25], [cut + fade, 0.5]]) near(gainAt(gain, t), level)
+    for (const [t, level] of [[0, 0.15], [fade / 2, 0.325], [fade, 0.5], [cut - fade, 0.5], [cut - fade / 2, 0.325],
+      [cut, 0.15], [cut + fade / 2, 0.325], [cut + fade, 0.5]]) near(gainAt(gain, t), level)
     assert.ok(gain.every(([t], i) => !i || t > gain[i - 1][0]))
     near(gain.at(-1)[1], 0.5)
     // A preview from clip two starts at its own black frame.
-    near(gainAt(musicMix(1).gain, 0), 0)
+    near(gainAt(musicMix(1).gain, 0.05), 0.15 + (0.35 * 0.05) / fade)
     near(gainAt(musicMix(1).gain, fade), 0.5)
   }
   // The dip never makes the song louder than the limit for clips with sound.

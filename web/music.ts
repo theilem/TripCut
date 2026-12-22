@@ -6,6 +6,8 @@ import { lock, refresh } from './editor'
 import { gainAt, listen, stopListening } from './music-player'
 
 export const DUCKED = 0.2
+// Lowest volume at a chapter. Silence would sound like the song had stopped.
+export const DIPPED = 0.3
 const RAMP = 0.5
 const FADE_STEP = 0.1
 
@@ -82,7 +84,8 @@ export function musicCurve(
     const t = cut + (n / steps) * dip
     if (t >= 0 && t <= total) times.push(t)
   }
-  const dipped = (t: number) => blacks.reduce((least, cut) => Math.min(least, Math.abs(t - cut) / dip), 1)
+  const dipped = (t: number) => DIPPED + (1 - DIPPED) *
+    blacks.reduce((least, cut) => Math.min(least, Math.abs(t - cut) / dip), 1)
   // Starting in the middle of a song needs a very short fade to avoid a click.
   if (resumed) times.push(Math.min(0.05, total))
   return [...new Set(times)].sort((a, b) => a - b).map((t) => [

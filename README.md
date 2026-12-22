@@ -139,7 +139,7 @@ Choose **Clip → Photo motion → Play Live Photo** to play the recording once 
 
 ### Add music
 
-Choose **Movie → Add song…** and pick an MP3, M4A, WAV, AAC, AIFF or FLAC file. TripCut copies it into the project. Copy-protected Apple Music downloads cannot be used. Set the music volume, skip an introduction with **Start song at** and choose the length of the final fade. **Repeat a short song** overlaps its end and start to fill the movie. **Fade music at chapters** lowers the song to silence while a chapter fades to black and raises it again with the next picture. It follows **Fade duration** and is off by default. Undo covers every change, including a replaced or removed song.
+Choose **Movie → Add song…** and pick an MP3, M4A, WAV, AAC, AIFF or FLAC file. TripCut copies it into the project. Copy-protected Apple Music downloads cannot be used. Set the music volume, skip an introduction with **Start song at** and choose the length of the final fade. **Repeat a short song** overlaps its end and start to fill the movie. **Fade music at chapters** lowers the song to 30% of its volume while a chapter fades to black and raises it again with the next picture. It follows **Fade duration** and is off by default. Undo covers every change, including a replaced or removed song.
 
 The song drops to 20% while a video or Live Photo has sound, with half-second ramps before and after. Change this per clip under **Clip → Sound**. **Clip only** silences the song, **Music only** mutes the clip and **Both at full volume** turns off the automatic drop.
 
