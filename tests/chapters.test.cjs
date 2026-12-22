@@ -86,18 +86,22 @@ test('fades add time around clips of any length and meet in black at the cut', (
     element('chapterFade').value = String(fade)
     clips.forEach((c) => { c.length = length })
     const plan = chapterPlan(), own = Math.max(1, Math.round(length * 30))
-    // The first day fades without a title, the second one has a title for 1.5 s.
     assert.deepEqual(clipLengths().map((s) => Math.round(s * 30)),
-      [own + 60 * fade, own + 60 * fade + 45].map(Math.round))
+      [own + 60 * fade, own + 30 * fade].map(Math.round))
     for (const i of [0, 1]) {
-      const { total, head, tail } = chapterFrames(plan, i)
+      const { total, head, tail, opening } = chapterFrames(plan, i)
+      const veils = Array.from({ length: total }, (_, n) => chapterVeil(plan, i, n))
       const shades = Array.from({ length: total }, (_, n) => chapterVeil(plan, i, n)?.shade ?? 0)
       assert.equal(total - head - tail, own)
-      assert.ok(shades.slice(head, total - tail).every((s) => s === 0))
+      // Only the title reaches into the clip, for at most half of it or 2 s.
+      assert.equal(opening - head, i ? Math.min(60, Math.round(own / 2)) : 0)
+      assert.ok(shades.slice(opening, total - tail).every((s) => s === 0))
+      assert.ok(veils.slice(opening).every((v) => !v?.ink))
+      if (i) assert.ok(veils[head - 1].ink > 0.85)
       assert.ok(shades.every((s) => s >= 0 && s <= 1))
       assert.ok(shades[0] > 0.9)
       if (!i) assert.ok(shades.at(-1) > 0.9)
-      if (fade > 0.2) assert.ok(shades.every((s, n) => !n || Math.abs(s - shades[n - 1]) < 0.1))
+      if (fade > 0.2 && length > 0.05) assert.ok(shades.every((s, n) => !n || Math.abs(s - shades[n - 1]) < 0.1))
     }
   }
   const g = new Context()
@@ -115,7 +119,7 @@ test('exports animate exactly the chapter frames and add their time', async () =
     const order = JSON.parse(posts.get('/preview'))
     assert.deepEqual(order.map((row) => row.seconds), [3, 3, 3])
     assert.deepEqual(order.map((row) => [row.lead, row.trail]),
-      [[30, 30], [105, undefined], [undefined, undefined]])
+      [[30, 30], [30, undefined], [undefined, undefined]])
     const plan = chapterPlan()
     for (const [i, row] of order.entries()) {
       const parts = async (op) => row[op]
@@ -139,8 +143,8 @@ test('live playback shows the same fade and title', async () => {
   await togglePreview(1)
   await settle()
   await settle()
-  assert.equal(element('seek').max, '6.5')
-  await advance(2000)
+  assert.equal(element('seek').max, '4')
+  await advance(1500)
   assert.equal(ctx.text, 'Day 2')
   assert.equal(ctx.veil, 'rgba(0,0,0,0.5000)')
 })
@@ -178,21 +182,21 @@ test('live playback holds a video during its chapter and then plays all of it', 
     await togglePreview(1)
     await settle()
     await settle()
-    assert.equal(element('seek').max, String(3.5 + 4 + 1 + 1 + 3))
-    await advance(3400)
+    assert.equal(element('seek').max, String(1 + 4 + 1 + 1 + 3))
+    await advance(900)
     assert.deepEqual([plays, movie.currentTime], [0, 0])
     await advance(200)
     assert.equal(plays, 1)
     movie.currentTime = 2
     ctx.clearRect()
     await advance(30)
-    near(editorState.live.pos, 5.5)
+    near(editorState.live.pos, 3)
     assert.equal(ctx.veil, undefined)
     movie.currentTime = 4
     movie.ended = true
     await advance(30)
     await advance(500)
-    near(editorState.live.pos, 8)
+    near(editorState.live.pos, 5.5)
     assert.equal(editorState.live.i, 1)
     assert.ok(ctx.veil)
     await advance(600)
@@ -230,10 +234,10 @@ test('music rises again while a chapter holds a silent picture', () => {
   chooseChapter(1, { style: 'title' })
   setSong({ id: 'a'.repeat(16), name: 'Song.mp3', duration: 60, start: 0, volume: 100, fade: 0, loop: true })
   const { gain } = musicMix(0)
-  near(gain.at(-1)[0], 6 + 7.5)
+  near(gain.at(-1)[0], 6 + 5)
   near(gainAt(gain, 3), DUCKED)
-  near(gainAt(gain, 7.5), 1)
-  near(gainAt(gain, 11), DUCKED)
+  near(gainAt(gain, 6), 1)
+  near(gainAt(gain, 9), DUCKED)
   near(musicMix(1).offset, 6)
   setSong(undefined)
 })

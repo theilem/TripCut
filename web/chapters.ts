@@ -6,8 +6,8 @@ import type { ChapterChoice, Clip } from './types'
 // A late evening still belongs to the day it started on.
 const dayStart = 4 * 3600000
 export const defaultFade = 1
-// Time the title stays fully visible between its fades.
-const titleFrames = 45
+// A title stays this long after the fade, or for half of a shorter clip.
+const titleFrames = 60
 const dim = 0.5
 
 export interface Chapter {
@@ -93,14 +93,18 @@ export const endSoundFade = (i: number) =>
 
 // Chapters add time before the first clip of a day and after the clip before
 // it. A photo keeps moving during that time. A video holds its first or last
-// picture, so nothing from the clip itself is covered. The fade at the end of
-// the movie adds time in the same way.
+// picture, so no fade covers the clip itself. A title adds no time: it appears
+// with the picture and leaves again over the start of the clip. The fade at the
+// end of the movie adds time in the same way.
 export function chapterFrames(plan: Chapter[], i: number) {
   const fade = fadeFrames()
   const starts = (k: number) => !!plan[k] && plan[k].style !== 'none'
-  const head = !starts(i) ? 0 : plan[i].style === 'title' ? 2 * fade + titleFrames : fade
+  const own = Math.round(durationOf(clips[i]) * 30)
+  const head = starts(i) ? fade : 0
   const tail = starts(i + 1) ? fade : isLast(i) ? Math.round(endFade() * 30) : 0
-  return { total: Math.round(durationOf(clips[i]) * 30) + head + tail, head, tail }
+  // The opening ends once the title has gone.
+  const opening = head + (head && plan[i].style === 'title' ? Math.min(titleFrames, Math.round(own / 2)) : 0)
+  return { total: own + head + tail, head, tail, opening }
 }
 
 // Cuts in seconds from the given clip where the picture is black, and the
@@ -120,14 +124,13 @@ export const playedLengths = () => editorState.lengths ?? clipLengths()
 
 // The same frame looks identical in live playback, previews and exports.
 export function chapterVeil(plan: Chapter[], i: number, n: number): Veil | undefined {
-  const { total, head, tail } = chapterFrames(plan, i)
-  const fade = fadeFrames()
-  if (n < head) {
-    const opening = ease(clamp((n + 0.5) / fade, 0, 1))
+  const { total, head, tail, opening: end } = chapterFrames(plan, i)
+  if (n < end) {
+    const opening = ease(clamp((n + 0.5) / head, 0, 1))
     if (plan[i].style === 'fade') return { shade: 1 - opening, ink: 0, title: '' }
-    const closing = ease(clamp((head - n - 0.5) / fade, 0, 1))
+    const closing = ease(clamp((end - n - 0.5) / Math.min(15, end - head), 0, 1))
     return {
-      shade: n < fade ? mix(1, dim, opening) : dim * closing,
+      shade: n < head ? mix(1, dim, opening) : dim * closing,
       ink: Math.min(opening, closing),
       title: plan[i].title
     }
@@ -180,8 +183,8 @@ function configureFade() {
   const fade = fadeFrames() / 30
   $('chapterFadeRow').hidden = !$('chapters').checked
   $('chapterFadeValue').textContent = two(fade) + ' s'
-  $('chapterFadeHint').textContent = 'Each title adds ' + two(3 * fade + titleFrames / 30) +
-    ' s to the movie and each plain fade ' + two(2 * fade) + ' s. Clips keep their full length.'
+  $('chapterFadeHint').textContent = 'Each new day adds ' + two(2 * fade) +
+    ' s of fades. Titles appear over the picture and add no time.'
 }
 
 export function configureChapter(i: number) {

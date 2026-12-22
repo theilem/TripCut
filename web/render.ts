@@ -186,7 +186,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
       await task.wait(post(`overlay/${clips[i].id}`, await png(layer)))
       const end = await task.wait(mapMove(a, endModel))
       const next = i + 1 < clips.length ? await task.wait(scene(i + 1, m)) : null
-      const { total, head, tail } = chapterFrames(plan, i)
+      const { total, opening, tail } = chapterFrames(plan, i)
       const first = before ? sideFrames(i - 1) : 0,
         out = overlays && next ? sideFrames(i) : 0,
         limit = total - out
@@ -205,7 +205,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
       }
       // The still overlay covers every frame between these two streams. A
       // moving map needs its own frames up to the outgoing cut.
-      const incoming = Math.min(limit, end === a ? Math.max(first, head) : limit)
+      const incoming = Math.min(limit, end === a ? Math.max(first, opening) : limit)
       const outgoing = Math.min(total - incoming, Math.max(out, tail))
       for (const [op, from, count] of [['incoming', 0, incoming], ['outgoing', total - outgoing, outgoing]] as const) {
         if (!count) continue
