@@ -138,6 +138,7 @@ interface Controls {
   songStart: HTMLInputElement
   songFade: HTMLInputElement
   songLoop: HTMLInputElement
+  songChapters: HTMLInputElement
   clipSound: HTMLSelectElement
   renderDialog: HTMLDialogElement
   renderBar: HTMLProgressElement

@@ -1,7 +1,7 @@
 import type { Clip, Music } from './types'
 import { $, clips, clamp, editorState, msg, post } from './core'
 import { durationOf, playsLive, playsVideo } from './clip-settings'
-import { chapterFrames, chapterPlan, clipLengths } from './chapters'
+import { chapterCuts, chapterFrames, chapterPlan, clipLengths } from './chapters'
 import { lock, refresh } from './editor'
 import { gainAt, listen, stopListening } from './music-player'
 
@@ -41,7 +41,8 @@ export const hasSound = (c: Clip) =>
 export function musicCurve(
   rows: { seconds: number; sound?: Clip['sound']; audio: boolean }[],
   { volume, fade }: Pick<Music, 'volume' | 'fade'>,
-  resumed = false
+  resumed = false,
+  chapters: { cuts: number[]; fade: number } = { cuts: [], fade: 0 }
 ): [number, number][] {
   const levels = rows.map(({ sound, audio }) =>
     sound === 'clip' ? 0 : sound || !audio ? 1 : DUCKED)
@@ -74,11 +75,19 @@ export function musicCurve(
     for (let t = total - length; t < total; t += FADE_STEP) times.push(t)
     times.push(total)
   }
+  // Fades may overlap other volume changes, so follow them in small steps.
+  const { cuts: blacks, fade: dip } = chapters
+  const steps = Math.ceil(dip / FADE_STEP)
+  for (const cut of blacks) for (let n = -steps; n <= steps; n++) {
+    const t = cut + (n / steps) * dip
+    if (t >= 0 && t <= total) times.push(t)
+  }
+  const dipped = (t: number) => blacks.reduce((least, cut) => Math.min(least, Math.abs(t - cut) / dip), 1)
   // Starting in the middle of a song needs a very short fade to avoid a click.
   if (resumed) times.push(Math.min(0.05, total))
   return [...new Set(times)].sort((a, b) => a - b).map((t) => [
     t,
-    at(t) * (volume / 100) * (length > 0 ? clamp((total - t) / length, 0, 1) : 1) *
+    at(t) * dipped(t) * (volume / 100) * (length > 0 ? clamp((total - t) / length, 0, 1) : 1) *
       (resumed ? clamp(t / 0.05, 0, 1) : 1)
   ])
 }
@@ -98,7 +107,8 @@ export function musicMix(start: number) {
   const offset = lengths.slice(0, start).reduce((sum, x) => sum + x, 0)
   return {
     id: song.id, start: song.start, loop: song.loop, offset,
-    gain: musicCurve(rows, song, offset + song.start > 0)
+    gain: musicCurve(rows, song, offset + song.start > 0,
+      song.chapterFades ? chapterCuts(plan, start) : undefined)
   }
 }
 
@@ -140,6 +150,8 @@ export function configureMusic(c?: Clip) {
   $('songFade').value = String(song.fade)
   $('songFadeValue').textContent = song.fade ? song.fade + ' s' : 'Off'
   $('songLoop').checked = song.loop
+  $('songChaptersRow').hidden = !$('chapters').checked
+  $('songChapters').checked = !!song.chapterFades
   $('songHint').textContent = songMissing()
     ? 'The song file is missing from this project. Replace or remove the song before exporting.'
     : (total > left && total
@@ -239,4 +251,5 @@ export function initMusic() {
   $('listenSong').onclick = () => (heard === $('listenSong') ? stopListening() : hearSong())
   $('songFade').oninput = () => change({ fade: +$('songFade').value })
   $('songLoop').onchange = () => change({ loop: $('songLoop').checked })
+  $('songChapters').onchange = () => change({ chapterFades: $('songChapters').checked || undefined })
 }

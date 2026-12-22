@@ -91,6 +91,16 @@ export function chapterFrames(plan: Chapter[], i: number) {
   return { total: Math.round(durationOf(clips[i]) * 30) + head + tail, head, tail }
 }
 
+// Cuts in seconds from the given clip where the picture is black, and the
+// length of the fades before and after them.
+export function chapterCuts(plan: Chapter[], start: number) {
+  const lengths = clipLengths(plan), cuts: number[] = []
+  let at = 0
+  for (let i = start; i < clips.length; at += lengths[i++])
+    if (plan[i] && plan[i].style !== 'none') cuts.push(at)
+  return { cuts, fade: fadeFrames() / 30 }
+}
+
 // Seconds each clip takes in the movie, including its chapter time.
 export const clipLengths = (plan = chapterPlan()) => clips.map((_, i) => chapterFrames(plan, i).total / 30)
 // Finding days on every frame would slow down playback.

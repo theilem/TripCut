@@ -69,6 +69,8 @@ export interface Music {
   volume: number
   fade: number
   loop: boolean
+  // Falls and rises with the picture at each chapter.
+  chapterFades?: boolean
 }
 export interface Movie {
   // Missing in projects made before chapters, which stay unchanged.
