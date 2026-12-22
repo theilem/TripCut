@@ -282,7 +282,7 @@ export function initReview(
 
   const compareButtons = new Map<Shot[], HTMLButtonElement>()
   const eligible = (shot: Shot) => canCompare(shot, draft.filter, unavailable)
-  const candidates = (group: Shot[]) => momentCandidates(group, draft.current, draft.filter, unavailable)
+  const candidates = (group: Shot[]) => momentCandidates(group, draft.filter, unavailable)
   const target = () => comparisonTarget(groups, draft.current, draft.filter, subset, unavailable)
 
   function toggleCandidate(shot: Shot) {

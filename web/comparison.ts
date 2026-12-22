@@ -15,16 +15,12 @@ export interface Round {
 export type Choice = 'left' | 'right' | 'keepLeft' | 'keepRight' | 'keep' | 'skip'
 
 export function canCompare(shot: Shot, filter: Draft['filter'], missing: Set<string>) {
-  return !shot.video && shot.decision === (filter === 'keep' ? 'keep' : 'undecided') && !missing.has(shot.id)
+  return shot.decision === (filter === 'keep' ? 'keep' : 'undecided') && !missing.has(shot.id)
 }
 
-// Videos can be reviewed alone, even in a manually merged moment.
-export function momentCandidates(group: Shot[], current: string, filter: Draft['filter'], missing: Set<string>) {
-  const available = group.filter(s => !missing.has(s.id) && s.decision === (filter === 'keep' ? 'keep' : 'undecided'))
-  const activeVideo = available.find(s => s.id === current && s.video)
-  if (activeVideo) return [activeVideo]
-  const photos = available.filter(s => !s.video)
-  return photos.length ? photos : available.slice(0, 1)
+// Photos and videos take turns in the same rounds.
+export function momentCandidates(group: Shot[], filter: Draft['filter'], missing: Set<string>) {
+  return group.filter(s => canCompare(s, filter, missing))
 }
 
 export function comparisonTarget(
@@ -34,13 +30,13 @@ export function comparisonTarget(
   if (subset.size || filter === 'keep') {
     const shots = subset.size
       ? groups.flat().filter(s => subset.has(s.id) && eligible(s))
-      : momentCandidates(groups.flat(), current, filter, missing)
+      : momentCandidates(groups.flat(), filter, missing)
     return { label: subset.size ? 'Compare selected' : 'Compare all picks', shots }
   }
   if (filter === 'all' || filter === 'undecided') {
     const start = Math.max(0, groups.findIndex(group => group.some(s => s.id === current)))
     for (let offset = 0; offset < groups.length; offset++) {
-      const shots = momentCandidates(groups[(start + offset) % groups.length], current, filter, missing)
+      const shots = momentCandidates(groups[(start + offset) % groups.length], filter, missing)
       if (shots.length)
         return { label: offset ? 'Compare next moment' : 'Compare moment', shots }
     }
@@ -64,7 +60,7 @@ export function applyDecisions(shots: Shot[], changes: Map<string, Decision>, pa
 }
 
 export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undecided'): Round {
-  const eligible = shots.filter(s => (shots.length === 1 || !s.video) && s.decision === source)
+  const eligible = shots.filter(s => s.decision === source)
   const ids = [...new Set(eligible.map(s => s.id))]
   const round: Round = { ids, pair: [], seen: 0, steps: 0 }
   if (source === 'keep') {
@@ -89,7 +85,7 @@ export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undeci
 // Compare what is still undecided. A finished moment opens on its picks and
 // skipped shots instead, leaving every decision in place.
 export function visitRound(group: Shot[], missing: Set<string>): Round {
-  const open = momentCandidates(group, '', 'all', missing)
+  const open = momentCandidates(group, 'all', missing)
   if (open.length) return startRound(open)
   return { pool: group.map(s => s.id), ids: [], pair: [], seen: 0, steps: 0, visited: true }
 }

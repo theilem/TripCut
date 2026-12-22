@@ -1,6 +1,6 @@
 import { localDate } from './dates'
 import { $, apiRoot, post, secs } from './core'
-import { moments, neighbours, reviewSummary, type Neighbour, type Shot, type Draft } from './triage'
+import { duration, moments, neighbours, reviewSummary, type Neighbour, type Shot, type Draft } from './triage'
 import type { Choice } from './comparison'
 
 const recordings = new Map<string, string>()
@@ -190,9 +190,6 @@ export function comparisonView(actions: Actions) {
     const moment = all.every(shot => group.includes(shot)) ? group : undefined
     const film = moment ?? all
     const { picks: kept, length, skipped, undecided } = reviewSummary(film, secs())
-    const later = new Set(moment?.filter(shot => shot.video && shot.decision === 'undecided' &&
-      !all.includes(shot) && !missing.has(shot.id)))
-    const onward = later.size ? 'review video' : 'next'
     if (finished && !round.visited && (single || !picks.length)) return proceed()
     if (!dialog.open) dialog.showModal()
     $('compareUndo').disabled = !undo
@@ -221,9 +218,9 @@ export function comparisonView(actions: Actions) {
     const canKeepOne = both && round.seen < round.ids.length
     if (round.pair.length) {
       if (single) $('compareProgress').textContent = '↑ Keep or ↓ Skip'
-      else if (!both) $('compareProgress').textContent += ' · Last photo · ↑ Keep or ↓ Skip'
+      else if (!both) $('compareProgress').textContent += ' · Last shot · ↑ Keep or ↓ Skip'
       if (canKeepOne) {
-        $('compareSummary').textContent += ' Shift + ← or → keeps that photo and replaces it with the next one.'
+        $('compareSummary').textContent += ' Shift + ← or → keeps that shot and replaces it with the next one.'
         pairButtons.push(control('⇧← Keep A', 'Shift+ArrowLeft', () => actions.choose('keepLeft'), true))
       }
       if (both) pairButtons.push(control('← Prefer A', 'ArrowLeft', () => actions.choose('left')))
@@ -233,13 +230,13 @@ export function comparisonView(actions: Actions) {
       if (canKeepOne)
         pairButtons.push(control('Keep B ⇧→', 'Shift+ArrowRight', () => actions.choose('keepRight'), true))
     } else {
-      const available = picks.filter(id => !missing.has(id) && !shots.get(id)!.video)
+      const available = picks.filter(id => !missing.has(id))
       if (available.length > 1)
         control('← Round ' + (pass + 1) + ' · ' + available.length + ' picks · C', 'ArrowLeft C', () => {
           fit()
           actions.repeat()
         })
-      if (picks.length) control(next ? '↓ Skip all & ' + onward + ' · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
+      if (picks.length) control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
         actions.skipAll(picks)
         proceed()
       }, true)
@@ -249,7 +246,7 @@ export function comparisonView(actions: Actions) {
         pair.append(note)
       }
       control(picks.length
-        ? (next ? 'Keep all & ' + onward + ' · N →' : 'Keep all & return · Enter →')
+        ? (next ? 'Keep all & next · N →' : 'Keep all & return · Enter →')
         : (next ? 'Next undecided moment · N →' : 'Return to review · Enter →'),
         next ? 'ArrowRight ArrowUp K N' : 'ArrowRight ArrowUp K Enter', proceed, available.length > 1)
       if (next) shortcuts.set('enter', back)
@@ -281,7 +278,8 @@ export function comparisonView(actions: Actions) {
       const shot = shots.get(id)!
       const figure = document.createElement('figure'), box = document.createElement('div')
       const caption = document.createElement('figcaption'), img = new Image()
-      const name = (both ? (index ? 'B' : 'A') + ' · ' : '') + (localDate(shot).slice(11,19) || 'Undated')
+      const name = (both ? (index ? 'B' : 'A') + ' · ' : '') + (localDate(shot).slice(11,19) || 'Undated') +
+        (shot.video ? ' · ' + duration(shot.duration) : '')
       img.alt = name
       img.draggable = false
       caption.textContent = name + ' · Loading…'
@@ -334,9 +332,9 @@ export function comparisonView(actions: Actions) {
       b.dataset.choice = shot.decision
       b.setAttribute('aria-current', String(active))
       b.append(box, active ? (!both ? 'Current' : round.pair[0] === shot.id ? 'A' : 'B') :
-        upcoming.has(shot.id) || later.has(shot) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' :
+        upcoming.has(shot.id) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' :
         shot.decision === 'route' ? 'GPS only' : 'Undecided')
-      b.disabled = active || upcoming.has(shot.id) || later.has(shot) || shot.decision === 'keep' || missing.has(shot.id)
+      b.disabled = active || upcoming.has(shot.id) || shot.decision === 'keep' || missing.has(shot.id)
       if (!b.disabled) b.title = 'Keep this item'
       b.onclick = () => actions.promote(shot.id)
       strip.append(b)

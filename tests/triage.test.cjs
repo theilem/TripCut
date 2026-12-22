@@ -126,7 +126,7 @@ test('rounds reverse the previous winners and pair a kept singleton first', () =
   assert.deepEqual(reviewSummary(shots, 3).picks, ['3'])
 })
 
-test('mixed moment protects picks and GPS, includes Live, and handles ties and a singleton', () => {
+test('mixed moment protects picks and GPS, includes Live and videos, and handles ties and a singleton', () => {
   const shots = Array.from({length: 11}, (_,i) => shot(i))
   shots[0].video = true
   shots[1].decision = 'keep'
@@ -134,14 +134,14 @@ test('mixed moment protects picks and GPS, includes Live, and handles ties and a
   shots[3].decision = 'skip'
   shots[4].live = true
   const first = startRound(shots)
-  assert.deepEqual(first.pair,['4','5'])
+  assert.deepEqual(first.pair,['0','4'])
   const second = advance(first,'keep')
   assert.deepEqual([...second.changes.values()], ['keep','keep'])
   const third = advance(second.round,'keep')
   assert.deepEqual([...third.changes.values()], ['keep','keep'])
   const last = advance(third.round,'skip')
-  assert.deepEqual([...last.changes], [['8','skip'], ['9','skip']])
-  assert.deepEqual(last.round.pair,['10'])
+  assert.deepEqual([...last.changes], [['7','skip'], ['8','skip']])
+  assert.deepEqual(last.round.pair,['9','10'])
 })
 
 test('long day resumes a comparison without repeating or losing challengers', () => {
@@ -187,7 +187,7 @@ test('multiple passes preserve picks until an explicit choice and retain earlier
   assert.deepEqual(reviewSummary(shots,3).picks,['2','4','6'])
   assert.equal(repeatRound(round,shots,new Set(['4'])),undefined)
   shots[6].video = true
-  assert.deepEqual(startRound(shots,'keep').ids,['2','4'])
+  assert.deepEqual(startRound(shots,'keep').ids,['2','4','6'])
 })
 
 test('reverse order avoids rematches without moving a kept singleton out of the first pair', () => {
@@ -245,8 +245,8 @@ test('comparison follows the current moment, skips ineligible groups and wraps a
   const target = (id, filter = 'all') =>
     comparisonTarget(groups, id, filter, new Set(), new Set(['5'])).shots.map(s => s.id)
   assert.deepEqual(target('1'), ['1', '2'])
-  assert.deepEqual(target('3', 'undecided'), ['3'])
-  assert.deepEqual(target('4'), ['4'])
+  assert.deepEqual(target('3', 'undecided'), ['3', '4'])
+  assert.deepEqual(target('4'), ['3', '4'])
   assert.deepEqual(target('5'), ['6', '7'])
   groups[2][1].decision = 'keep'
   assert.deepEqual(target('6'), ['7'])
@@ -436,19 +436,21 @@ test('opening an older review groups videos and keeps decisions, manual splits a
   assert.deepEqual(moments(split.shots).map(g => g.length), [1, 2])
 })
 
-test('a mixed moment compares its photos, then reviews each video before moving on', () => {
+test('videos pair with photos and with each other in every round', () => {
   const { visitRound } = require('../build/comparison')
-  const shots = [shot(0), { ...shot(1), video: true }, shot(2), { ...shot(3), video: true }, shot(900)]
+  const shots = [shot(0), { ...shot(1), video: true }, { ...shot(2), video: true }, { ...shot(3), video: true }, shot(900)]
   const groups = moments(shots)
   assert.deepEqual(groups.map(g => g.length), [4, 1])
-  const target = current => comparisonTarget(groups, current, 'all', new Set(), new Set()).shots.map(s => s.id)
-  assert.deepEqual(visitRound(groups[0], new Set()).pair, ['0', '2'])
-  assert.deepEqual(target('0'), ['0', '2'])
-  shots[0].decision = 'keep'
-  shots[2].decision = 'skip'
-  assert.deepEqual(target('0'), ['1'])
-  shots[1].decision = 'keep'
-  assert.deepEqual(target('1'), ['3'])
-  shots[3].decision = 'skip'
-  assert.deepEqual(target('3'), ['900'])
+  let round = visitRound(groups[0], new Set())
+  for (const pair of [['0', '1'], ['2', '3']]) {
+    assert.deepEqual(round.pair, pair)
+    const result = advance(round, 'right')
+    applyDecisions(shots.filter(s => result.changes.has(s.id)), result.changes, round.pair)
+    round = result.round
+  }
+  assert.deepEqual(reviewSummary(shots, 3).picks, ['1', '3'])
+  assert.deepEqual(repeatRound(round, shots, new Set()).pair, ['3', '1'])
+  assert.deepEqual(comparisonTarget(groups, '0', 'all', new Set(), new Set()).shots.map(s => s.id), ['900'])
+  shots[0].decision = 'undecided'
+  assert.deepEqual(comparisonTarget(groups, '0', 'all', new Set(['0', '900']), new Set()).shots.map(s => s.id), ['0', '900'])
 })
