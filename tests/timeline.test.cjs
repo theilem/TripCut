@@ -244,3 +244,24 @@ test('zone badges and jumps skip overrides and return when cleared', t => {
   assert.equal(next.hidden,true)
   assert.equal(markers.length,0)
 })
+
+test('a plain wheel moves the timeline sideways and releases the page at either end', () => {
+  const { scrollTimeline } = require('../build/timeline')
+  const strip = Object.assign(element('track'), { scrollLeft: 0, scrollWidth: 1500, clientWidth: 1000 })
+  const wheel = (deltaY, more) => {
+    let taken = false
+    scrollTimeline({ deltaX: 0, deltaY, deltaMode: 0, preventDefault() { taken = true }, ...more })
+    return [taken, strip.scrollLeft]
+  }
+  assert.deepEqual(wheel(-50), [false, 0])
+  assert.deepEqual(wheel(120), [true, 120])
+  assert.deepEqual(wheel(3, { deltaMode: 1 }), [true, 168])
+  assert.deepEqual(wheel(10, { deltaX: 40 }), [false, 168])
+  assert.deepEqual(wheel(10, { ctrlKey: true }), [false, 168])
+  assert.deepEqual(wheel(900), [true, 500])
+  assert.deepEqual(wheel(20), [false, 500])
+  assert.deepEqual(wheel(-100), [true, 400])
+  strip.scrollLeft = 0
+  strip.scrollWidth = 1000
+  assert.deepEqual(wheel(100), [false, 0])
+})

@@ -291,10 +291,24 @@ function follow(time: number) {
   cursorAt(ms(clips.at(-1)), clips.at(-1))
 }
 
+// A plain wheel or two-finger swipe up and down moves along the timeline.
+// Sideways movement already works, and at either end the page scrolls on.
+function scrollTimeline(e: WheelEvent) {
+  const strip = $('track')
+  if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? strip.clientWidth : 1
+  const end = strip.scrollWidth - strip.clientWidth
+  const next = clamp(strip.scrollLeft + e.deltaY * unit, 0, Math.max(0, end))
+  if (Math.abs(next - strip.scrollLeft) < 1) return
+  e.preventDefault()
+  strip.scrollLeft = next
+}
+
 function initTimeline() {
+  $('track').addEventListener('wheel', scrollTimeline, { passive: false })
   new ResizeObserver(() => {
     if (!editorState.busy && movie.hidden) rail()
   }).observe($('track'))
 }
 
-export { drawTime, follow, rail, initTimeline }
+export { drawTime, follow, rail, initTimeline, scrollTimeline }
