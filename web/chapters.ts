@@ -1,6 +1,6 @@
 import { captureMs, displayDate, wallTime, zoneFor } from './dates'
 import { $, clamp, clips, ease, editorState, mix, movie } from './core'
-import { durationOf, two } from './clip-settings'
+import { durationOf, playsVideo, two } from './clip-settings'
 import type { ChapterChoice, Clip } from './types'
 
 // A late evening still belongs to the day it started on.
@@ -78,18 +78,28 @@ export interface Veil {
   shade: number
   ink: number
   title: string
+  // The end of the movie also covers the map and timeline.
+  over?: boolean
 }
 
 const fadeFrames = () => Math.round(clamp(Number($('chapterFade').value) || defaultFade, 0.2, 3) * 30)
 
+export const endFade = () => clamp(Number($('endFade').value) || 0, 0, 5)
+const isLast = (i: number) => i === clips.length - 1
+
+// A video at the end loses its own sound just before its picture is held.
+export const endSoundFade = (i: number) =>
+  isLast(i) && playsVideo(clips[i]) ? Math.min(endFade(), durationOf(clips[i]) / 2) : 0
+
 // Chapters add time before the first clip of a day and after the clip before
 // it. A photo keeps moving during that time. A video holds its first or last
-// picture, so nothing from the clip itself is covered.
+// picture, so nothing from the clip itself is covered. The fade at the end of
+// the movie adds time in the same way.
 export function chapterFrames(plan: Chapter[], i: number) {
   const fade = fadeFrames()
   const starts = (k: number) => !!plan[k] && plan[k].style !== 'none'
   const head = !starts(i) ? 0 : plan[i].style === 'title' ? 2 * fade + titleFrames : fade
-  const tail = starts(i + 1) ? fade : 0
+  const tail = starts(i + 1) ? fade : isLast(i) ? Math.round(endFade() * 30) : 0
   return { total: Math.round(durationOf(clips[i]) * 30) + head + tail, head, tail }
 }
 
@@ -122,21 +132,28 @@ export function chapterVeil(plan: Chapter[], i: number, n: number): Veil | undef
       title: plan[i].title
     }
   }
-  if (n >= total - tail) return { shade: ease((n - total + tail + 0.5) / tail), ink: 0, title: '' }
+  if (n >= total - tail) {
+    const shade = ease((n - total + tail + 0.5) / tail)
+    return { shade, ink: 0, title: '', ...(isLast(i) && { over: true }) }
+  }
 }
 
 // Only the picture fades. Draw this before the map and timeline, which stay
 // visible and lead from one day to the next.
 export function drawShade(g: CanvasRenderingContext2D, veil?: Veil) {
-  if (!veil) return
+  if (veil && !veil.over) cover(g, veil.shade)
+}
+
+function cover(g: CanvasRenderingContext2D, shade: number) {
   g.save()
   g.globalAlpha = 1
-  g.fillStyle = 'rgba(0,0,0,' + veil.shade.toFixed(4) + ')'
+  g.fillStyle = 'rgba(0,0,0,' + shade.toFixed(4) + ')'
   g.fillRect(0, 0, 1920, 1080)
   g.restore()
 }
 
 export function drawTitle(g: CanvasRenderingContext2D, veil?: Veil) {
+  if (veil?.over) cover(g, veil.shade)
   if (!veil?.ink) return
   g.save()
   const font = (size: number) => '600 ' + size + 'px -apple-system,sans-serif'
@@ -159,6 +176,7 @@ export function typedVeil(): Veil | undefined {
 }
 
 function configureFade() {
+  $('endFadeValue').textContent = endFade() ? two(endFade()) + ' s' : 'Off'
   const fade = fadeFrames() / 30
   $('chapterFadeRow').hidden = !$('chapters').checked
   $('chapterFadeValue').textContent = two(fade) + ' s'
@@ -188,6 +206,8 @@ export function initChapters(refresh: () => void) {
     chooseChapter(editorState.current, { style: $('chapterStyle').value as Chapter['style'] })
     refresh()
   }
+  $('endFade').oninput = configureFade
+  $('endFade').onchange = refresh
   $('chapterFade').oninput = configureFade
   $('chapterFade').onchange = refresh
   title.onfocus = refresh

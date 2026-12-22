@@ -377,6 +377,8 @@ def encode(order,preview,job,prefix,output,music=None):
   audio='asetpts=PTS-STARTPTS,'
   if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
   own=frames-lead-trail
+  fade=bounded(row.get('soundFade',0),0,own/30)
+  if fade:audio+=f'afade=t=out:st={own/30-fade}:d={fade},'
   if lead or trail:audio+=f'aresample=48000,atrim=end_sample={own*1600},adelay={lead*1600}S:all=1,'
   audio+=samples
   crop=''

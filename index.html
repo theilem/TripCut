@@ -230,6 +230,11 @@
             ><input id="chapterFade" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Fade duration" aria-describedby="chapterFadeHint" /></label>
           <small id="chapterFadeHint"></small>
         </div>
+        <div id="endFadeRow">
+          <label>Fade out at the end <output id="endFadeValue"></output
+            ><input id="endFade" type="range" min="0" max="5" step="0.5" value="0" aria-label="Fade out at the end" aria-describedby="endFadeHint" /></label>
+          <small id="endFadeHint">Picture and music fade together. This adds time, so the last clip keeps its full length.</small>
+        </div>
         <small>Individual clip settings override the photo default.</small>
         <div id="music" role="group" aria-labelledby="musicTitle">
           <strong id="musicTitle">Music</strong>

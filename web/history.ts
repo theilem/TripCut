@@ -4,7 +4,7 @@ import { gpsZones, sourceZone, fallbackZone, setZones, macZone, updateTripZone }
 import { captureOrder } from './route-plan'
 import { currentSong, setSong } from './music'
 import { timelineStyle } from './capture-bar'
-import { dayChoices, defaultFade, setDayChoices } from './chapters'
+import { dayChoices, defaultFade, endFade, setDayChoices } from './chapters'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
 
@@ -83,6 +83,7 @@ function editData(timeline = clips, fixes = routeFixes): Edit {
       chapters: $('chapters').checked || undefined,
       chapterFade: $('chapters').checked ? +$('chapterFade').value || defaultFade : undefined,
       chapterTitles: $('chapterTitles').checked ? undefined : false,
+      endFade: endFade() || undefined,
       days: dayChoices()
     },
     clips: timeline.map((c) => ({
@@ -214,6 +215,7 @@ function setMovie(opts: Movie, timeline = clips) {
   setZones(opts.tripZone || macZone, opts.sourceZone || macZone, opts.gpsZones, timeline)
   setSong(opts.music)
   setDayChoices(opts.days)
+  $('endFade').value = String(opts.endFade ?? 0)
   $('timelineStyle').value = opts.timelineStyle ?? 'time'
   $('chapterTitles').checked = opts.chapterTitles !== false
   $('chapterFade').value = String(opts.chapterFade ?? defaultFade)

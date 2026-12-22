@@ -1,7 +1,7 @@
 import type { Clip, Music } from './types'
 import { $, clips, clamp, editorState, msg, post } from './core'
 import { durationOf, playsLive, playsVideo } from './clip-settings'
-import { chapterCuts, chapterFrames, chapterPlan, clipLengths } from './chapters'
+import { endFade, chapterCuts, chapterFrames, chapterPlan, clipLengths } from './chapters'
 import { lock, refresh } from './editor'
 import { gainAt, listen, stopListening } from './music-player'
 
@@ -104,13 +104,14 @@ export function musicMix(start: number) {
     return [
       { seconds: head / 30, sound: c.sound, audio: false },
       { seconds: durationOf(c), sound: c.sound, audio: hasSound(c) },
-      { seconds: tail / 30, sound: c.sound, audio: false }
+      // At the end the song stays low, so it does not swell while fading out.
+      { seconds: tail / 30, sound: c.sound, audio: start + k === clips.length - 1 && hasSound(c) }
     ].filter((row) => row.seconds)
   })
   const offset = lengths.slice(0, start).reduce((sum, x) => sum + x, 0)
   return {
     id: song.id, start: song.start, loop: song.loop, offset,
-    gain: musicCurve(rows, song, offset + song.start > 0,
+    gain: musicCurve(rows, { ...song, fade: Math.max(song.fade, endFade()) }, offset + song.start > 0,
       song.chapterFades ? chapterCuts(plan, start) : undefined)
   }
 }

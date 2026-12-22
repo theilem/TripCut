@@ -79,6 +79,8 @@ export interface Movie {
   // Missing in projects made before chapters, which stay unchanged.
   chapters?: boolean
   chapterFade?: number
+  // Seconds. Missing means no fade at the end.
+  endFade?: number
   // Missing means shown.
   chapterTitles?: false
   days?: Record<string, ChapterChoice>

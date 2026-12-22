@@ -22,6 +22,7 @@ beforeEach(() => {
   setDayChoices()
   element('chapters').checked = true
   element('chapterFade').value = '1'
+  element('endFade').value = '0'
 })
 
 test('days start at 04:00 local time, keep calendar numbers and need more than one day', () => {
@@ -314,4 +315,68 @@ test('the picture fades under the timeline and the title stays on top', () => {
   assert.equal(order[0], 'shade')
   assert.equal(order.at(-1), 'title')
   assert.ok(order.slice(1, -1).length && order.slice(1, -1).every((step) => step === 'timeline'))
+})
+
+test('the end of the movie adds a fade that covers everything', async () => {
+  const { drawFrame } = require('../build/render')
+  const { projectState, setMovie } = require('../build/history')
+  element('projectName').value = 'Trip'
+  element('chapters').checked = false
+  timeline('2026-06-14T10:00:00', '2026-06-14T11:00:00')
+  assert.ok(!('endFade' in JSON.parse(projectState()).movie))
+  assert.deepEqual(clipLengths(), [3, 3])
+  element('endFade').value = '2'
+  assert.deepEqual(clipLengths(), [3, 5])
+  const shades = Array.from({ length: 150 }, (_, n) => chapterVeil([], 1, n))
+  assert.ok(shades.slice(0, 90).every((v) => !v))
+  assert.ok(shades.slice(90).every((v, i) => v.over && (!i || v.shade > shades[89 + i].shade)))
+  assert.ok(shades.at(-1).shade > 0.99)
+  // The black lies above the timeline.
+  const layer = document.createElement('canvas'), g = layer.getContext('2d'), order = []
+  const { fillRect, arc } = g
+  g.fillRect = function (...args) { order.push('black'); return fillRect.apply(this, args) }
+  g.arc = function (...args) { order.push('timeline'); return arc.apply(this, args) }
+  element('progress').checked = true
+  drawFrame(layer, { c: clips[1] }, { c: clips[1] }, 0, shades.at(-1))
+  assert.deepEqual([order[0], order.at(-1)], ['timeline', 'black'])
+  for (const overlays of [true, false]) {
+    element('dates').checked = element('progress').checked = overlays
+    await renderMovie(true)
+    const rows = JSON.parse(posts.get('/preview'))
+    assert.deepEqual(rows.map((r) => [r.seconds, r.trail, r.outgoing >= 60]), [[3, undefined, false], [3, 60, true]])
+  }
+  const saved = JSON.parse(projectState()).movie
+  assert.equal(saved.endFade, 2)
+  setMovie({ ...saved, endFade: undefined })
+  assert.deepEqual(clipLengths(), [3, 3])
+})
+
+test('clip sound and music fade out at the end in live playback and exports', async () => {
+  element('chapters').checked = false
+  element('endFade').value = '2'
+  timeline('2026-06-14T10:00:00', '2026-06-14T11:00:00')
+  const song = { id: 'a'.repeat(16), name: 'Song.mp3', duration: 60, start: 0, volume: 100, fade: 0, loop: true }
+  setSong(song)
+  let { gain } = musicMix(0)
+  for (const [t, level] of [[6, 1], [7, 0.5], [8, 0]]) near(gainAt(gain, t), level)
+  setSong({ ...song, fade: 4 })
+  near(gainAt(musicMix(0).gain, 6), 0.5)
+  Object.assign(clips[1], { video: true, duration: 6, audio: true })
+  setSong(song)
+  gain = musicMix(0).gain
+  // The song stays low under the last video and never rises again.
+  assert.ok(gain.filter(([t]) => t >= 3).every(([, g], i, all) => !i || g <= all[i - 1][1] + 1e-9))
+  setSong(undefined)
+  await renderMovie(true)
+  assert.deepEqual(JSON.parse(posts.get('/preview')).map((r) => r.soundFade), [undefined, 2])
+  await togglePreview(1)
+  await settle()
+  await settle()
+  for (const [time, volume] of [[3, 1], [5, 0.5], [6, 0]]) {
+    movie.currentTime = time
+    await advance(30)
+    near(movie.volume, volume)
+  }
+  require('../build/live-preview').stopLive()
+  assert.equal(movie.volume, 1)
 })

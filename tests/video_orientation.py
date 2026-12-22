@@ -102,6 +102,13 @@ def holds():
         first, last = 40/30, (40+own)/30
         assert [loud(t) for t in (.1, first-.06, first+.05, last-.06, last+.06, last+.5)] == [
             False, False, True, True, False, False], ('sound', speed)
+    # At the end of a movie the clip's own sound falls evenly to silence first.
+    name = server.render([dict(id=key, start=0, end=3, trail=30, soundFade=2)], True)
+    sound = array.array('f', ffmpeg('-i', name, '-map', '0:a', '-af', 'pan=mono|c0=c0', '-ar', '8000', '-f', 'f32le', '-'))
+    peak = lambda t: max(map(abs, sound[int(t*8000):int((t+.02)*8000)]))
+    full = peak(.5)
+    for t, level in ((.9, 1), (1.99, .5), (2.49, .25), (2.97, 0), (3.5, 0)):
+        assert abs(peak(t)/full-level) < .04, (t, peak(t)/full)
 
 
 def check():

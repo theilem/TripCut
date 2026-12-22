@@ -3,7 +3,7 @@ import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
 import { timelineStyle } from './capture-bar'
-import { chapterFrames, chapterPlan, chapterVeil, drawShade, drawTitle, type Veil } from './chapters'
+import { chapterFrames, endSoundFade, chapterPlan, chapterVeil, drawShade, drawTitle, type Veil } from './chapters'
 import {
   routeFixes,
   routeGapKm,
@@ -123,13 +123,15 @@ const previewFiles = new Map<string, string>()
 async function renderMovie(preview: boolean, start = 0, report: Report | null = null) {
   stopMotion()
   editorState.frameRequest++
-  let order: (ReturnType<typeof settings> & { incoming?: number; outgoing?: number; lead?: number; trail?: number })[] =
+  let order: (ReturnType<typeof settings> & { incoming?: number; outgoing?: number; lead?: number; trail?: number; soundFade?: number })[] =
     clips.map(settings)
   const plan = chapterPlan()
   for (const [i, row] of order.entries()) {
     const { head, tail } = chapterFrames(plan, i)
     if (head) row.lead = head
     if (tail) row.trail = tail
+    const soundFade = endSoundFade(i)
+    if (soundFade) row.soundFade = soundFade
   }
   let key = JSON.stringify([
     plan,

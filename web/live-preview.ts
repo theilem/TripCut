@@ -4,7 +4,7 @@ import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, tr
 import { png } from './render'
 import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
 import { follow, drawTime } from './timeline'
-import { chapterFrames, chapterPlan, chapterVeil, clipLengths, drawShade, drawTitle } from './chapters'
+import { chapterFrames, endSoundFade, chapterPlan, chapterVeil, clipLengths, drawShade, drawTitle } from './chapters'
 import { drawSource, stopMotion, showPane } from './clips'
 import { previewTime } from './preview'
 import { cannotPlay, liveMusic, noteSound, soundKnown } from './music'
@@ -74,6 +74,7 @@ function pauseLive() {
 function stopLive() {
   pauseLive()
   editorState.live = null
+  movie.volume = 1
   editorState.lengths = undefined
 }
 
@@ -88,6 +89,8 @@ function displayLive(p: Player, time: number) {
     c = clips[i],
     total = p.lengths[i]
   p.pos = clamp(time, 0, total)
+  const fade = endSoundFade(i)
+  movie.volume = fade ? clamp((footage(p, i).stop - p.pos) / fade, 0, 1) : 1
   const elapsed = offsets[i] + p.pos
   seek.value = String(elapsed)
   const clock = (x: number) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0')

@@ -95,6 +95,7 @@ interface Controls {
   chapterStyle: HTMLSelectElement
   chapterTitle: HTMLInputElement
   chapterFade: HTMLInputElement
+  endFade: HTMLInputElement
   chapterTitles: HTMLInputElement
   progress: HTMLInputElement
   locationMode: HTMLSelectElement

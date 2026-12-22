@@ -156,6 +156,7 @@ beforeEach(() => {
   element('chapters').checked = false
   element('chapterTitles').checked = true
   element('timelineStyle').value = 'time'
+  element('endFade').value = '0'
   element('rendered').checked = false
   element('curve').checked = true
   element('cursor').dataset.scale = '1000'

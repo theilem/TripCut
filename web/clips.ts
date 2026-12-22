@@ -47,7 +47,7 @@ function configureClip(c: Clip) {
   $('clipDuration').textContent =
     'In movie · ' + two(durationOf(c)) + ' s' + (c.video ? ' of ' + two(c.duration) + ' s source' : '')
   const { head, tail } = chapterFrames(chapterPlan(), editorState.current)
-  if (head + tail) $('clipDuration').textContent += ' · + ' + two((head + tail) / 30) + ' s chapter'
+  if (head + tail) $('clipDuration').textContent += ' · + ' + two((head + tail) / 30) + ' s for fades'
   if (c.photosId) $('clipDuration').textContent += ' · Linked to Photos'
   $('videoTools').hidden = !c.video
   $('photoTools').hidden = c.video
