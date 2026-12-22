@@ -188,3 +188,11 @@ Enable the pre-push check once per clone with `git config --local core.hooksPath
 The tests use synthetic media, a controlled playback clock and recorded canvas drawing commands. They cover grouping, comparison rounds, import recovery, route animation, map coverage, timeline timing, seeking and agreement between live and rendered overlays. They run offline without opening saved trips. Use Safari and a sample export to check decoding, sound, Apple Maps imagery and FFmpeg output after changes to those integrations.
 
 Run `python3 -B tests/live_photo_media.py` on macOS after launching once to check Live Photo storage, reopening, video frames and audio with FFmpeg and the compiled photo helper.
+
+## Report a problem
+
+Issues are public. Do not attach your own photos, videos, project files, exports or screenshots that show places or people. Remove locations, Photos identifiers and personal folder names from messages. Describe the steps instead, or recreate the problem with media you are happy to share.
+
+## Licence
+
+TripCut is available under the [MIT licence](LICENSE). The sample songs are not part of this repository and have [their own terms](#add-music).

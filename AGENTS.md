@@ -15,5 +15,5 @@ Start with `git status -sb`. Preserve unrelated edits. Read [README.md](README.m
 
 1. Run relevant checks. Use `npm run build` for frontend changes and `npm test` for regression coverage. See [testing](README.md#regression-tests) for macOS media checks. Restart the launcher for Python or Swift changes. Report any unverified Safari or real-library behaviour.
 2. Stage only intended files, review `git diff --cached` and run `git diff --cached --check`. Make one descriptive commit per completed change.
-3. Unless the user directs otherwise, automatically commit and push successful features and fixes to the matching branch on the verified private origin `git@github.com:theilem/TripCut.git` (normally `main`). Never force-push or bypass the pre-push checks.
-4. Compare `git rev-parse HEAD` with `git ls-remote origin refs/heads/<branch>`. Report checks and link the verified GitHub commit, or explain any failure.
+3. Commit successful features and fixes locally. The origin `git@github.com:theilem/TripCut.git` is public, so ask the user before each push unless their current request already asks for one. Before asking, check the outgoing commits and messages for personal data. Push to the matching branch (normally `main`). Never force-push or bypass the pre-push checks.
+4. After a push, compare `git rev-parse HEAD` with `git ls-remote origin refs/heads/<branch>`. Report checks and link the verified GitHub commit, or explain any failure.
