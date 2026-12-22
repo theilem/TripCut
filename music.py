@@ -18,10 +18,12 @@ def check_song(run,name):
  return duration
 
 def sample_songs(folder):
- """List the songs directly inside the sample folder."""
- if not folder.is_dir():return []
- return sorted((p.name for p in folder.iterdir()
-                if p.suffix.lower() in SONGS and not p.name.startswith('.') and p.is_file()),key=str.casefold)
+ """List songs in the sample folder as 'name' and in its subfolders as 'theme/name'."""
+ def visible(place):return [p for p in place.iterdir() if not p.name.startswith('.')] if place.is_dir() else []
+ top=visible(folder)
+ found=top+[p for theme in top if theme.is_dir() for p in visible(theme)]
+ return sorted((p.relative_to(folder).as_posix() for p in found
+                if p.suffix.lower() in SONGS and p.is_file()),key=str.casefold)
 
 class Samples:
  """Copy sample songs into the session, once per version of each file."""

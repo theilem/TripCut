@@ -406,6 +406,22 @@ test('sample songs can be heard, switched and used', async t => {
   assert.equal(button.textContent, '▶ Listen')
   assert.equal(chosen.textContent, '■ Stop')
   assert.equal(playing().length, 1)
+
+  // Subfolders become groups. The saved name leaves the folder out.
+  const create = document.createElement
+  t.after(() => { document.createElement = create })
+  document.createElement = (tag) => tag === 'optgroup'
+    ? { songs: [], append(...songs) { this.songs.push(...songs) } } : create(tag)
+  names.splice(0, names.length, 'Calm/Lake.mp3', 'Hiking/Peak.mp3', 'Hiking/Trail.mp3', 'Zebra.wav')
+  picker.replaceChildren = (...groups) => { picker.options = groups }
+  picker.value = 'Hiking/Trail.mp3'
+  await listSamples()
+  assert.deepEqual(picker.options.map((g) => [g.label, g.songs.map((o) => o.text)]),
+    [['Calm', ['Lake']], ['Hiking', ['Peak', 'Trail']], ['Other songs', ['Zebra']]])
+  assert.equal(picker.value, 'Hiking/Trail.mp3')
+  element('useSample').onclick()
+  for (let n = 0; n < 5; n++) await settle()
+  assert.equal(currentSong().name, 'Trail.mp3')
   names.length = 0
   await listSamples()
   assert.equal(element('samples').hidden, true)

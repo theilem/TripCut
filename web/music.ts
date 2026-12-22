@@ -169,9 +169,10 @@ function change(next: Partial<Music>) {
 }
 
 const NEW_SONG = { volume: 80, start: 0, fade: 3, loop: true }
-const title = (name: string) => name.replace(/\.[^.]+$/, '')
+const fileName = (path: string) => path.split('/').at(-1)!
+const title = (path: string) => fileName(path).replace(/\.[^.]+$/, '')
 const loadSample = async (name: string): Promise<Music> =>
-  ({ ...NEW_SONG, ...await post('sample', JSON.stringify(name)), name })
+  ({ ...NEW_SONG, ...await post('sample', JSON.stringify(name)), name: fileName(name) })
 
 let restart: ReturnType<typeof setTimeout>
 let heard: HTMLButtonElement | null = null
@@ -192,12 +193,28 @@ const hearSample = () => {
   if (name) hear($('listenSample'), loadSample(name), 'Could not play ' + title(name) + '.')
 }
 
+function songGroup(label: string, songs: HTMLOptionElement[]) {
+  const group = document.createElement('optgroup')
+  group.label = label
+  group.append(...songs)
+  return group
+}
+
 // Songs can be added to the Music folder while TripCut is open.
 export async function listSamples() {
   const names = await post('samples').catch((): string[] => [])
   const picker = $('sampleSong'), chosen = picker.value
   $('samples').hidden = !names.length
-  picker.replaceChildren(...names.map((name) => new Option(title(name), name)))
+  // Songs in a subfolder are listed under its name, others at the end.
+  const themes = new Map<string, HTMLOptionElement[]>()
+  for (const name of names) {
+    const theme = name.includes('/') ? name.split('/')[0] : ''
+    themes.set(theme, [...(themes.get(theme) ?? []), new Option(title(name), name)])
+  }
+  const loose = themes.get('') ?? []
+  themes.delete('')
+  picker.replaceChildren(...[...themes].map(([theme, songs]) => songGroup(theme, songs)),
+    ...(themes.size && loose.length ? [songGroup('Other songs', loose)] : loose))
   if (names.includes(chosen)) picker.value = chosen
 }
 
@@ -235,7 +252,7 @@ export function initMusic() {
   $('sampleSong').onchange = () => { if (heard === $('listenSample')) hearSample() }
   $('useSample').onclick = () => {
     const name = $('sampleSong').value
-    if (name) addSong(name, () => loadSample(name))
+    if (name) addSong(fileName(name), () => loadSample(name))
   }
   listSamples()
   $('removeSong').onclick = () => {

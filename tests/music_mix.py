@@ -129,7 +129,12 @@ def sample_songs(song):
             (folder/hidden).write_bytes(tone)
         (folder/'folder.mp3').mkdir()
         (Path(tmp)/'outside.mp3').write_bytes(tone)
-        assert samples.list() == ['apple é.MP3', 'broken.mp3', 'Zebra.wav']
+        (folder/'Hiking'/'deeper').mkdir(parents=True)
+        (folder/'.private').mkdir()
+        for name in ('Hiking/Trail.wav', 'Hiking/.hidden.wav', 'Hiking/deeper/Lost.wav', '.private/Secret.wav'):
+            (folder/name).write_bytes(tone+b'1')
+        assert samples.list() == ['apple é.MP3', 'broken.mp3', 'Hiking/Trail.wav', 'Zebra.wav']
+        near(samples.use(server.run, 'Hiking/Trail.wav')['duration'], 4)
         first = samples.use(server.run, 'Zebra.wav')
         near(first['duration'], 4)
         assert (server.root/(first['id']+'.music')).read_bytes() == tone
@@ -138,7 +143,7 @@ def sample_songs(song):
         (folder/'Zebra.wav').write_bytes(tone+b'0')
         assert samples.use(server.run, 'Zebra.wav')['id'] != first['id']
         before = set(server.root.iterdir())
-        for name in ('../outside.mp3', '.hidden.mp3', 'notes.txt', 'folder.mp3', str(Path(tmp)/'outside.mp3'), 'broken.mp3', None):
+        for name in ('../outside.mp3', 'Hiking/../../outside.mp3', 'Hiking/deeper/Lost.wav', '.private/Secret.wav', '.hidden.mp3', 'notes.txt', 'folder.mp3', str(Path(tmp)/'outside.mp3'), 'broken.mp3', None):
             try:
                 samples.use(server.run, name)
                 raise AssertionError(f'{name} was accepted')
