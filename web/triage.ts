@@ -109,6 +109,7 @@ export function moments(shots: Shot[], legacy = false) {
 }
 
 export interface Neighbour {
+  moment: Shot[]
   shots: Shot[]
   time: string
   gap: string
@@ -143,6 +144,7 @@ export function neighbours(shots: Shot[], ids: string[]) {
     const day = start.slice(0, 10) === localDate(edge).slice(0, 10) ? '' : displayDate(start) + ' '
     const ms = before ? captureMs(edge) - captureMs(near) : captureMs(near) - captureMs(edge)
     return {
+      moment: group,
       shots: before ? choices.slice(-2) : choices.slice(0, 2),
       time: from ? day + from + (to && to !== from ? '–' + to : '') : 'Undated',
       gap: ms >= 0 ? span(ms) + (before ? ' earlier' : ' later') : '',

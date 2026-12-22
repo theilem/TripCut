@@ -2,7 +2,7 @@ import { displayDate, localDate } from './dates'
 import { openAlbum } from './review-album'
 import { previewRoute } from './route-review'
 import { routeAdditions } from './route-plan'
-import { advance, applyDecisions, canCompare, comparisonTarget, momentCandidates, repeatRound, startRound, type Round, type Choice } from './comparison'
+import { advance, applyDecisions, canCompare, comparisonTarget, momentCandidates, repeatRound, startRound, visitRound, type Round, type Choice } from './comparison'
 import { comparisonView, playRecording } from './compare-view'
 import { $, apiRoot, editorState, post, secs } from './core'
 import { changed, flush } from './projects'
@@ -239,8 +239,8 @@ export function initReview(
       : label + (shots.length ? ' (' + shots.length + ')' : '') + ' · C'
     for (const [group, b] of compareButtons) {
       const n = candidates(group).length
-      b.hidden = !n
-      b.textContent = n === 1 ? 'Review' : 'Compare ' + n
+      b.hidden = !n && (draft.filter !== 'all' || group.every(s => unavailable.has(s.id)))
+      b.textContent = !n ? 'Decide again' : n === 1 ? 'Review' : 'Compare ' + n
     }
     $('reviewActions').hidden = !current
     $('reviewRoute').disabled = !current?.gps || !current.date
@@ -327,7 +327,11 @@ export function initReview(
         ' · ' +
         group.length +
         (group.length === 1 ? ' item' : ' items')
-      const compare = button('', () => start(candidates(shots)))
+      const compare = button('', () => {
+        const open = candidates(shots)
+        if (open.length) start(open)
+        else decideAgain(group)
+      })
       compare.className = 'compareMoment'
       compareButtons.set(shots, compare)
       header.append(compare)
@@ -417,16 +421,39 @@ export function initReview(
 
   function start(shots: Shot[]) {
     const round = startRound(shots, draft.filter === 'keep' ? 'keep' : 'undecided')
-    if (!round.pair.length) return
-    const previous = pool(draft.round)
-    if (previous) previousPool.set(round.ids, previous)
+    if (round.pair.length) openRound(round, round.pair[0])
+  }
+
+  function openRound(round: Round, current: string) {
+    // Moments passed through without a decision keep the last one undoable.
+    const previous = canUndoRound() && pool(past.at(-1)!.round)
+    if (previous) previousPool.set(pool(round)!, previous)
     subset.clear()
     future.length = 0
     draft.round = round
-    draft.current = round.pair[0]
+    draft.current = current
     showGrid()
     showRound()
     save()
+  }
+
+  // Clear a finished moment and compare all of it, including skipped shots.
+  function decideAgain(group: Shot[]) {
+    const shots = group.filter(s => !unavailable.has(s.id))
+    if (!shots.length) return
+    if (draft.filter !== 'undecided') draft.filter = 'all'
+    if (!draft.round) {
+      // From the grid, undo should lead back to the finished moment.
+      draft.round = visitRound(group, unavailable)
+      draft.current = group[0].id
+    }
+    past.push(snapshot(...shots))
+    for (const shot of shots) {
+      shot.decision = 'undecided'
+      shot.keptWith = undefined
+    }
+    const round = visitRound(group, unavailable)
+    openRound(round, round.pair[0])
   }
   $('compareSelected').onclick = () => start(target().shots)
 
@@ -446,6 +473,13 @@ export function initReview(
   }
   const compare = comparisonView({
     undo,
+    visit(moment) {
+      // Continue through the moments, even after comparing picks across the trip.
+      if (draft.filter !== 'undecided') draft.filter = 'all'
+      const round = visitRound(moment, unavailable)
+      openRound(round, round.pair[0] ?? moment[0].id)
+    },
+    decideAgain,
     repeat() {
       const next = repeatRound(draft.round!, draft.shots, unavailable)
       if (next) applyRound(next, new Map())

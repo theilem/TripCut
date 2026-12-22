@@ -379,3 +379,17 @@ test('undated neighbours have no gap', () => {
   const { next } = neighbours(shots, ['0'])
   assert.deepEqual([next.time, next.gap], ['Undated', ''])
 })
+
+test('visiting a moment compares undecided shots or reopens its finished picks', () => {
+  const { visitRound, repeatRound } = require('../build/comparison')
+  const group = [shot(0), shot(1), shot(2), shot(3)]
+  group[0].decision = 'keep'
+  assert.deepEqual(visitRound(group, new Set()).pair, ['1', '2'])
+  group[1].decision = group[2].decision = 'skip'
+  group[3].decision = 'keep'
+  const round = visitRound(group, new Set())
+  assert.deepEqual([round.pool, round.pair, round.visited], [['0', '1', '2', '3'], [], true])
+  // Its picks can still be compared, with the skipped shots in the filmstrip.
+  const next = repeatRound(round, group, new Set())
+  assert.deepEqual([next.pair, next.pool, next.visited], [['0', '3'], round.pool, undefined])
+})

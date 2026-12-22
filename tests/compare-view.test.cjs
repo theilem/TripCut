@@ -63,3 +63,47 @@ test('round summary confirms or skips only the remaining picks, including a sole
   view.show(draft, true, false, new Set())
   assert.deepEqual(calls.slice(9), ['next', 'next', false])
 })
+
+test('neighbouring moments open on click and finished ones stay open without picks', () => {
+  element('compareStrip').children = []
+  const calls = []
+  const view = comparisonView({ visit: moment => calls.push(moment.map(s => s.id)), leave: () => calls.push('leave') })
+  const shots = ['skip', 'undecided', 'keep'].map((decision, id) => ({
+    id: String(id), decision, date: '2026-06-14T1' + id + ':00:00', boundary: true
+  }))
+  const draft = { shots, round: { ids: ['1'], pair: ['1'], seen: 1 } }
+  view.show(draft, false, false, new Set(['1']))
+  element('comparePrevious').onclick()
+  element('compareNext').onclick()
+  assert.deepEqual(calls.splice(0), [['0'], ['2']])
+
+  draft.round = { pool: ['0'], ids: [], pair: [], seen: 0, visited: true }
+  view.show(draft, false, false, new Set(), () => calls.push('next'))
+  assert.deepEqual(calls, [])
+  assert.equal(element('compareTitle').textContent, 'Reviewed moment')
+  assert.equal(element('comparePrevious').disabled, true)
+  assert.equal(element('compareNext').disabled, false)
+  element('comparePrevious').onclick()
+  assert.deepEqual(calls, [])
+  element('comparison').onkeydown({ key: 'n', preventDefault() {} })
+  assert.deepEqual(calls, ['next'])
+})
+
+test('Decide again covers the whole finished moment but never picks from several moments', () => {
+  const calls = []
+  const view = comparisonView({ decideAgain: moment => calls.push(moment.map(s => s.id)) })
+  const shots = ['keep', 'skip', 'keep'].map((decision, id) => ({
+    id: String(id), decision, date: '', boundary: id !== 1
+  }))
+  const press = () => element('comparison').onkeydown({ key: 'd', preventDefault() {} })
+  const draft = { shots, round: { pool: ['0'], ids: [], pair: [], seen: 0, visited: true } }
+  view.show(draft, false, false, new Set())
+  press()
+  assert.deepEqual(calls.splice(0), [['0', '1']])
+  view.show(draft, false, false, new Set(['0', '1']))
+  press()
+  draft.round = { pool: ['0', '2'], ids: ['0', '2'], pair: [], seen: 2 }
+  view.show(draft, false, false, new Set())
+  press()
+  assert.deepEqual(calls, [])
+})

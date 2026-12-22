@@ -1,6 +1,6 @@
 import { localDate } from './dates'
 import { $, apiRoot, post, secs } from './core'
-import { neighbours, reviewSummary, type Neighbour, type Shot, type Draft } from './triage'
+import { moments, neighbours, reviewSummary, type Neighbour, type Shot, type Draft } from './triage'
 import type { Choice } from './comparison'
 
 const recordings = new Map<string, string>()
@@ -35,6 +35,8 @@ export async function playRecording(shot: Shot) {
 }
 
 interface Actions {
+  visit: (moment: Shot[]) => void
+  decideAgain: (moment: Shot[]) => void
   repeat: () => void
   choose: (choice: Choice) => void
   skipAll: (ids: string[]) => void
@@ -110,8 +112,8 @@ export function comparisonView(actions: Actions) {
     }
   })
 
-  function showNeighbour(panel: HTMLElement, title: string, end: string, moment: Neighbour | undefined, missing: Set<string>) {
-    const text = document.createElement('div')
+  function showNeighbour(panel: HTMLButtonElement, title: string, end: string, moment: Neighbour | undefined, missing: Set<string>) {
+    const text = document.createElement('span')
     const lines = moment ? [title, moment.time, moment.gap, moment.status] : [end]
     lines.filter(Boolean).forEach((line, i) => {
       const row = document.createElement(moment && i === 1 ? 'strong' : 'small')
@@ -124,6 +126,13 @@ export function comparisonView(actions: Actions) {
       img.dataset.id = shot.id
       return img
     })
+    panel.disabled = !moment
+    panel.title = moment ? 'Go to this moment' : ''
+    panel.onclick = () => {
+      if (!moment) return
+      fit()
+      actions.visit(moment.moment)
+    }
     panel.dataset.empty = String(moment?.status === 'No picks')
     panel.replaceChildren(...pictures, text)
     pictures.forEach(img => thumbs.observe(img))
@@ -152,16 +161,16 @@ export function comparisonView(actions: Actions) {
     } : leave
     const finished = !round.pair.length
     const single = all.length === 1
-    if (finished && (single || !picks.length)) return proceed()
+    if (finished && !round.visited && (single || !picks.length)) return proceed()
     if (!dialog.open) dialog.showModal()
     $('compareUndo').disabled = !undo
     $('compareRedo').disabled = !redo
     const pass = round.pass ?? 1
-    $('compareTitle').textContent = single
+    $('compareTitle').textContent = round.visited ? 'Reviewed moment' : single
       ? (all[0].video ? 'Review video' : 'Review photo')
       : (finished ? 'Picks' : 'Compare') + ' · Round ' + pass
     $('compareProgress').textContent = finished
-      ? 'Round complete'
+      ? (round.visited ? 'Nothing left to decide' : 'Round complete')
       : round.seen + ' of ' + round.ids.length + ' seen'
     $('compareSummary').textContent = (picks.length ? picks.length + ' kept · ~' + length + ' s' : 'No picks yet') +
       ' · ' + skipped + ' skipped · ' + undecided + ' undecided' +
@@ -198,13 +207,27 @@ export function comparisonView(actions: Actions) {
           fit()
           actions.repeat()
         })
-      control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
+      if (picks.length) control(next ? '↓ Skip all & next · S' : '↓ Skip all & return · S', 'ArrowDown S', () => {
         actions.skipAll(picks)
         proceed()
       }, true)
-      control(next ? 'Keep all & next · N →' : 'Keep all & return · Enter →',
+      else {
+        const note = document.createElement('p')
+        note.textContent = 'No picks in this moment. Click a shot below to keep it.'
+        pair.append(note)
+      }
+      control(picks.length
+        ? (next ? 'Keep all & next · N →' : 'Keep all & return · Enter →')
+        : (next ? 'Next undecided moment · N →' : 'Return to review · Enter →'),
         next ? 'ArrowRight ArrowUp K N' : 'ArrowRight ArrowUp K Enter', proceed, available.length > 1)
       if (next) shortcuts.set('enter', back)
+      // Picks compared across the trip have no single moment to start over.
+      const moment = moments(draft.shots).find(group => group.includes(all[0]))!
+      if (all.every(shot => moment.includes(shot)) && moment.some(shot => !missing.has(shot.id)))
+        control('↺ Decide again · D', 'D', () => {
+          fit()
+          actions.decideAgain(moment)
+        }, true)
       for (const id of picks) {
         const shot = shots.get(id)!
         const figure = document.createElement('figure'), img = new Image()
@@ -267,8 +290,8 @@ export function comparisonView(actions: Actions) {
     if (!finished) transform()
     // A round of picks can span the trip, so follow the photos on screen.
     const around = neighbours(draft.shots, round.pair.length ? round.pair : all.map(s => s.id))
-    showNeighbour($('comparePrevious'), 'Previous moment', 'First moment', around.previous, missing)
-    showNeighbour($('compareNext'), 'Next moment', 'Last moment', around.next, missing)
+    showNeighbour($('comparePrevious') as HTMLButtonElement, 'Previous moment', 'First moment', around.previous, missing)
+    showNeighbour($('compareNext') as HTMLButtonElement, 'Next moment', 'Last moment', around.next, missing)
     const scroll = strip.scrollLeft
     strip.replaceChildren()
     const upcoming = new Set(finished ? [] : round.ids.slice(round.seen))
@@ -280,7 +303,8 @@ export function comparisonView(actions: Actions) {
       img.dataset.id = shot.id
       img.alt = ''
       b.append(img, active ? (round.pair[0] === shot.id ? 'A' : 'B') :
-        upcoming.has(shot.id) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' : 'Undecided')
+        upcoming.has(shot.id) ? 'Next' : shot.decision === 'keep' ? '✓ Kept' : shot.decision === 'skip' ? 'Skipped' :
+        shot.decision === 'route' ? 'GPS only' : 'Undecided')
       b.disabled = active || upcoming.has(shot.id) || shot.decision === 'keep' || missing.has(shot.id)
       if (!b.disabled) b.title = 'Keep this item'
       b.onclick = () => actions.promote(shot.id)

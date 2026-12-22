@@ -9,6 +9,8 @@ export interface Round {
   pair: string[]
   seen: number
   steps: number
+  // Opened on request with nothing left to compare, so stay even without picks.
+  visited?: boolean
 }
 export type Choice = 'left' | 'right' | 'keepLeft' | 'keepRight' | 'keep' | 'skip'
 
@@ -82,6 +84,14 @@ export function startRound(shots: Shot[], source: 'keep' | 'undecided' = 'undeci
   round.pair = ids.slice(0, 2)
   round.seen = round.pair.length
   return round
+}
+
+// Compare what is still undecided. A finished moment opens on its picks and
+// skipped shots instead, leaving every decision in place.
+export function visitRound(group: Shot[], missing: Set<string>): Round {
+  const open = momentCandidates(group, '', 'all', missing)
+  if (open.length) return startRound(open)
+  return { pool: group.map(s => s.id), ids: [], pair: [], seen: 0, steps: 0, visited: true }
 }
 
 export function repeatRound(round: Round, shots: Shot[], missing: Set<string>) {
