@@ -61,17 +61,18 @@ async function pumpMaps() {
 type SnapshotMap = Pick<Atlas, 'unit' | 'box' | 'stops' | 'online' | 'active' | 'report'> &
   Partial<Pick<Atlas, 'wide' | 'full'>>
 
-async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0) {
+// Pass a size to get an image with that many points, for views larger than the movie map.
+async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0, size?: [number, number]) {
   if (!model.online) return null
   const { unit, box, stops } = model
   const scale = Math.max(
     unit * 480,
     cam === model.wide ? cam.z : cam === model.full ? 1 / 2.75 : cam.z / 1.35
   )
-  const margin = (170 * unit) / scale
+  const margin = Math.min(0.5, ((size ? size[1] / 2 : 170) * unit) / scale)
   const centerY = clamp(box.y + unit * cam.y, margin, 1 - margin)
   const view = [(((box.x + unit * cam.x) % 1) + 1) % 1, centerY, Math.min(1 / 480, unit / scale)]
-  const key = JSON.stringify(view)
+  const key = JSON.stringify(size ? [...view, ...size] : view)
   const wanted = () => !model.active || model.active()
   let entry = cache.get(key)
   if (!entry) {
@@ -81,7 +82,7 @@ async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0) {
     entry.promise = (async () => {
       let img: HTMLImageElement | null = null
       const file = mapFiles.get(key)
-      if (file && /^[a-f0-9]{16}\.map\.png$/.test(file)) {
+      if (file && /^[a-f0-9]{16}\.map\.(png|jpg)$/.test(file)) {
         try {
           img = await picture(file)
         } catch {
@@ -98,7 +99,7 @@ async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0) {
             },
             wanted: () => pending.users!.some((f) => f()),
             load: async () => {
-              const data = await post('route', JSON.stringify({ ids: [stops[0].id], view }))
+              const data = await post('route', JSON.stringify({ ids: [stops[0].id], view, size }))
               const image = await picture(data.file)
               mapFiles.set(key, data.file)
               if (mapFiles.size > 256) mapFiles.delete(mapFiles.keys().next().value!)
@@ -117,6 +118,8 @@ async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0) {
         return null
       }
       failedViews.delete(key)
+      // Large images take too much memory to keep. Their files can be loaded again.
+      if (size) cache.delete(key)
       if (cache.size > 64)
         for (const [id, value] of cache)
           if (!value.users) {
@@ -136,7 +139,7 @@ async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0) {
   const id = [unit, box.x, box.y].join(',')
   if (entry.id !== id) {
     entry.id = id
-    entry.layer = { ...result, x: cam.x, y: (centerY - box.y) / unit, z: scale }
+    entry.layer = { ...result, x: cam.x, y: (centerY - box.y) / unit, z: scale, size }
   }
   return entry.layer!
 }

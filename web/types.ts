@@ -149,6 +149,8 @@ export interface Camera extends CameraPosition {
 export interface Sheet extends CameraPosition {
   img: HTMLImageElement
   loaded: number
+  // Units covered by the image, 480 by 340 unless requested otherwise.
+  size?: [number, number]
 }
 export type Route = { p: Point; s: number }[]
 export interface Report {

@@ -69,7 +69,7 @@ test('photos already used as clips or points are not offered again', () => {
   assert.deepEqual(shown.filter((p) => p.kind === 'photo').map((p) => p.key), ['photop70'])
 })
 
-function open(t) {
+function open(t, map = 1) {
   const plain = global.fetch, canvas = element('editorCanvas'), dialog = element('routeEditor'), asked = []
   global.Option = class { constructor(text, value) { Object.assign(this, { text, value }) } }
   global.window ??= global
@@ -98,7 +98,7 @@ function open(t) {
   t.mock.method(editor, 'revealSelection', () => {})
   t.after(() => { global.fetch = plain; if (dialog.open) dialog.close(); delete global.Option })
   editorState.ready = true
-  element('locationMode').selectedIndex = 1
+  element('locationMode').selectedIndex = map
   openRouteEditor()
   // Read where the selection ring was drawn last.
   const ring = () => g.arcs.filter((arc) => arc.radius === 17).at(-1)
@@ -248,4 +248,17 @@ test('the route is bent by clicking in add mode or double-clicking', (t) => {
   element('editorApply').onclick()
   assert.equal(routeFixes.length, 2)
   assert.equal(refreshed(), 1)
+})
+
+test('map images match the size and scale of the view', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const snapshots = require('../build/snapshots'), asked = []
+  t.mock.method(snapshots, 'sheet', async (model, cam, priority, size) => { asked.push({ cam, size }); return null })
+  open(t, 2)
+  t.mock.timers.tick(200)
+  assert.equal(asked.length, 1)
+  const box = element('editorCanvas').parentElement.getBoundingClientRect()
+  assert.deepEqual(asked[0].size, [Math.round(box.width * 1.2), Math.round(box.height * 1.2)])
+  // One image pixel per screen point.
+  assert.ok(asked[0].cam.z / 1.35 >= box.width)
 })

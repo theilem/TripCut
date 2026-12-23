@@ -133,7 +133,10 @@ export function openRouteEditor() {
     ctx.fillRect(0, 0, width, height)
     if (background) {
       const [x, y] = screen([background.x, background.y]), r = scale / background.z
-      ctx.drawImage(background.img, x - 240 * r, y - 170 * r, 480 * r, 340 * r)
+      const [w, h] = background.size!
+      // Whole pixels keep the labels sharp.
+      const ratio = window.devicePixelRatio || 1, snap = (n: number) => Math.round(n * ratio) / ratio
+      ctx.drawImage(background.img, snap(x - (w / 2) * r), snap(y - (h / 2) * r), w * r, h * r)
     }
     ctx.lineJoin = 'round'
     if (model) {
@@ -273,11 +276,11 @@ export function openRouteEditor() {
     const active = () => dialog.open && request === token
     timer = window.setTimeout(async () => {
       if (!adding) $('editorMapStatus').textContent = 'Loading map…'
-      // One image spans 480 by 340 units. Ask for one that covers the canvas.
-      const cover = Math.max(width / 960, height / 680)
+      // Match the canvas, with some room for panning. The world is `scale` units wide.
+      const room = (length: number) => Math.round(clamp(length * 1.2, 100, Math.min(4000, Math.max(100, scale))))
       const layer = await sheet({
         online, active, stops: [clips[0]], unit: 1, box: { x: 0, y: 0, w: 1, h: 1 }
-      }, { x: center[0], y: center[1], z: (scale * 1.35) / 2 / cover })
+      }, { x: center[0], y: center[1], z: scale * 1.35 }, 0, [room(width), room(height)])
       if (!active()) return
       if (layer) background = layer
       if (!adding) $('editorMapStatus').textContent = layer ? '' : 'Map unavailable · Route only'

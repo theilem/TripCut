@@ -476,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
   name=self.path[len(token):]
   if re.fullmatch(r'[a-f0-9]{16}\.jpg\?v=\d+',name):name=name.split('?')[0]
   if not name: p=frontend/'index.html'
-  elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|music|map[.]png|preview[.]mp4)',name): p=root/name
+  elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|music|map[.](png|jpg)|preview[.]mp4)',name): p=root/name
   else: return self.send_error(404)
   if not p.is_file():return self.send_error(404)
   if name.endswith('.preview.mp4'):
@@ -544,8 +544,14 @@ class Handler(BaseHTTPRequestHandler):
     request=json.loads(self.rfile.read(n))
     x,y,u=map(float,request['view'])
     if not (0<=x<=1 and 0<=y<=1 and 0<u<=1/480):raise ValueError()
-    name=secrets.token_hex(8)+'.map.png'
-    run(base/'Media','route',name,str(x),str(y),str(u),timeout=18)
+    size=request.get('size')
+    if size:
+     w,h=map(int,size)
+     if not (100<=w<=4000 and 100<=h<=4000 and w*u<=1.001 and h*u<=1.001):raise ValueError()
+     size=[str(w),str(h)]
+    # A large PNG would take tens of megabytes.
+    name=secrets.token_hex(8)+('.map.jpg' if size else '.map.png')
+    run(base/'Media','route',name,str(x),str(y),str(u),*(size or []),timeout=18)
     return self.reply(dict(file=name))
    if op=='terrain':return self.reply(terrain.heights(json.loads(self.rfile.read(n))))
    if op=='review-motion':return self.reply(review_motion(json.loads(self.rfile.read(n))))
