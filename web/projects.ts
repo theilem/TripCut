@@ -13,7 +13,9 @@ let savedState = ''
 let pendingSave: Promise<boolean> | null = null
 let dirty = false
 let saveTimer: number
+const retryDelay = 5000
 let conflict = false
+let failed = false
 
 const checked = new WeakSet<HTMLImageElement>()
 let upgrading = false
@@ -109,12 +111,17 @@ async function flush(force = false, proposal?: { state: string; current: number;
       proposal?.install()
       savedState = state
       dirty = projectState() !== state
+      failed = false
       if (!dirty) localStatus('✓ Saved locally')
       return true
     } catch {
       dirty = true
       localStatus('Save failed', true)
-      msg('Unsaved changes. Keep this tab open, check disk space and the launcher, then retry.')
+      if (!failed) msg('Unsaved changes. Keep this tab open and check disk space and the launcher. TripCut keeps retrying.')
+      failed = true
+      // Try again without waiting for the next edit.
+      clearTimeout(saveTimer)
+      saveTimer = setTimeout(() => flush(), retryDelay)
       return false
     } finally {
       pendingSave = null
@@ -137,11 +144,15 @@ async function switchTo(id?: string | null) {
   try {
     if (project && (dirty || pendingSave) && !(await flush())) return
     const doc = id ? await post('open-project', JSON.stringify({ id })) : null
-    const restored = []
-    if (doc) for (const row of doc.clips) restored.push({ ...row, img: await picture(row.id + '.jpg') })
-    const archived = []
-    for (const row of doc?.archive || []) archived.push({ ...row, img: await picture(row.id + '.jpg') })
+    // The browser limits how many pictures it fetches at once.
+    const open = <T extends { id: string }>(rows: T[] = []) =>
+      Promise.all(rows.map(async (row) => ({ ...row, img: await picture(row.id + '.jpg') })))
+    const [restored, archived] = await Promise.all([open(doc?.clips), open(doc?.archive)])
     editorState.ready = false
+    // If anything fails from here on, never save a half-opened trip into the
+    // previous project. Projects stays available to open another one.
+    project = null
+    clearTimeout(saveTimer)
     editorState.frameRequest++
     stopMotion()
     stopLive()
@@ -158,8 +169,7 @@ async function switchTo(id?: string | null) {
     $('projectName').value = String(doc?.name || 'Untitled trip')
     project = doc ? { id: doc.id, revision: doc.revision } : newInfo()
     history.replaceState(null, '', doc ? '#' + doc.id : location.pathname)
-    conflict = false
-    dirty = false
+    conflict = dirty = failed = false
     savedState = projectState()
     showPane('clip')
     refresh()
