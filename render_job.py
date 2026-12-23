@@ -5,8 +5,10 @@ class Cancelled(Exception):
  pass
 
 class RenderJob:
- def __init__(self,root):
+ def __init__(self,root,key=''):
   self.root=root
+  # Drawings from the editor belong to one job, so two tabs cannot mix them up.
+  self.layers=key and key+'-'
   self.lock=threading.Lock()
   self.cancelled=False
   self.process=None
@@ -32,6 +34,10 @@ class RenderJob:
   with self.lock:
    self.cancelled=True
    if self.process:self.process.kill()
+
+ def discard_layers(self):
+  if self.layers:
+   for f in self.root.glob(self.layers+'*'):f.unlink(missing_ok=True)
 
  def run(self,*args):
   # Keep errors out of a pipe so a chatty process cannot block.
@@ -68,5 +74,9 @@ class RenderJobs:
   with self.lock:
    if key not in self.jobs:
     while len(self.jobs)>=20:self.jobs.pop(next(iter(self.jobs)))
-    self.jobs[key]=RenderJob(self.root)
+    self.jobs[key]=RenderJob(self.root,key)
    return self.jobs[key]
+
+ def cancel(self):
+  with self.lock:jobs=list(self.jobs.values())
+  for job in jobs:job.cancel()

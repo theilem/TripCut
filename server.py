@@ -1,5 +1,5 @@
 import threading
-import http.client,errno,os,subprocess as sp,json,re,tempfile,secrets,shutil,mimetypes,datetime
+import http.client,errno,os,signal,subprocess as sp,json,re,tempfile,secrets,shutil,mimetypes,datetime
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 base=Path(__file__).resolve().parent
@@ -50,6 +50,13 @@ def capture_time(info):
   info['capturedAt']=instant.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 def ingest(i,video):
+ try:return read_media(i,video)
+ except BaseException:
+  # A file that cannot be read must not stay behind.
+  for ext in ('.input','.jpg'):(root/(i+ext)).unlink(missing_ok=True)
+  raise
+
+def read_media(i,video):
  src=i+'.input'
  if video:
   data=json.loads(run('ffprobe','-v','error','-show_format','-show_streams','-of','json',src))
@@ -357,6 +364,11 @@ def render(movie,preview=False,job=None):
   # A cancelled or failed render must not leave large files behind.
   for f in root.glob(name+'*'):
    if not finished or f.name!=output:f.unlink()
+  job.discard_layers()
+ if not preview:
+  # Long movies would fill the disk. Keep the last two for a late download.
+  exports=[(f.stat().st_mtime,f) for f in root.glob('*.mp4') if re.fullmatch('[a-f0-9]{16}[.]mp4',f.name)]
+  for _,f in sorted(exports)[:-2]:f.unlink(missing_ok=True)
  return output
 
 def encode(order,preview,job,prefix,output,music=None):
@@ -387,7 +399,7 @@ def encode(order,preview,job,prefix,output,music=None):
   # uncompressed until the whole movie is joined.
   name=prefix+'-'+str(k)+'.mov'
   samples=f'apad,atrim=end_sample={frames*1600}'
-  cmd=['ffmpeg','-loglevel','error','-nostats','-progress','pipe:1']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',i+'.png']
+  cmd=['ffmpeg','-loglevel','error','-nostats','-progress','pipe:1']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',job.layers+i+'.png']
   audio='asetpts=PTS-STARTPTS,'
   if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
   own=frames-lead-trail
@@ -423,7 +435,7 @@ def encode(order,preview,job,prefix,output,music=None):
    count=int(row.get(part,0))
    if not count:continue
    first=0 if part=='incoming' else max(0,round(float(duration)*30)-count)
-   cmd+=['-f','image2pipe','-framerate','30','-c:v','png','-i',i+'.'+part]
+   cmd+=['-f','image2pipe','-framerate','30','-c:v','png','-i',job.layers+i+'.'+part]
    filters+=(f';[{idx}:v]scale={size},format=yuva420p,settb=1/30,setpts=N+{first}[{part}map];'
              f'[{layer}][{part}map]overlay=0:0:eof_action=pass:enable=between(n\\,{first}\\,{first+count-1})[{part}]')
    idx+=1
@@ -445,6 +457,10 @@ def encode(order,preview,job,prefix,output,music=None):
 
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*a): pass
+ def handle(self):
+  # Safari drops connections when a page reloads or a picture is no longer needed.
+  try:super().handle()
+  except ConnectionError:pass
  def reply(self,obj):
   b=json.dumps(obj).encode(); self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(b)
  def allowed(self):
@@ -501,15 +517,13 @@ class Handler(BaseHTTPRequestHandler):
    if span:self.send_header('Content-Range',f'bytes {a}-{b}/{size}')
    self.send_header('Content-Length',str(b-a+1))
    self.end_headers()
-   try:
-    with p.open('rb') as f:
-     f.seek(a)
-     while a<=b:
-      chunk=f.read(min(262144,b-a+1))
-      if not chunk:break
-      self.wfile.write(chunk)
-      a+=len(chunk)
-   except (ConnectionResetError,BrokenPipeError):pass
+   with p.open('rb') as f:
+    f.seek(a)
+    while a<=b:
+     chunk=f.read(min(262144,b-a+1))
+     if not chunk:break
+     self.wfile.write(chunk)
+     a+=len(chunk)
    return
   if name.endswith('.jpg'):
    with p.open('rb') as f:
@@ -526,8 +540,9 @@ class Handler(BaseHTTPRequestHandler):
   with p.open('rb') as f:shutil.copyfileobj(f,self.wfile)
  def do_POST(self):
   if not self.allowed() or not self.path.startswith(token) or self.headers.get('X-Trip')!='1':return self.send_error(403)
-  op=self.path[len(token):];n=int(self.headers['Content-Length'])
+  op=self.path[len(token):]
   try:
+   n=int(self.headers['Content-Length'])
    if op=='projects':return self.reply(library.list())
    if op=='open-project':return self.reply(library.load(json.loads(self.rfile.read(n))['id']))
    if op=='restore-project':
@@ -570,22 +585,23 @@ class Handler(BaseHTTPRequestHandler):
    if op in ('photo','video','music'):
     i=secrets.token_hex(8)
     upload=root/(i+('.music' if op=='music' else '.input'))
-    with upload.open('wb') as f:
-     while n:
-      b=self.rfile.read(min(n,1048576))
-      if not b:raise ValueError()
-      n-=len(b);f.write(b)
-    if op=='music':
-     try:return self.reply(dict(id=i,duration=check_song(run,upload.name)))
-     except (ValueError,KeyError,sp.SubprocessError):
-      upload.unlink()
-      raise
-    return self.reply(ingest(i,op=='video'))
+    try:
+     with upload.open('wb') as f:
+      while n:
+       b=self.rfile.read(min(n,1048576))
+       if not b:raise ValueError('Upload interrupted')
+       n-=len(b);f.write(b)
+     info=dict(id=i,duration=check_song(run,upload.name)) if op=='music' else ingest(i,op=='video')
+    except BaseException:
+     upload.unlink(missing_ok=True)
+     raise
+    return self.reply(info)
    key=self.headers.get('X-Trip-Job')
    job=render_jobs.get(key) if key else RenderJob(root)
    if op=='render-progress':return self.reply(job.status())
    if op=='render-cancel':
     job.cancel()
+    job.discard_layers()
     return self.reply(True)
    if op=='render-sources':
     request=json.loads(self.rfile.read(n))
@@ -601,17 +617,24 @@ class Handler(BaseHTTPRequestHandler):
     extract_frame(video_source(i,True),name,time)
     if not (root/name).exists():raise ValueError()
     return self.reply(name)
-   if op in ('incoming/'+i,'outgoing/'+i):
-    (root/(i+'.'+op.split('/')[0])).write_bytes(self.rfile.read(n));return self.reply(True)
-   if op=='overlay/'+i:
-    (root/(i+'.png')).write_bytes(self.rfile.read(n));return self.reply(True)
+   if op in ('overlay/'+i,'incoming/'+i,'outgoing/'+i):
+    part=op.split('/')[0]
+    (root/(job.layers+i+'.'+('png' if part=='overlay' else part))).write_bytes(self.rfile.read(n))
+    # An upload can finish after its export was cancelled.
+    if job.cancelled:
+     job.discard_layers()
+     raise Cancelled()
+    return self.reply(True)
    self.send_error(404)
   except Cancelled:
    self.send_error(409,'Render cancelled')
   except PhotosUnavailable:
    self.send_error(424,'Photos resource unavailable')
+  except ConnectionError:raise
   except Exception as e:
-   print(type(e).__name__,getattr(e,'stderr',b'')[-500:]);self.send_error(422)
+   details=getattr(e,'stderr',None) or str(e).encode()
+   print(type(e).__name__,details[-500:].decode(errors='replace').strip(),flush=True)
+   self.send_error(422)
 HOST,PORT='127.0.0.1',8747
 URL=f'http://{HOST}:{PORT}/'
 
@@ -637,7 +660,12 @@ def launch():
  with server:
   print('Open',URL,'\nKeep this window open. Press Control-C to quit. Saved projects stay in the Projects folder.',flush=True)
   if not os.getenv('TRIPCUT_TEST'):sp.run(['open',URL])
+  # Closing the Terminal window must remove the session's media as well.
+  def stop(*_):raise KeyboardInterrupt
+  for name in (signal.SIGTERM,signal.SIGHUP):
+   if signal.getsignal(name)!=signal.SIG_IGN:signal.signal(name,stop)
   try:server.serve_forever()
   except KeyboardInterrupt:pass
+  finally:render_jobs.cancel()
 
 if __name__=='__main__':launch()

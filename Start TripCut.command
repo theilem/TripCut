@@ -9,6 +9,10 @@ if ! command -v npm >/dev/null || ! command -v node >/dev/null; then
     echo "Install Node.js 24 LTS (including npm), then launch TripCut again." >&2
     exit 1
 fi
+if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+    echo "Install FFmpeg 6 or newer (including ffprobe), then launch TripCut again." >&2
+    exit 1
+fi
 
 if [[ ! -x node_modules/.bin/vite || ! -x node_modules/.bin/tsc || package-lock.json -nt node_modules/.package-lock.json ]]; then
     npm ci --no-audit --no-fund

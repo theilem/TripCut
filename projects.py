@@ -80,7 +80,10 @@ class Projects:
   # Copies of a project can share a clip ID but have different cached resolutions.
   if not stored.exists():copy_file(local,stored)
   elif stored.stat().st_size!=local.stat().st_size:
-   if not improve(local,stored):improve(stored,local)
+   # With equal resolutions either will do, but keep one of them. Otherwise
+   # every save would have to compare them again.
+   if not improve(local,stored) and not improve(stored,local):
+    with stored.open('rb') as src:atomic(local,lambda f:shutil.copyfileobj(src,f))
 
  def upgrade(self,pid,replacements):
   folder=self.folder(pid)

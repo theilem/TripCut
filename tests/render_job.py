@@ -1,5 +1,10 @@
-"""Check export progress, cancellation, cleanup and early detection of missing originals."""
+"""Check export progress, cancellation, cleanup, failed requests and early detection of missing originals."""
 from pathlib import Path
+import http.client
+import os
+import shutil
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -14,6 +19,60 @@ def wait_for(condition):
     while not condition():
         assert time.time() < limit, 'timed out'
         time.sleep(.01)
+
+
+def requests():
+    listener = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+    threading.Thread(target=listener.serve_forever, daemon=True).start()
+
+    def post(op, body=b'', job=None, length=None):
+        connection = http.client.HTTPConnection('127.0.0.1', listener.server_port, timeout=20)
+        headers = {'X-Trip': '1', **({'X-Trip-Job': job} if job else {}), **({'Content-Length': length} if length else {})}
+        connection.request('POST', server.token+op, body, headers)
+        if length:
+            connection.sock.shutdown(1)
+        status = connection.getresponse().status
+        connection.close()
+        return status
+
+    # Every failure gets an answer, also when a program reports no message.
+    with patch.object(server.library, 'list', side_effect=subprocess.TimeoutExpired('ffprobe', 1)):
+        assert post('projects') == 422
+    # Unreadable and interrupted files leave nothing behind.
+    before = set(server.root.iterdir())
+    for op in ('photo', 'video', 'music'):
+        assert post(op, b'not media') == 422
+        assert post(op, b'cut short', length='1000') == 422
+    assert set(server.root.iterdir()) == before
+
+    # Tabs drawing the same clip keep their own maps until each is done.
+    photo, one, two = 'a'*16, '1'*16, '2'*16
+    assert post('overlay/'+photo, b'one', one) == post('overlay/'+photo, b'two', two) == 200
+    assert (server.root/f'{one}-{photo}.png').read_bytes() == b'one'
+    assert post('render-cancel', job=one) == 200
+    assert set(server.root.iterdir())-before == {server.root/f'{two}-{photo}.png'}
+    # An upload that arrives after cancelling is dropped too.
+    assert post('incoming/'+photo, b'late', one) == 409
+    assert post('render-cancel', job=two) == 200
+    assert set(server.root.iterdir()) == before
+    listener.shutdown()
+    listener.server_close()
+
+
+def shutdown():
+    # Closing the Terminal window must not leave the session's media behind.
+    for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        code = ('import signal,sys; signal.signal(signal.SIGINT, signal.default_int_handler); '
+                'signal.signal(signal.SIGHUP, signal.SIG_DFL); sys.path.insert(0, sys.argv[1]); import server; '
+                'server.PORT=0; print(server.root, flush=True); server.launch()')
+        with subprocess.Popen([sys.executable, '-B', '-c', code, str(Path(server.__file__).parent)],
+                              stdout=subprocess.PIPE, text=True, env={**os.environ, 'TRIPCUT_TEST': '1'}) as process:
+            folder = Path(process.stdout.readline().strip())
+            assert folder.is_dir() and process.stdout.readline().startswith('Open')
+            time.sleep(.2)
+            process.send_signal(name)
+            process.wait(10)
+            assert not folder.exists(), name
 
 
 def check():
@@ -39,8 +98,9 @@ def check():
     assert set(server.root.iterdir())-before == {server.root/result[0]}
     (server.root/result[0]).unlink()
 
-    # Cancelling stops FFmpeg promptly and removes its partial files.
+    # Cancelling stops FFmpeg promptly and removes its partial files and drawings.
     job = server.render_jobs.get('b'*16)
+    shutil.copyfile(server.root/(photo+'.png'), server.root/(job.layers+photo+'.png'))
     errors = []
 
     def cancelled_render():
@@ -87,7 +147,13 @@ def check():
         except server.PhotosUnavailable:
             assert job.status() == dict(phase='sources', done=1, total=2)
         server.prepare_sources([dict(id=linked)], True, job)
-    print('Render progress, cancellation, cleanup and missing originals passed')
+
+    # Only the last two exports stay available.
+    names = [server.render([dict(clip, seconds=.5)]) for _ in range(3)]
+    assert set(server.root.iterdir())-before == {server.root/name for name in names[1:]}
+    requests()
+    shutdown()
+    print('Render progress, cancellation, cleanup, failed requests, shutdown and missing originals passed')
 
 
 if __name__ == '__main__':

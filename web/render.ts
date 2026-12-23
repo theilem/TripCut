@@ -117,7 +117,6 @@ function renderTask(preview: boolean, linked: boolean) {
     }
   }
 }
-type Task = ReturnType<typeof renderTask>
 
 const previewFiles = new Map<string, string>()
 
@@ -191,7 +190,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
       task.check()
       drawing(i)
       drawFrame(layer, a)
-      await task.wait(post(`overlay/${clips[i].id}`, await png(layer)))
+      await task.wait(post(`overlay/${clips[i].id}`, await png(layer), task.id))
       const end = await task.wait(mapMove(a, endModel))
       const next = i + 1 < clips.length ? await task.wait(scene(i + 1, m)) : null
       const { total, opening, tail } = chapterFrames(plan, i)
@@ -224,7 +223,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
           frames.push(await frame(n))
         }
         order[i][op] = count
-        await task.wait(post(`${op}/${clips[i].id}`, new Blob(frames)))
+        await task.wait(post(`${op}/${clips[i].id}`, new Blob(frames), task.id))
       }
       if (!next) break
       before = out ? end : null
