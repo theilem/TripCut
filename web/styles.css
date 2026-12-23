@@ -1440,6 +1440,8 @@ kbd {
 #editorLarge { width: 100%; height: 100%; display: block; object-fit: contain; }
 #editorView button { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); }
 #routeEditor small { line-height: 1.45; font-variant-numeric: tabular-nums; }
+#editorReach { white-space: pre-line; }
+#editorReach:empty { display: none; }
 #editorDoubt { color: #a92a21; font-weight: 600; }
 #editorHelp { margin-top: auto; }
 

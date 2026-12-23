@@ -3,7 +3,7 @@ import { playRecording } from './compare-view'
 import { $, clamp, clips, editorState, mode, picture, post, routeFixes } from './core'
 import { captureMs, displayDate, parseCapture, possibleTimes, tripZone, wallTime } from './dates'
 import { refresh, revealSelection } from './editor'
-import { describeDoubt, gpsDoubts } from './gps-check'
+import { describeDoubt, describeKm, distanceKm, gpsDoubts } from './gps-check'
 import { rememberMedia } from './history'
 import { projectLocation, unprojectLocation } from './location'
 import { routeModel } from './map'
@@ -16,6 +16,14 @@ import type { Atlas, Clip, Point, RouteFix, Sheet } from './types'
 const COLORS = { land: '#153e40', edge: '#103738', route: '#51ebcd', clip: '#ffffff', estimate: '#8fb5ac', fix: '#7fd0ff', manual: '#d9a7ff', bad: '#f0483b', pick: '#ffb44c' }
 const PHOTO_LIMIT = 480
 const DENIED = 'Allow TripCut Photos in System Settings → Privacy & Security → Photos, then retry.'
+
+export function describeDuration(ms: number) {
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 60) return seconds + ' s'
+  const minutes = Math.round(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24)
+  if (!hours) return minutes + ' min'
+  return days ? days + ' d ' + (hours % 24) + ' h' : hours + ' h ' + String(minutes % 60).padStart(2, '0') + ' min'
+}
 
 // Every located clip, GPS-only point and nearby photo on one map. Opens with
 // the photo of a GPS-only point when one is given.
@@ -90,6 +98,33 @@ export function openRouteEditor(shown?: RouteFix) {
       })
       sections.push({ after, before: m.stops[i + 1].id, path })
     })
+  }
+
+  // Follow the drawn route to the nearest recorded or adjusted position before
+  // or after a point. Estimated clips and points placed by hand are passed.
+  function reach(from: RoutePoint, forward: boolean) {
+    const byKey = new Map(points.map((point) => [point.key, point]))
+    const next = new Map(sections.map((section) => [forward ? section.after : section.before, section]))
+    let km = 0, key = from.key
+    for (let left = sections.length; left > 0; left--) {
+      const section = next.get(key)
+      if (!section) return
+      const path = section.path.map(unprojectLocation)
+      for (let i = 1; i < path.length; i++) km += distanceKm(path[i - 1], path[i])
+      key = forward ? section.before : section.after
+      const point = byKey.get(key)
+      if (point?.gps && !(point.kind === 'fix' && point.fix.manual)) return { point, km }
+    }
+  }
+
+  function describeReach(from: RoutePoint, forward: boolean) {
+    const found = reach(from, forward)
+    if (!found) return ''
+    const { point, km } = found, time = Math.abs(point.time - from.time)
+    const estimated = from.kind === 'fix' && from.fix.manual && !from.fix.timed
+    const name = point.kind === 'clip' ? 'clip ' + (point.index + 1) : 'GPS-only point ' + wallTime(point.time, tripZone).slice(11, 16)
+    return (forward ? 'To ' : 'From ') + name + ': ' + describeKm(km) +
+      (Number.isFinite(time) ? ' · ' + (estimated ? '~' : '') + describeDuration(time).replaceAll(' ', '\u00a0') : '')
   }
 
   // Which part of the route a new point would bend. Prefer the parts next to
@@ -520,6 +555,7 @@ export function openRouteEditor(shown?: RouteFix) {
     $('editorPosition').textContent = (manual ? 'Placed by hand' : adjusted === 'estimate' ? 'GPS ignored, estimated' : adjusted ? 'Adjusted'
       : point.gps ? 'Recorded GPS' : at ? 'No GPS, estimated' : 'No position') +
       (at ? ' · ' + unprojectLocation(at).map((n) => n.toFixed(4) + '°').join('  ') : '')
+    $('editorReach').textContent = [describeReach(point, false), describeReach(point, true)].filter(Boolean).join('\n')
     const doubt = doubtOf(point)
     $('editorDoubt').hidden = !doubt
     if (doubt) $('editorDoubt').textContent = 'May be wrong: ' + describeDoubt(doubt, draft.clips)

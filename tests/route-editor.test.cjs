@@ -398,3 +398,26 @@ test('the time of a point placed by hand is entered in the panel', (t) => {
   press('ArrowLeft')
   assert.equal(element('editorTimeForm').hidden, true)
 })
+
+test('the panel measures the route to the nearest real positions', (t) => {
+  const { describeDuration } = require('../build/route-editor')
+  assert.deepEqual([45, 59.6, 600, 3599, 7500, 180000].map((s) => describeDuration(s * 1000)),
+    ['45 s', '1 min', '10 min', '1 h 00 min', '2 h 05 min', '2 d 2 h'])
+  element('curve').checked = false
+  // Clip 2 has no GPS, and the point at 90 min was placed by hand.
+  clips.splice(0, clips.length, shot(0, 0), shot(60, null), shot(120, 2))
+  routeFixes.push({ date: time(30), gps: at(3) }, { date: time(90), gps: at(4), manual: true })
+  const { press } = open(t)
+  const reach = () => element('editorReach').textContent.replaceAll('\u00a0', ' ').split('\n')
+  const fix = 'GPS-only point ' + element('editorTime').textContent.slice(11, 13) + ':30'
+  assert.deepEqual(reach(), ['To ' + fix + ': 3.0 km · 30 min'])
+  press('ArrowRight')
+  // On to the hand-placed point at 4 km and back to 2 km.
+  assert.deepEqual(reach(), ['From clip 1: 3.0 km · 30 min', 'To clip 3: 3.0 km · 1 h 30 min'])
+  press('ArrowRight')
+  assert.equal(element('editorTitle').textContent, 'Clip 2')
+  assert.match(reach()[0], new RegExp('^From ' + fix + ': .* · 30 min$'))
+  assert.match(reach()[1], /^To clip 3: .* · 1 h 00 min$/)
+  press('ArrowRight')
+  assert.deepEqual(reach(), ['From ' + fix + ': 1.0 km · ~1 h 00 min', 'To clip 3: 2.0 km · ~30 min'])
+})
