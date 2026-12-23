@@ -1,6 +1,6 @@
 import { modifiedAt } from './dates'
 import type { Project } from './types'
-import { $, randomId, editorState, post, msg, picture, movie, clips } from './core'
+import { SessionEnded, $, randomId, editorState, post, msg, picture, movie, clips } from './core'
 import { recordEdit, projectState, restoreTimeline, setMovie, startHistory } from './history'
 import { lock, refresh, repaintPreview } from './editor'
 import { setSong } from './music'
@@ -114,9 +114,13 @@ async function flush(force = false, proposal?: { state: string; current: number;
       failed = false
       if (!dirty) localStatus('✓ Saved locally')
       return true
-    } catch {
+    } catch (e) {
       dirty = true
       localStatus('Save failed', true)
+      if (e instanceof SessionEnded) {
+        msg('TripCut was restarted, so this tab can no longer save. Reload the page to continue from the last saved edit.')
+        return false
+      }
       if (!failed) msg('Unsaved changes. Keep this tab open and check disk space and the launcher. TripCut keeps retrying.')
       failed = true
       // Try again without waiting for the next edit.

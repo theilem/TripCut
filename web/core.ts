@@ -227,9 +227,13 @@ interface Responses {
 export const randomId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join('')
 
+// Every start of the server has its own address, so a restart ends open tabs.
+export class SessionEnded extends Error {}
+
 async function post<K extends keyof Responses>(op: K, body: BodyInit = '', job?: string): Promise<Responses[K]> {
   const headers = { 'X-Trip': '1', ...(job && { 'X-Trip-Job': job }) }
   let r = await fetch(apiRoot + op, { method: 'POST', headers, body })
+  if (r.status === 403) throw new SessionEnded()
   if (r.status === 424) throw Error('photos-unavailable')
   if (!r.ok) throw Error(op)
   return r.json()

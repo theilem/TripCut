@@ -99,3 +99,21 @@ test('a project that fails halfway leaves Projects usable and never saves into t
   await element('projects').onclick()
   assert.equal(calls.filter(([op]) => op === 'projects').length, 2)
 })
+
+test('a tab from before a restart asks for a reload instead of retrying', async (t) => {
+  const calls = await open(t, {
+    projects: () => [],
+    'save-project': () => { throw new core.SessionEnded() }
+  })
+  const saves = () => calls.filter(([op]) => op === 'save-project')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  element('projectName').value = 'Too late'
+  changed()
+  t.mock.timers.tick(300)
+  await settle()
+  assert.equal(saves().length, 1)
+  assert.match(element('status').textContent, /Reload the page/)
+  t.mock.timers.tick(60000)
+  await settle()
+  assert.equal(saves().length, 1)
+})
