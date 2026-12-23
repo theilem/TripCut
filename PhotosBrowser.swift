@@ -13,6 +13,9 @@ struct BrowserRequest: Decodable {
     var assets, picks, skipped: [String]?
     var kind: String?
     var includeAlbums, network: Bool?
+    // Seconds since 1970 and [latitude, longitude] of a saved GPS-only point.
+    var time: Double?
+    var place: [Double]?
 
     private func collections(_ source: PHFetchResult<PHCollection>) -> [[String: Any]] {
         var result = [[String: Any]]()
@@ -95,6 +98,35 @@ struct BrowserRequest: Decodable {
         finish("ok", rows)
     }
 
+    // Find the items behind a saved time and place. Projects never store an
+    // identifier for GPS-only points. A burst can share both.
+    private func moment(_ format: DateFormatter) -> Never {
+        guard let time, let place, place.count == 2 else { finish("invalid") }
+        let utc = ISO8601DateFormatter()
+        let start = Date(timeIntervalSince1970: time), second = utc.string(from: start)
+        let options = PHFetchOptions()
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@",
+            start.addingTimeInterval(-1) as NSDate, start.addingTimeInterval(2) as NSDate)
+        var rows = [[String: Any]]()
+        PHAsset.fetchAssets(with: options).enumerateObjects { item, _, stop in
+            autoreleasepool {
+                // Saved times have whole seconds.
+                guard !item.isHidden, let date = item.creationDate, utc.string(from: date) == second,
+                      let point = item.location?.coordinate,
+                      abs(point.latitude - place[0]) < 1e-6, abs(point.longitude - place[1]) < 1e-6 else { return }
+                var image = preview(item, size: 1600, grid: false)
+                if (image?.pixels ?? 0) < 1000 { image = preview(item, size: 1600, grid: false, online: true) ?? image }
+                rows.append(["id": item.localIdentifier, "date": format.string(from: date), "capturedAt": second,
+                             "gps": [point.latitude, point.longitude], "video": item.mediaType == .video,
+                             "live": item.mediaSubtypes.contains(.photoLive), "duration": item.duration,
+                             "favorite": item.isFavorite, "thumbnail": image?.data.base64EncodedString() ?? ""])
+                if rows.count == 12 { stop.pointee = true }
+            }
+        }
+        finish("ok", ["rows": rows])
+    }
+
     private func videoPreview(_ item: PHAsset) -> Never {
         let done = DispatchSemaphore(value: 0)
         var success = false
@@ -171,6 +203,10 @@ struct BrowserRequest: Decodable {
         if ["link", "metadata", "review", "contact", "upgrade"].contains(action), let ids = assets {
             format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
             batch(ids, format)
+        }
+        if action == "moment" {
+            format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+            moment(format)
         }
         if (action == "import" || action == "resolve"), let id = asset {
             format.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"

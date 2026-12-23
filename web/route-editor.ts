@@ -1,19 +1,25 @@
-import { $, clamp, clips, editorState, mode, post, routeFixes } from './core'
+import { assignImportMotion } from './clip-settings'
+import { playRecording } from './compare-view'
+import { $, clamp, clips, editorState, mode, picture, post, routeFixes } from './core'
 import { captureMs, displayDate, tripZone, wallTime } from './dates'
 import { refresh, revealSelection } from './editor'
 import { describeDoubt, gpsDoubts } from './gps-check'
+import { rememberMedia } from './history'
 import { projectLocation, unprojectLocation } from './location'
 import { routeModel } from './map'
 import { dayOf, routeDraft, type Photo, type RoutePoint } from './route-draft'
+import { insertDated } from './route-plan'
 import { sheet } from './snapshots'
 import type { Candidate } from './triage'
-import type { Atlas, Point, Sheet } from './types'
+import type { Atlas, Clip, Point, RouteFix, Sheet } from './types'
 
 const COLORS = { land: '#153e40', edge: '#103738', route: '#51ebcd', clip: '#ffffff', estimate: '#8fb5ac', fix: '#7fd0ff', manual: '#d9a7ff', bad: '#f0483b', pick: '#ffb44c' }
 const PHOTO_LIMIT = 480
+const DENIED = 'Allow TripCut Photos in System Settings → Privacy & Security → Photos, then retry.'
 
-// Every located clip, GPS-only point and nearby photo on one map.
-export function openRouteEditor() {
+// Every located clip, GPS-only point and nearby photo on one map. Opens with
+// the photo of a GPS-only point when one is given.
+export function openRouteEditor(shown?: RouteFix) {
   if (!clips.length || editorState.busy || !editorState.ready) return
   const dialog = $('routeEditor'), canvas = $('editorCanvas'), ctx = canvas.getContext('2d')!
   const draft = routeDraft(clips.slice(), routeFixes.slice(), (point) => {
@@ -32,6 +38,11 @@ export function openRouteEditor() {
   let day = ''
   let adding = false
   let hover: Point | null = null
+  // Items found in Photos for a point, and whether the picture covers the map.
+  const looked = new Map<string, { items: Photo[]; at: number }>()
+  let viewing = false, closed = false
+  let looking = '', linking = ''
+  let note = { key: '', text: '' }
 
   // Derived from the draft after every change.
   let model: Atlas | null = null
@@ -107,6 +118,7 @@ export function openRouteEditor() {
 
   function setAdding(on: boolean) {
     adding = on
+    if (on && viewing) view(false)
     hover = null
     $('editorInsert').setAttribute('aria-pressed', String(on))
     canvas.style.cursor = on ? 'crosshair' : ''
@@ -303,6 +315,7 @@ export function openRouteEditor() {
     selected = key
     const point = current(), at = point && places.get(key)
     if (point && day && dayOf(point.time) !== day) day = ''
+    if (point && !pictureOf(point)) viewing = false
     if (reveal && at) {
       const [x, y] = screen(at)
       if (x < 40 || y < 40 || x > width - 40 || y > height - 40) center = [...at]
@@ -323,11 +336,13 @@ export function openRouteEditor() {
     $('editorUndo').disabled = !draft.canUndo
     $('editorRedo').disabled = !draft.canRedo
     const { clips: moved, added, removed, adjusted } = draft.summary()
+    const photosAdded = draft.added.length
     const parts = [
+      photosAdded && photosAdded + (photosAdded === 1 ? ' clip added' : ' clips added'),
       moved && moved + (moved === 1 ? ' clip changed' : ' clips changed'), added && added + (added === 1 ? ' point added' : ' points added'),
       removed && removed + (removed === 1 ? ' point removed' : ' points removed'), adjusted && adjusted + (adjusted === 1 ? ' point moved' : ' points moved')
     ].filter(Boolean)
-    $('editorApply').disabled = !parts.length
+    $('editorApply').disabled = !parts.length || !!linking
     $('editorCancel').textContent = parts.length ? 'Discard' : 'Close'
     const clipCount = points.filter((one) => one.kind === 'clip').length, fixCount = points.filter((one) => one.kind === 'fix').length
     const lost = points.filter((one) => one.kind === 'clip' && !places.has(one.key)).length
@@ -337,6 +352,112 @@ export function openRouteEditor() {
     const options = [new Option('All days', ''), ...days.map((one) => new Option(displayDate(one), one))]
     $('editorDay').replaceChildren(...options)
     $('editorDay').value = day
+  }
+
+  const found = (point?: RoutePoint) => {
+    const result = looked.get(point?.key ?? '')
+    return result?.items[result.at]
+  }
+  function pictureOf(point?: RoutePoint) {
+    if (point?.kind === 'clip') return point.clip.img.src
+    const data = found(point)?.thumbnail
+    return data ? 'data:image/jpeg;base64,' + data : ''
+  }
+
+  function view(on: boolean) {
+    viewing = on
+    panel(current())
+  }
+
+  // The photo behind a point, and what can be done with it.
+  function photoPanel(point?: RoutePoint) {
+    const large = pictureOf(point), item = found(point), result = looked.get(point?.key ?? '')
+    if (!large) viewing = false
+    $('editorView').hidden = !viewing
+    if (viewing) $('editorLarge').src = large
+    else $('editorLarge').removeAttribute('src')
+    $('editorPlay').hidden = !item || (!item.video && !item.live)
+    $('editorPlay').textContent = item?.video ? '▶ Play video' : '▶ Play Live Photo'
+    if (!point) return
+    const manual = point.kind === 'fix' && point.fix.manual
+    const image = large || (point.kind === 'photo' && point.photo.thumbnail ? 'data:image/jpeg;base64,' + point.photo.thumbnail : '')
+    $('editorImage').hidden = !image
+    if (image) $('editorImage').src = image
+    $('editorLook').hidden = !!manual
+    $('editorLook').disabled = !!looking
+    $('editorLook').textContent = looking === point.key ? 'Loading from Photos…' : viewing ? 'Back to map' : large ? 'Show large' : 'Show photo'
+    const many = result?.items.length ?? 0
+    $('editorOther').hidden = many < 2
+    $('editorOther').textContent = 'Next match (' + ((result?.at ?? 0) + 1) + ' of ' + many + ')'
+    const asset = item?.id ?? (point.kind === 'photo' ? point.photo.id : '')
+    const used = !!asset && draft.clips.some((clip) => clip.photosId === asset || clip.copiedPhotosId === asset)
+    $('editorUse').hidden = !asset || point.kind === 'clip'
+    $('editorUse').disabled = used || !!linking
+    $('editorUse').textContent = used ? 'Already in the movie' : linking === point.key ? 'Adding…' : 'Add to timeline'
+    $('editorLookStatus').textContent = note.key === point.key ? note.text : ''
+  }
+
+  // Projects keep only the time and place of these points, so find the item again.
+  async function look() {
+    const point = current()
+    if (!point || $('editorLook').hidden || looking) return
+    if (viewing || pictureOf(point)) return view(!viewing)
+    const place = point.kind === 'fix' ? point.fix.gps : point.gps
+    if (!Number.isFinite(point.time) || !place) return
+    looking = point.key
+    note = { key: point.key, text: '' }
+    panel(point)
+    let text = ''
+    try {
+      const result = await post('photos-browser', JSON.stringify({ action: 'moment', time: point.time / 1000, place }))
+      if (closed) return
+      if (result.status !== 'ok' || !('action' in result) || result.action !== 'moment') throw Error(result.status)
+      const items = result.rows
+      if (items.length) {
+        const own = point.kind === 'photo' ? items.findIndex(({ id }) => id === point.photo.id) : 0
+        looked.set(point.key, { items, at: Math.max(0, own) })
+        if (!items[0].thumbnail) text = 'Photos has no preview for this item.'
+        // The user may have moved on while it loaded.
+        if (selected === point.key && !adding) viewing = true
+      } else text = 'Not found in Photos. It may be deleted or hidden, or its time or place was changed.'
+    } catch (error) {
+      if (closed) return
+      text = error instanceof Error && error.message === 'denied' ? DENIED : 'Could not read Photos. Please retry.'
+    } finally {
+      looking = ''
+    }
+    note = { key: point.key, text }
+    panel(current())
+  }
+
+  // Link the item like an import. The timeline changes only with Apply.
+  async function promote() {
+    const point = current()
+    if (!point || $('editorUse').hidden || $('editorUse').disabled) return
+    const asset = found(point)?.id ?? (point.kind === 'photo' ? point.photo.id : '')
+    linking = point.key
+    note = { key: point.key, text: '' }
+    update()
+    try {
+      const result = await post('photos-browser', JSON.stringify({ action: 'link', assets: [asset] }))
+      if (closed) return
+      if (result.status !== 'ok' || !('action' in result) || result.action !== 'link' || !result.rows[0]) throw Error(result.status)
+      const { source, name } = result.rows[0]
+      const clip: Clip = { ...source, name, img: await picture(source.id + '.jpg') }
+      if (closed) return
+      // It may have been removed or undone in the meantime.
+      if (points.some(({ key }) => key === point.key)) {
+        draft.promote(point.key, clip)
+        if (selected === point.key) selected = clip.id
+      }
+    } catch (error) {
+      if (closed) return
+      note = { key: point.key, text: error instanceof Error && error.message === 'denied' ? DENIED : 'Could not add this item. Check Photos and iCloud, then retry.' }
+    } finally {
+      linking = ''
+    }
+    update()
+    canvas.focus({ preventScroll: true })
   }
 
   function panel(point?: RoutePoint) {
@@ -352,11 +473,8 @@ export function openRouteEditor() {
     $('editorPhotos').textContent = 'Show photos from ' + displayDate(target)
     $('editorAddAll').hidden = !free.length
     $('editorAddAll').textContent = 'Add all ' + free.length + ' shown'
+    photoPanel(point)
     if (!point) return
-    const image = point.kind === 'clip' ? point.clip.img.src
-      : point.kind === 'photo' && point.photo.thumbnail ? 'data:image/jpeg;base64,' + point.photo.thumbnail : ''
-    $('editorImage').hidden = !image
-    if (image) $('editorImage').src = image
     $('editorTitle').textContent = point.kind === 'clip' ? 'Clip ' + (point.index + 1) : point.kind === 'photo' ? 'Photo not in the movie' : point.fix.manual ? 'Point added by hand' : 'GPS-only point'
     const local = Number.isFinite(point.time) ? wallTime(point.time, tripZone) : ''
     const manual = point.kind === 'fix' && point.fix.manual
@@ -447,7 +565,7 @@ export function openRouteEditor() {
     } catch (error) {
       if (!dialog.open) return
       status.textContent = error instanceof Error && error.message === 'denied'
-        ? 'Allow TripCut Photos in System Settings → Privacy & Security → Photos, then retry.'
+        ? DENIED
         : 'Could not read Photos. Please retry.'
     } finally {
       loading = false
@@ -524,10 +642,15 @@ export function openRouteEditor() {
   dialog.onkeydown = (e) => {
     if ((e.target as HTMLElement).closest?.('select')) return
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') act(e.shiftKey ? draft.redo : draft.undo)
+    // The browser may close a dialog without asking first.
+    if (e.key === 'Escape' && viewing) view(false)
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') act(e.shiftKey ? draft.redo : draft.undo)
     else if (plain && e.key === 'ArrowLeft') step(-1)
     else if (plain && e.key === 'ArrowRight') step(1)
     else if (plain && e.key.toLowerCase() === 'a') setAdding(!adding)
+    else if (plain && e.key === ' ' && !(e.target as HTMLElement).closest?.('button')) {
+      if (!e.repeat) look()
+    }
     else if (plain && (e.key === 'Delete' || e.key === 'Backspace')) {
       if (!e.repeat) drop()
     } else return
@@ -574,11 +697,30 @@ export function openRouteEditor() {
     })
   }
   $('editorPhotos').onclick = loadPhotos
+  $('editorLook').onclick = look
+  $('editorImage').onclick = look
+  $('editorView').onclick = () => view(false)
+  $('editorOther').onclick = () => {
+    const result = looked.get(selected)
+    if (result) result.at = (result.at + 1) % result.items.length
+    panel(current())
+  }
+  $('editorPlay').onclick = (e) => {
+    e.stopPropagation()
+    const item = found(current())
+    if (item) playRecording(item)
+  }
+  $('editorUse').onclick = promote
   $('editorPhotoStatus').textContent = ''
   $('editorCancel').onclick = () => dialog.close()
   $('editorApply').onclick = () => {
+    const added = draft.apply(routeFixes)
+    for (const clip of added) {
+      rememberMedia(clip)
+      insertDated(clips, clip)
+    }
+    assignImportMotion(clips, added)
     const chosen = clips.findIndex((clip) => clip.id === selected)
-    draft.apply(routeFixes)
     if (chosen >= 0) editorState.current = chosen
     dialog.close()
     refresh()
@@ -590,7 +732,12 @@ export function openRouteEditor() {
       setAdding(false)
       return
     }
-    if ($('editorApply').disabled) return
+    if (viewing) {
+      e.preventDefault()
+      view(false)
+      return
+    }
+    if ($('editorApply').disabled && !linking) return
     // Escape must not throw away work.
     e.preventDefault()
     $('editorSummary').textContent = 'Apply your changes, or choose Discard.'
@@ -610,6 +757,8 @@ export function openRouteEditor() {
     fitted = true
   })
   dialog.onclose = () => {
+    closed = true
+    $('editorLarge').removeAttribute('src')
     request++
     clearTimeout(timer)
     watcher.disconnect()
@@ -620,10 +769,15 @@ export function openRouteEditor() {
   setAdding(false)
   dialog.showModal()
   update()
+  const wanted = shown && points.find((point) => point.kind === 'fix' && point.fix === shown)
+  if (wanted) {
+    select(wanted.key)
+    look()
+  }
   watcher.observe(canvas.parentElement!)
   canvas.focus({ preventScroll: true })
 }
 
 export function initRouteEditor() {
-  $('openRouteEditor').onclick = openRouteEditor
+  $('openRouteEditor').onclick = () => openRouteEditor()
 }

@@ -16,6 +16,19 @@ def check():
         info = dict(date=raw, offset=offset)
         server.capture_time(info)
         assert info['capturedAt'] == '2026-05-01T08:00:00Z'
+    # A saved time and place is looked up, never an identifier.
+    row = dict(id='test', date='2026-08-03T11:00:00', gps=[45.9, 6.1], thumbnail='AA')
+    query = dict(action='moment', time=1785747600, place=[45.9, 6.1])
+    with patch.object(server, 'photos_helper', return_value=dict(status='ok', matches=dict(rows=[row]))) as helper:
+        assert server.browse_photos(query) == dict(status='ok', action='moment', rows=[row])
+        helper.reset_mock()
+        for bad in [dict(place=[91, 0]), dict(place=[1]), dict(time='x'), dict(time=float('nan'))]:
+            try:
+                server.browse_photos(dict(query, **bad))
+                raise AssertionError(f'Accepted {bad}')
+            except ValueError:
+                pass
+        helper.assert_not_called()
     requests = []
     server.run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x48',
                '-frames:v', '1', 'poster.jpg')

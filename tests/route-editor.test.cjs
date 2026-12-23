@@ -84,6 +84,7 @@ function open(t, map = 1) {
   element('editorInsert').setAttribute = () => {}
   canvas.style = {}
   element('editorImage').removeAttribute = () => {}
+  element('editorLarge').removeAttribute = () => {}
   dialog.showModal = () => { dialog.open = true }
   dialog.close = () => { dialog.open = false; dialog.onclose() }
   global.fetch = async (path, { body }) => {
@@ -261,4 +262,82 @@ test('map images match the size and scale of the view', async (t) => {
   assert.deepEqual(asked[0].size, [Math.round(box.width * 1.2), Math.round(box.height * 1.2)])
   // One image pixel per screen point.
   assert.ok(asked[0].cam.z / 1.35 >= box.width)
+})
+
+test('a photo turned into a clip replaces its point and can be undone', () => {
+  routeFixes.push({ date: time(30), gps: at(1), mapLocation: at(1.2) })
+  const draft = routeDraft(clips.slice(), routeFixes.slice())
+  const clip = shot(30, 1, { photosId: 'p30' })
+  draft.promote(draft.points()[1].key, clip)
+  assert.deepEqual(draft.points([photo(30, 1)]).map((p) => p.key), ['c0', 'c30', 'c60', 'c120'])
+  assert.deepEqual(draft.summary(), { clips: 0, added: 0, removed: 0, adjusted: 0 })
+  assert.deepEqual(draft.clips[1].mapLocation, at(1.2))
+  draft.undo()
+  assert.deepEqual([draft.added.length, draft.fixes.length], [0, 1])
+  draft.redo()
+  draft.move(draft.points()[1], at(1.4))
+  const added = draft.apply(routeFixes)
+  assert.deepEqual(added.map((c) => [c.id, c.mapLocation]), [['c30', at(1.4)]])
+  assert.equal(routeFixes.length, 0)
+})
+
+function photosAnswers(t, answers) {
+  const asked = []
+  global.fetch = async (path, { body }) => {
+    const request = JSON.parse(body)
+    asked.push(request)
+    return { ok: true, json: async () => answers[request.action] }
+  }
+  const plain = global.Image
+  global.Image = class { naturalWidth = 800; naturalHeight = 600; async decode() {} }
+  t.after(() => { global.Image = plain })
+  return asked
+}
+
+test('the photo behind a GPS-only point is found, shown and added as a clip', async (t) => {
+  routeFixes.push({ date: time(30), capturedAt: time(30) + 'Z', gps: at(1), mapLocation: at(1.1) })
+  const { press, dialog } = open(t)
+  const item = (id) => photo(30, 1, { id, video: false, live: false, thumbnail: id })
+  const asked = photosAnswers(t, {
+    moment: { status: 'ok', action: 'moment', rows: [item('A'), item('B')] },
+    link: { status: 'ok', action: 'link', rows: [{ asset: 'B', name: 'b.jpg', source: { id: 'new', photosId: 'B', video: false, date: time(30), capturedAt: time(30) + 'Z', gps: at(1) } }] }
+  })
+  press('ArrowRight')
+  assert.equal(element('editorUse').hidden, true)
+  await element('editorLook').onclick()
+  // Search at the recorded place, not at the adjusted one.
+  assert.deepEqual(asked, [{ action: 'moment', time: Date.parse(time(30) + 'Z') / 1000, place: at(1) }])
+  assert.equal(element('editorView').hidden, false)
+  assert.match(element('editorLarge').src, /base64,A$/)
+  element('editorOther').onclick()
+  assert.match(element('editorLarge').src, /base64,B$/)
+  // Escape returns to the map first.
+  dialog.oncancel({ preventDefault() {} })
+  assert.equal(element('editorView').hidden, true)
+  press(' ')
+  assert.equal(element('editorView').hidden, false)
+  press('Escape')
+  assert.equal(element('editorView').hidden, true)
+  await element('editorUse').onclick()
+  assert.deepEqual(asked[1], { action: 'link', assets: ['B'] })
+  assert.equal(element('editorTitle').textContent, 'Clip 2')
+  assert.equal(element('editorSummary').textContent, '1 clip added')
+  assert.deepEqual([clips.length, routeFixes.length], [3, 1])
+  element('editorApply').onclick()
+  assert.deepEqual(clips.map((c) => c.id), ['c0', 'new', 'c60', 'c120'])
+  assert.deepEqual([clips[1].mapLocation, clips[1].motionChosen, editorState.current, routeFixes.length], [at(1.1), false, 1, 0])
+})
+
+test('a missing photo or refused access changes nothing', async (t) => {
+  routeFixes.push({ date: time(30), gps: at(1) })
+  const { press } = open(t)
+  const answers = { moment: { status: 'ok', action: 'moment', rows: [] } }
+  photosAnswers(t, answers)
+  press('ArrowRight')
+  await element('editorLook').onclick()
+  assert.match(element('editorLookStatus').textContent, /^Not found in Photos/)
+  answers.moment = { status: 'denied' }
+  await element('editorLook').onclick()
+  assert.match(element('editorLookStatus').textContent, /^Allow TripCut Photos/)
+  assert.deepEqual([element('editorUse').hidden, element('editorView').hidden, element('editorApply').disabled], [true, true, true])
 })

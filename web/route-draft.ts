@@ -1,6 +1,6 @@
 import { captureKey, captureMs, sourceZone, tripZone, wallTime } from './dates'
 import { distanceKm } from './gps-check'
-import { captureOrder } from './route-plan'
+import { captureOrder, insertDated } from './route-plan'
 import { clipGPS } from './location'
 import type { Candidate } from './triage'
 import type { Clip, GPS, RouteFix } from './types'
@@ -9,7 +9,9 @@ import type { Clip, GPS, RouteFix } from './types'
 // applied together, so every step here can be undone or dropped.
 type Change = Pick<Clip, 'mapLocation' | 'gpsKept'>
 interface DraftFix { key: string; fix: RouteFix }
-interface Step { changes: Map<string, Change>; fixes: DraftFix[] }
+// A photo that became a clip, and the point it replaced.
+interface DraftClip { clip: Clip; from: string }
+interface Step { changes: Map<string, Change>; fixes: DraftFix[]; added: DraftClip[] }
 export type Photo = Candidate & { thumbnail: string }
 
 export type RoutePoint = { key: string; time: number; gps: GPS | null } & (
@@ -42,13 +44,15 @@ type Locate = (point: RoutePoint) => GPS | null
 export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (point) => point.gps) {
   let count = 0
   const wrap = (fix: RouteFix): DraftFix => ({ key: 'fix' + count++, fix })
-  const start: Step = { changes: new Map(), fixes: fixes.map(wrap) }
+  const start: Step = { changes: new Map(), fixes: fixes.map(wrap), added: [] }
   let steps = [start], at = 0
   let timeline = source
   const now = () => steps[at]
 
   function rebuild() {
-    timeline = source.map((clip) => {
+    const all = source.slice()
+    for (const { clip } of now().added) insertDated(all, clip)
+    timeline = all.map((clip) => {
       const change = now().changes.get(clip.id)
       return change ? { ...clip, ...change } : clip
     })
@@ -93,6 +97,7 @@ export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (
 
   return {
     get clips() { return timeline },
+    get added() { return now().added.map(({ clip }) => clip) },
     // The route only uses points that are in capture order.
     get fixes() { return now().fixes.map(({ fix }) => fix).sort(captureOrder) },
     get canUndo() { return at > 0 },
@@ -102,8 +107,8 @@ export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (
 
     // Every point in capture order, with photos that are not used yet.
     points(photos: Photo[] = []): RoutePoint[] {
-      const used = new Set(source.flatMap((c) => [c.photosId, c.copiedPhotosId]))
-      const saved = new Set([...now().fixes.map(({ fix }) => identity(fix.gps, fix)), ...source.map((c) => identity(c.gps, c))])
+      const used = new Set(timeline.flatMap((c) => [c.photosId, c.copiedPhotosId]))
+      const saved = new Set([...now().fixes.map(({ fix }) => identity(fix.gps, fix)), ...timeline.map((c) => identity(c.gps, c))])
       const points: RoutePoint[] = [
         ...timeline.map((clip, index) => ({ kind: 'clip' as const, key: clip.id, clip, index, time: captureMs(clip), gps: clipGPS(clip) ?? null })),
         ...now().fixes.map(({ key, fix }) => ({ kind: 'fix' as const, key, fix, time: captureMs(fix), gps: fix.mapLocation ?? fix.gps })),
@@ -156,25 +161,40 @@ export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (
       push({ fixes: [...now().fixes, ...added] })
       return added[0].key
     },
+    // Turn a point into a clip at the same time and place.
+    promote(key: string, clip: Clip) {
+      const mapLocation = now().fixes.find((one) => one.key === key)?.fix.mapLocation
+      push({
+        fixes: now().fixes.filter((one) => one.key !== key),
+        added: [...now().added, { clip: mapLocation ? { ...clip, mapLocation } : clip, from: key }]
+      })
+    },
     summary() {
-      const moved = source.filter((clip, i) => clip.mapLocation !== timeline[i].mapLocation || clip.gpsKept !== timeline[i].gpsKept).length
+      const byId = new Map(timeline.map((clip) => [clip.id, clip])), promoted = new Set(now().added.map(({ from }) => from))
+      const moved = source.filter((clip) => {
+        const now = byId.get(clip.id)!
+        return clip.mapLocation !== now.mapLocation || clip.gpsKept !== now.gpsKept
+      }).length
       const before = new Map(start.fixes.map(({ key, fix }) => [key, fix])), after = new Map(now().fixes.map(({ key, fix }) => [key, fix]))
       return {
         clips: moved,
         added: [...after.keys()].filter((key) => !before.has(key)).length,
-        removed: [...before.keys()].filter((key) => !after.has(key)).length,
+        removed: [...before.keys()].filter((key) => !after.has(key) && !promoted.has(key)).length,
         adjusted: [...after].filter(([key, fix]) => before.has(key) && JSON.stringify(before.get(key)) !== JSON.stringify(fix)).length
       }
     },
+    // Returns the new clips, which still have to be placed on the timeline.
     apply(target: RouteFix[]) {
-      source.forEach((clip, i) => {
+      const byId = new Map(timeline.map((clip) => [clip.id, clip])), added = this.added
+      for (const clip of [...source, ...added]) {
         for (const field of ['mapLocation', 'gpsKept'] as const) {
-          const value = timeline[i][field]
+          const value = byId.get(clip.id)![field]
           if (value === undefined) delete clip[field]
           else Object.assign(clip, { [field]: value })
         }
-      })
+      }
       target.splice(0, target.length, ...this.fixes)
+      return added
     }
   }
 }

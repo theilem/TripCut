@@ -90,6 +90,9 @@ interface Controls {
   editorCanvas: HTMLCanvasElement
   editorDay: HTMLSelectElement
   editorImage: HTMLImageElement
+  editorLarge: HTMLImageElement
+  editorLook: HTMLButtonElement
+  editorUse: HTMLButtonElement
   editorUndo: HTMLButtonElement
   editorRedo: HTMLButtonElement
   editorPrevious: HTMLButtonElement

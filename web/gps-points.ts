@@ -3,6 +3,7 @@ import { $, clips, editorState, mode, routeFixes } from './core'
 import { refresh } from './editor'
 import { adjustLocation } from './location-editor'
 import { describeDoubt, type Doubt } from './gps-check'
+import { openRouteEditor } from './route-editor'
 import type { Clip, RouteFix } from './types'
 
 // GPS-only points on the editing timeline. They are no clips, so they get
@@ -74,6 +75,7 @@ function showBar() {
   $('fixCount').textContent = group.length < 2 ? '' : at + 1 + ' of ' + group.length
   $('fixRemoveAll').textContent = 'Remove all ' + group.length
   $('fixAdjust').hidden = !mode()
+  $('fixPhoto').hidden = !!selected!.manual
 }
 
 function remove(gone: RouteFix[]) {
@@ -94,6 +96,7 @@ export function initGPSPoints() {
   $('fixNext').onclick = () => step(1)
   $('fixRemove').onclick = () => { if (selected) remove([selected]) }
   $('fixRemoveAll').onclick = () => remove(groups.find((fixes) => fixes.includes(selected!)) ?? [])
+  $('fixPhoto').onclick = () => { if (selected) openRouteEditor(selected) }
   $('fixClose').onclick = () => select(null)
   $('fixAdjust').onclick = () => {
     const fix = selected, clip = clips[editorState.current]

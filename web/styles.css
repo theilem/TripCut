@@ -1428,11 +1428,14 @@ kbd {
 #editorLegend .selected { width: 15px; height: 15px; border: 3px solid #ffb44c; }
 #editorLegend .recorded { width: 9px; height: 9px; border: 2px solid #ffb44c; }
 #editorMapStatus { top: 12px; }
-#editorMapStatus:empty, #editorPhotoStatus:empty { display: none; }
+#editorMapStatus:empty, #editorPhotoStatus:empty, #editorLookStatus:empty { display: none; }
 #routeEditor aside { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 14px; border: 0; border-radius: 0; overflow: auto; min-height: 0; max-height: none; }
 #editorPoint:not([hidden]), #editorNearby { display: flex; flex-direction: column; gap: 7px; }
 #editorNearby { border-top: 1px solid #e0e9e4; padding-top: 12px; }
-#editorImage { width: 100%; height: 170px; object-fit: contain; border-radius: 9px; background: #eef4f1; }
+#editorImage { width: 100%; height: 170px; object-fit: contain; border-radius: 9px; background: #eef4f1; cursor: zoom-in; }
+#editorView:not([hidden]) { position: absolute; inset: 0; background: #0c2426; cursor: zoom-out; }
+#editorLarge { width: 100%; height: 100%; display: block; object-fit: contain; }
+#editorView button { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); }
 #routeEditor small { line-height: 1.45; font-variant-numeric: tabular-nums; }
 #editorDoubt { color: #a92a21; font-weight: 600; }
 #editorHelp { margin-top: auto; }

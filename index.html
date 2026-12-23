@@ -94,6 +94,7 @@
         <span><button id="fixPrevious" class="light" aria-label="Previous GPS-only point here">‹</button>
         <small id="fixCount"></small>
         <button id="fixNext" class="light" aria-label="Next GPS-only point here">›</button></span>
+        <button id="fixPhoto" class="light" title="Open this photo in the map editor">Show photo</button>
         <button id="fixAdjust" class="light">Adjust</button>
         <button id="fixRemove" class="light" title="Remove this GPS-only point (Delete)">Remove point</button>
         <button id="fixRemoveAll" class="light"></button>
@@ -653,6 +654,10 @@
     <div id="editorMap">
       <canvas id="editorCanvas" tabindex="0" aria-label="Map of all clips and GPS-only points" aria-describedby="editorHelp"></canvas>
       <small id="editorMapStatus" role="status"></small>
+      <div id="editorView" title="Back to map" hidden>
+        <img id="editorLarge" alt="Photo at the selected point" />
+        <button id="editorPlay" hidden></button>
+      </div>
     </div>
     <aside>
       <div class="row">
@@ -666,7 +671,11 @@
         <small id="editorTime"></small>
         <small id="editorPosition"></small>
         <small id="editorDoubt" hidden></small>
-        <button id="editorAdd">Add as GPS point</button>
+        <small id="editorLookStatus" role="status"></small>
+        <button id="editorLook" class="light" title="Show or hide the photo (Space)"></button>
+        <button id="editorOther" class="light" hidden></button>
+        <button id="editorUse">Add to timeline</button>
+        <button id="editorAdd" class="light">Add as GPS point</button>
         <button id="editorDrop" class="light" title="Delete"></button>
         <button id="editorKeep" class="light">GPS is right</button>
         <button id="editorRestore" class="light">Back to recorded GPS</button>
@@ -678,7 +687,7 @@
         <button id="editorAddAll" class="light" hidden></button>
         <small id="editorPhotoStatus" role="status"></small>
       </div>
-      <small id="editorHelp">Drag the selected point to move it. Drag the map to pan, scroll to zoom. ← and → step through time. Delete ignores or removes the selected point. Double-click the map to bend the route through that place.</small>
+      <small id="editorHelp">Drag the selected point to move it. Drag the map to pan, scroll to zoom. Space shows the photo of the selected point. ← and → step through time. Delete ignores or removes the selected point. Double-click the map to bend the route through that place.</small>
     </aside>
   </div>
   <footer>

@@ -4,7 +4,7 @@ import { duration, moments, neighbours, reviewSummary, type Neighbour, type Shot
 import type { Choice } from './comparison'
 
 const recordings = new Map<string, string>()
-export async function playRecording(shot: Shot) {
+export async function playRecording(shot: Pick<Shot, 'id' | 'video'>) {
   const dialog = $('motionDialog') as HTMLDialogElement
   const video = $('motionVideo') as HTMLVideoElement
   const status = $('motionStatus')

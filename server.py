@@ -122,7 +122,10 @@ def create_album(request):
 def browse_photos(request):
  action=request.get('action')
  batches=('link','metadata','review','contact')
- if action not in ('page','import','albumTitles')+batches:raise ValueError()
+ if action not in ('page','import','albumTitles','moment')+batches:raise ValueError()
+ if action=='moment':
+  lat,lon=map(float,request['place'])
+  if not (abs(lat)<=90 and abs(lon)<=180 and abs(float(request['time']))<1e11):raise ValueError()
  if action in batches:
   ids=request['assets']
   if not isinstance(ids,list) or len(ids)>256 or not all(isinstance(a,str) for a in ids):raise ValueError()
@@ -133,6 +136,7 @@ def browse_photos(request):
   if response['status']!='ok':return dict(status=response['status'])
   data=response['matches']
   if action in ('page','albumTitles'):return dict(data,status='ok')
+  if action=='moment':return dict(status='ok',rows=data['rows'],action=action)
   if action in batches:
    rows=[]
    for index,asset in enumerate(ids):
