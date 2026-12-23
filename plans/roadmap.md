@@ -12,7 +12,7 @@ TripCut runs locally in Safari on macOS. Start with the [user guide](../README.m
 | Review | One resumable draft per project. Group, split, merge, compare, recover alternatives and repeat on picks. The first round is chronological. Later rounds reverse the previous order, avoid recent Keep both pairs when possible and resume in the saved order. |
 | Routes | Preview picks against all reviewed locations. Exclude individual fixes and optionally show route extensions. Extra points bend the animated line without changing the cut duration or clip count. |
 | Recovery | Reviewed imports checkpoint linked batches or individual copies. Prepared picks survive restarts. The final project revision applies the route and clips as one undoable edit. |
-| Editor | Chronological insertion, clip settings, Live Photos, animated maps, a capture-time overlay, live and rendered playback, MP4 export, local autosave and recoverable project deletion. |
+| Editor | Chronological insertion, clip settings, Live Photos, animated maps, a capture-time overlay, a map editor with GPS checks, live and rendered playback, MP4 export, local autosave and recoverable project deletion. |
 
 The [triage plan](photo-triage.md) records the completed stages. The [Photos browser plan](photos-browser.md) is a separate workstream. Its original description of copying all media predates linked imports. Follow the [current storage rules](../README.md#projects-and-privacy).
 
@@ -30,17 +30,11 @@ Previous automated browser trials used synthetic data in Chrome. A real-library 
 
 Record any reproducible issue with synthetic inputs before changing code. Keep personal photos, library identifiers and location data out of reports and fixtures.
 
-### 2. Make GPS outliers easier to spot
-
-**Observed limitation** — Two photos taken three seconds apart had recorded locations roughly 940 m apart. The burst rule now keeps such photos together. The recorded GPS can still send the route on a detour. The current workaround is to uncheck the location in **Preview route**.
-
-**Possible improvement** — Flag a suspicious jump followed by a return near the preceding stop. Let the user inspect it and decide whether to exclude it. Preserve legitimate travel and the original metadata. Test sparse samples, equal timestamps, genuine fast travel, missing GPS and dateline crossings. Start in [route-plan.ts](../web/route-plan.ts), [route-review.ts](../web/route-review.ts) and [route tests](../tests/route-review.test.cjs).
-
-### 3. Chapters for sub-trips
+### 2. Chapters for sub-trips
 
 Day chapters have shipped in [chapters.ts](../web/chapters.ts). Next, detect sub-trips from a jump that is large for this trip or several days without photos. Treat day trips from one base as a single sub-trip. Open each with a full-screen map card. Then offer place names from Apple as an option, because looking them up sends locations to Apple.
 
-### 4. Expand the Photos browser
+### 3. Expand the Photos browser
 
 The next small feature proposed in [browser stage 2](photos-browser.md) is **Use trip dates**. Fill From and Through from the earliest and latest dated clips. Ignore manual clip order, leave both fields editable and disable the action when all clips are undated. Test same-day trips and date boundaries without UTC shifts. Start in [photos.ts](../web/photos.ts), [dates.ts](../web/dates.ts) and [index.html](../index.html).
 
