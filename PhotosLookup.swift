@@ -54,16 +54,32 @@ func copyRecording(_ asset: PHAsset, to url: URL) -> Bool {
     return copyResource(movie, to: url)
 }
 
+// A long video can take minutes to arrive from iCloud. Give up only when
+// nothing has arrived for a while.
+final class Stall {
+    private let lock = NSLock()
+    private var latest = Date()
+    func progress() { lock.lock(); latest = Date(); lock.unlock() }
+    private var idle: TimeInterval { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(latest) }
+    func wait(for done: DispatchSemaphore, limit: TimeInterval) -> Bool {
+        while done.wait(timeout: .now() + min(1, limit / 4)) == .timedOut {
+            if idle > limit { return false }
+        }
+        return true
+    }
+}
+
 func copyResource(_ resource: PHAssetResource, to url: URL) -> Bool {
     let options = PHAssetResourceRequestOptions()
     options.isNetworkAccessAllowed = true
-    let done = DispatchSemaphore(value: 0)
+    let done = DispatchSemaphore(value: 0), stall = Stall()
+    options.progressHandler = { _ in stall.progress() }
     var success = false
     PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options) { error in
         success = error == nil
         done.signal()
     }
-    return done.wait(timeout: .now() + 90) == .success && success
+    return stall.wait(for: done, limit: 90) && success
 }
 
 func lookup(_ drops: [Drop]) -> Never {

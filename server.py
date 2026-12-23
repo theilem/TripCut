@@ -94,7 +94,10 @@ def photos_helper(work):
  app=Path.home()/'Library/Application Support/TripCut/TripCut Photos.app'
  # A short-lived helper can finish before open installs its exit watcher.
  # The atomically written result is authoritative.
- sp.run(['/usr/bin/open','-n','-g','-W',str(app),'--args',str(work)],timeout=300)
+ # The helper itself gives up on originals that stop arriving from iCloud.
+ request=json.loads((work/'request.json').read_text())
+ slow=isinstance(request,dict) and request.get('action') in ('import','resolve')
+ sp.run(['/usr/bin/open','-n','-g','-W',str(app),'--args',str(work)],timeout=1800 if slow else 300)
  return json.loads((work/'result.json').read_text())
 
 album_lock=threading.Lock()
