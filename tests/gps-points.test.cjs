@@ -1,8 +1,7 @@
 const { test, beforeEach } = require('node:test')
 const assert = require('node:assert/strict')
-const { element, clips, near } = require('./editor.cjs')
+const { element, near } = require('./editor.cjs')
 const { routeFixes } = require('../build/core')
-const { groupFixes, markFixes, initGPSPoints } = require('../build/gps-points')
 const { routeModel } = require('../build/map')
 const { gpsDoubts } = require('../build/gps-check')
 const { unprojectLocation } = require('../build/location')
@@ -44,40 +43,28 @@ test('a doubtful GPS-only point is found and an adjusted one is trusted', () => 
   assert.equal([...gpsDoubts(list, [bad]).keys()].includes(bad), false)
 })
 
-test('close points share a marker', () => {
-  const groups = groupFixes([fix(0, 0), fix(5, 0), fix(30, 0), { date: '', gps: [0, 0] }], (v) => (v / 60000) % 1440)
-  assert.deepEqual(groups.map((g) => g.fixes.length), [2, 1])
-})
-
-test('points can be selected, stepped through and removed one by one or together', (t) => {
-  t.mock.method(require('../build/editor'), 'refresh', () => {})
-  const dots = []
-  t.mock.method(document, 'createElement', () => ({ style: {}, setAttribute() {} }))
-  const strip = { append: (dot) => dots.push(dot) }
-  clips.splice(0, clips.length, shot(0, 0), shot(120, 2))
-  const points = [fix(10, 0.1), fix(11, 0.2), fix(12, 0.3), fix(60, 1)]
-  routeFixes.push(...points)
-  const start = Date.UTC(2026, 7, 3, 9)
-  const draw = () => { dots.length = 0; markFixes(strip, (v) => ((v - start) / 60000) * 2, new Map()) }
-  element('fixRemove').focus = () => {}
-  initGPSPoints()
-  draw()
-  assert.equal(dots.length, 2)
-  assert.equal(element('fixBar').hidden, true)
-  dots[0].onclick(); draw()
-  assert.equal(element('fixBar').hidden, false)
-  assert.equal(element('fixCount').textContent, '1 of 3')
-  element('fixNext').onclick(); draw()
-  assert.equal(element('fixCount').textContent, '2 of 3')
-  element('fixRemove').onclick(); draw()
-  assert.deepEqual(routeFixes, [points[0], points[2], points[3]])
-  assert.equal(element('fixCount').textContent, '2 of 2')
-  element('fixRemoveAll').onclick(); draw()
-  assert.deepEqual(routeFixes, [points[3]])
-  assert.equal(element('fixBar').hidden, true)
-  // Delete acts on the point, never on the clip.
-  let stopped = 0, removed = 0
-  t.mock.method(document, 'getElementById', () => ({ click: () => removed++ }))
-  element('fixBar').onkeydown({ key: 'Delete', preventDefault() {}, stopPropagation() { stopped++ } })
-  assert.deepEqual([stopped, removed, clips.length], [1, 1, 2])
+test('the map editor button in the timeline counts doubtful GPS-only points', (t) => {
+  const { clips } = require('./editor.cjs')
+  const { rail } = require('../build/timeline')
+  const button = element('mapEditor')
+  t.mock.method(document, 'createElement', () => {
+    const part = { style: {}, dataset: {}, classList: { add() {} }, append() {}, setAttribute() {} }
+    return part
+  })
+  Object.assign(element('track'), { replaceChildren() {}, append() {}, clientWidth: 900 })
+  const mode = element('locationMode').selectedIndex
+  t.after(() => { element('locationMode').selectedIndex = mode })
+  element('locationMode').selectedIndex = 1
+  clips.splice(0, clips.length, shot(0, 0), shot(60, 1), shot(120, 2))
+  routeFixes.push(fix(62, 1.1))
+  rail()
+  assert.equal(button.hidden, false)
+  assert.equal(button.dataset.doubts, undefined)
+  routeFixes.unshift(fix(61, 6))
+  rail()
+  assert.equal(button.dataset.doubts, '1')
+  assert.match(button.title, /1 GPS-only point may be wrong/)
+  clips.length = 0
+  rail()
+  assert.equal(button.hidden, true)
 })

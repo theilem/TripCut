@@ -25,9 +25,8 @@ export function describeDuration(ms: number) {
   return days ? days + ' d ' + (hours % 24) + ' h' : hours + ' h ' + String(minutes % 60).padStart(2, '0') + ' min'
 }
 
-// Every located clip, GPS-only point and nearby photo on one map. Opens with
-// the photo of a GPS-only point when one is given.
-export function openRouteEditor(shown?: RouteFix) {
+// Every located clip, GPS-only point and nearby photo on one map.
+export function openRouteEditor() {
   if (!clips.length || editorState.busy || !editorState.ready) return
   const dialog = $('routeEditor'), canvas = $('editorCanvas'), ctx = canvas.getContext('2d')!
   const draft = routeDraft(clips.slice(), routeFixes.slice(), (point) => {
@@ -846,15 +845,10 @@ export function openRouteEditor(shown?: RouteFix) {
   setAdding(false)
   dialog.showModal()
   update()
-  const wanted = shown && points.find((point) => point.kind === 'fix' && point.fix === shown)
-  if (wanted) {
-    select(wanted.key)
-    look()
-  }
   watcher.observe(canvas.parentElement!)
   canvas.focus({ preventScroll: true })
 }
 
 export function initRouteEditor() {
-  $('openRouteEditor').onclick = () => openRouteEditor()
+  $('openRouteEditor').onclick = $('mapEditor').onclick = () => openRouteEditor()
 }

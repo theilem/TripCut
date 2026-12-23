@@ -1,13 +1,12 @@
 import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFor } from './dates'
 import type { Clip, RouteFix, Scene } from './types'
-import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
+import { clips, routeFixes, $, mix, clamp, stamp, editorState, ease, movie } from './core'
 import { atlas, progressAt } from './map'
 import { drawBar } from './capture-bar'
 import { chapterPlan, playedLengths, type Chapter } from './chapters'
 import { showPane } from './clips'
 import { checksGPS, describeDoubt, gpsDoubts, type Doubt } from './gps-check'
 import { chooseClip } from './editor'
-import { initGPSPoints, markFixes } from './gps-points'
 import { playsVideo, sideFrames } from './clip-settings'
 
 function timeScale() {
@@ -86,6 +85,16 @@ function cycleMarkers(button: HTMLElement, matches: { has(c: Clip): boolean }, r
   }
 }
 
+// Doubtful GPS-only points show up only on the map, so the button counts them.
+function showMapEditor(doubts: Map<Clip | RouteFix, Doubt>) {
+  const button = $('mapEditor'), count = routeFixes.filter((fix) => doubts.has(fix)).length
+  button.hidden = !clips.length
+  if (count) button.dataset.doubts = String(count)
+  else delete button.dataset.doubts
+  button.title = 'See and edit all positions on one large map' +
+    (count ? ' · ' + count + (count > 1 ? ' GPS-only points' : ' GPS-only point') + ' may be wrong' : '')
+}
+
 function rail(model = atlas()) {
   const gaps = new Map<Clip, number>()
   model?.links.forEach((link, i) => {
@@ -102,6 +111,7 @@ function rail(model = atlas()) {
   cycleMarkers($('nextGPS'), doubts, reviewGPS)
   cycleMarkers($('nextGap'), gaps, reviewGap)
   cycleMarkers($('nextZone'), zones, reviewZone)
+  showMapEditor(doubts)
   const plan = chapterPlan()
   const track = $('track')
   track.replaceChildren()
@@ -112,7 +122,6 @@ function rail(model = atlas()) {
   $('span').textContent = dated.length ? stampAt(min) + (max > min ? '  –  ' + stampAt(max) : '') : ''
   if (!ordered.length) {
     $('live').hidden = true
-    markFixes(null, pos, doubts)
     return
   }
   const width = Math.max(track.clientWidth - 2, dated.length * 108 + 22, 360)
@@ -165,8 +174,6 @@ function rail(model = atlas()) {
       strip.append(tile)
     })
   }
-  // Points before the first or after the last clip wait in the margins.
-  markFixes(dated.length ? strip : null, (v) => v < min ? 22 : v > max ? width - 22 : X(v), doubts)
   if (unknown.length) {
     const u = document.createElement('div')
     u.className = 'unknown'
@@ -274,7 +281,6 @@ function scrollTimeline(e: WheelEvent) {
 }
 
 function initTimeline() {
-  initGPSPoints()
   $('track').addEventListener('wheel', scrollTimeline, { passive: false })
   new ResizeObserver(() => {
     if (!editorState.busy && movie.hidden) rail()

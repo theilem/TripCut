@@ -85,7 +85,6 @@ interface Controls {
   motion: HTMLSelectElement
   zoomFocus: HTMLSelectElement
   altitudeLine: HTMLSelectElement
-  fixPrevious: HTMLButtonElement
   routeEditor: HTMLDialogElement
   editorCanvas: HTMLCanvasElement
   editorDay: HTMLSelectElement
@@ -102,7 +101,6 @@ interface Controls {
   editorNext: HTMLButtonElement
   editorApply: HTMLButtonElement
   editorPhotos: HTMLButtonElement
-  fixNext: HTMLButtonElement
   shuffleMotion: HTMLButtonElement
   panZoom: HTMLSelectElement
   liveFile: HTMLInputElement

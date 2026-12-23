@@ -78,6 +78,7 @@
           <button id="nextZone" class="light" hidden title="Review the next clip whose GPS time zone differs from the trip">Next zone mismatch →</button>
           <button id="nextGPS" class="light" hidden title="Review the next clip whose GPS position may be wrong">Next GPS check →</button>
           <button id="nextGap" class="light" hidden title="Review the next route line hidden by the trip threshold">Next gap →</button>
+          <button id="mapEditor" class="light" hidden>Map editor</button>
           <button
             class="light"
             id="remove"
@@ -89,17 +90,6 @@
         </div>
       </div>
       <small id="span"></small>
-      <div id="fixBar" class="row" role="group" aria-label="GPS-only point" hidden>
-        <small id="fixLabel" role="status"></small>
-        <span><button id="fixPrevious" class="light" aria-label="Previous GPS-only point here">‹</button>
-        <small id="fixCount"></small>
-        <button id="fixNext" class="light" aria-label="Next GPS-only point here">›</button></span>
-        <button id="fixPhoto" class="light" title="Open this photo in the map editor">Show photo</button>
-        <button id="fixAdjust" class="light">Adjust</button>
-        <button id="fixRemove" class="light" title="Remove this GPS-only point (Delete)">Remove point</button>
-        <button id="fixRemoveAll" class="light"></button>
-        <button id="fixClose" class="light" aria-label="Close">✕</button>
-      </div>
       <div id="track"></div>
       <div id="status">
         Choose Browse Photos to import pictures, videos and Live Photos directly from your library.

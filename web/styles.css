@@ -91,6 +91,14 @@ section {
 .grid > * {
   min-width: 0;
 }
+#mapEditor { color: white; background: #174e42; }
+#mapEditor[data-doubts]::after {
+  content: attr(data-doubts);
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #c8372d;
+}
 .timelineHeader,
 .timelineActions {
   flex-wrap: wrap;
@@ -556,27 +564,6 @@ h2 {
   transform: translate(-50%, -50%);
   z-index: 2;
 }
-/* GPS-only points sit just above the time scale, clear of the clip dots. */
-.strip > .fix {
-  top: 114px;
-  width: 11px;
-  height: 11px;
-  padding: 0;
-  border: 1.5px solid white;
-  border-radius: 2px;
-  background: #2a9fb5;
-  box-shadow: 0 0 0 1px #1a6b7a;
-  transform: translate(-50%, -50%) rotate(45deg);
-  z-index: 3;
-}
-.strip > .fix:hover, .strip > .fix.selected { background: #ffca76; box-shadow: 0 0 0 1px #8a5200; }
-.strip > .fix.doubtful { background: #c8372d; box-shadow: 0 0 0 1px #7d1d16; }
-.strip > .fix.selected { width: 15px; height: 15px; z-index: 5; }
-#fixBar { flex-wrap: wrap; gap: 5px; margin: 2px 0; }
-#fixBar small { font-size: 12px; font-variant-numeric: tabular-nums; }
-#fixLabel { margin-right: auto; }
-#fixBar span { white-space: nowrap; }
-#fixBar .light { padding: 4px 9px; font-size: 12px; }
 #gpsNearby { width: 100%; margin: 6px 0; }
 .pointer {
   top: 129px;
@@ -710,7 +697,6 @@ section p:has([hidden]) {
   .wire { top: 72px; }
   .spine { top: 103px; }
   .point, .pointer { top: 105px; }
-  .strip > .fix { top: 90px; }
   .tick { top: 122px; }
   #live { padding: 4px 6px; }
   .timelineHeader, .timelineActions { gap: 5px; }
