@@ -85,10 +85,10 @@ export function gpsDoubts(timeline: Clip[] = clips, fixes: RouteFix[] = routeFix
 
 export const checksGPS = () => !!mode() || showsAltitude()
 
-export function describeDoubt({ km, minutes, other, unsure }: Doubt) {
+export function describeDoubt({ km, minutes, other, unsure }: Doubt, timeline = clips) {
   const distance = km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km'
   const time = minutes < 1 ? 'less than a minute' : Math.round(minutes) + ' min'
-  const from = other ? 'clip ' + (clips.indexOf(other) + 1) : 'a GPS-only point'
+  const from = other ? 'clip ' + (timeline.indexOf(other) + 1) : 'a GPS-only point'
   return distance + ' from ' + from + ' within ' + time + '.' +
     (unsure ? ' Either of the two positions could be wrong.' : '')
 }

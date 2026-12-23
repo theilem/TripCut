@@ -297,6 +297,7 @@
         </div>
       </div>
       <div id="mapPane" hidden>
+        <button id="openRouteEditor" class="light" title="See and edit all positions on one large map">Open map editor…</button>
         <label
           >Map style<select id="locationMode">
             <option>Off</option>
@@ -636,6 +637,54 @@
     <div><strong id="routeSummary"></strong><small id="routeWarning"></small></div>
     <button id="routeCancel" class="light">Cancel</button>
     <button id="routeAccept">Use route</button>
+  </footer>
+</dialog>
+<dialog id="routeEditor" aria-labelledby="editorHeading">
+  <header>
+    <h2 id="editorHeading">Map editor</h2>
+    <select id="editorDay" aria-label="Day"></select>
+    <button id="editorFit" class="light">Show all</button>
+    <button id="editorNextDoubt" hidden></button>
+    <button id="editorUndo" class="light push" title="Undo (⌘Z)">↶ Undo</button>
+    <button id="editorRedo" class="light" title="Redo (⌘⇧Z)">↷ Redo</button>
+  </header>
+  <div id="editorBody">
+    <div id="editorMap">
+      <canvas id="editorCanvas" tabindex="0" aria-label="Map of all clips and GPS-only points" aria-describedby="editorHelp"></canvas>
+      <small id="editorMapStatus" role="status"></small>
+    </div>
+    <aside>
+      <div class="row">
+        <button id="editorPrevious" class="light" title="Previous point in time (←)">‹ Earlier</button>
+        <button id="editorNext" class="light push" title="Next point in time (→)">Later ›</button>
+      </div>
+      <small id="editorEmpty">Click a point on the map to select it.</small>
+      <div id="editorPoint" hidden>
+        <img id="editorImage" alt="" />
+        <strong id="editorTitle"></strong>
+        <small id="editorTime"></small>
+        <small id="editorPosition"></small>
+        <small id="editorDoubt" hidden></small>
+        <button id="editorAdd">Add as GPS point</button>
+        <button id="editorDrop" class="light" title="Delete"></button>
+        <button id="editorKeep" class="light">GPS is right</button>
+        <button id="editorRestore" class="light">Back to recorded GPS</button>
+        <button id="editorPlace" class="light">Place at map centre</button>
+      </div>
+      <div id="editorNearby">
+        <strong>Photos library</strong>
+        <button id="editorPhotos" class="light"></button>
+        <button id="editorAddAll" class="light" hidden></button>
+        <small id="editorPhotoStatus" role="status"></small>
+      </div>
+      <small id="editorHelp">Drag the selected point to move it. Drag the map to pan, scroll to zoom. ← and → step through time. Delete ignores or removes the selected point.</small>
+    </aside>
+  </div>
+  <footer>
+    <strong id="editorSummary" role="status"></strong>
+    <div id="editorLegend"><span>● Clip</span><span>◆ GPS only</span><span>○ Photo not used</span><span>● May be wrong</span></div>
+    <button id="editorCancel" class="light push">Discard</button>
+    <button id="editorApply">Apply changes</button>
   </footer>
 </dialog>
 <dialog id="comparison" aria-labelledby="compareTitle">

@@ -1,0 +1,172 @@
+const { test, beforeEach } = require('node:test')
+const assert = require('node:assert/strict')
+const { element, clips, editorState, near, Context, settle } = require('./editor.cjs')
+const { routeFixes } = require('../build/core')
+const { routeDraft } = require('../build/route-draft')
+const { openRouteEditor } = require('../build/route-editor')
+
+const time = (minute) => new Date(Date.UTC(2026, 7, 3, 9) + minute * 60000).toISOString().slice(0, 19)
+const at = (km) => [50 + km / 111.2, 10]
+const shot = (minute, km, extra = {}) => ({
+  id: 'c' + minute, name: 'x', video: false, length: 3, motion: 'still',
+  img: { src: 'x.jpg', naturalWidth: 800, naturalHeight: 600 }, date: time(minute), gps: km == null ? null : at(km), ...extra
+})
+const photo = (minute, km, extra = {}) => ({ id: 'p' + minute, date: time(minute), gps: at(km), thumbnail: 'AA', ...extra })
+beforeEach(() => {
+  routeFixes.length = 0
+  clips.splice(0, clips.length, shot(0, 0), shot(60, 6), shot(120, 2))
+  editorState.current = 0
+})
+
+test('draft changes leave the project alone until they are applied', () => {
+  routeFixes.push({ date: time(30), gps: at(1) }, { date: time(90), gps: at(2) })
+  const draft = routeDraft(clips.slice(), routeFixes.slice())
+  const find = (key) => draft.points().find((p) => p.key === key)
+  assert.deepEqual(draft.points().map((p) => p.kind), ['clip', 'fix', 'clip', 'fix', 'clip'])
+  draft.drop(find('c60'))
+  draft.move(find('c0'), at(0.5))
+  draft.move(draft.points()[1], at(1.5))
+  draft.drop(draft.points()[3])
+  draft.add([photo(40, 1.2, { capturedAt: time(40) + 'Z', video: false })])
+  assert.deepEqual(draft.summary(), { clips: 2, added: 1, removed: 1, adjusted: 1 })
+  assert.equal(clips[1].mapLocation, undefined)
+  assert.equal(routeFixes.length, 2)
+  draft.undo()
+  assert.equal(draft.fixes.length, 1)
+  draft.redo()
+  draft.apply(routeFixes)
+  assert.equal(clips[1].mapLocation, 'estimate')
+  assert.deepEqual(clips[0].mapLocation, at(0.5))
+  // Only time and position are kept from a photo.
+  assert.deepEqual(routeFixes, [{ date: time(30), gps: at(1), mapLocation: at(1.5) }, { date: time(40), gps: at(1.2), capturedAt: time(40) + 'Z' }])
+})
+
+test('added points shape the route before they are applied', () => {
+  const { routeModel } = require('../build/map')
+  routeFixes.push({ date: time(90), gps: at(4) })
+  const draft = routeDraft(clips.slice(), routeFixes.slice())
+  draft.add([photo(30, 9), photo(20, 8), photo(100, 3)])
+  assert.deepEqual(draft.fixes.map((fix) => fix.date), [20, 30, 90, 100].map(time))
+  assert.equal(routeModel(draft.clips, draft.fixes, false, false).extras.length, 4)
+})
+
+test('restoring everything leaves no change', () => {
+  routeFixes.push({ date: time(30), gps: at(1) })
+  const draft = routeDraft(clips.slice(), routeFixes.slice())
+  draft.move(draft.points()[0], at(3))
+  draft.move(draft.points()[1], at(3))
+  draft.restore(draft.points()[0])
+  draft.restore(draft.points()[1])
+  assert.deepEqual(draft.summary(), { clips: 0, added: 0, removed: 0, adjusted: 0 })
+  assert.deepEqual(draft.points()[0].gps, at(0))
+})
+
+test('photos already used as clips or points are not offered again', () => {
+  clips[0].photosId = 'p5'
+  routeFixes.push({ date: time(30), gps: at(1) })
+  const draft = routeDraft(clips.slice(), routeFixes.slice())
+  const shown = draft.points([photo(5, 3), photo(30, 1), photo(60, 6), photo(70, 2), photo(80, 2, { gps: undefined }), photo(81, 2, { date: '' })])
+  assert.deepEqual(shown.filter((p) => p.kind === 'photo').map((p) => p.key), ['photop70'])
+})
+
+function open(t) {
+  const plain = global.fetch, canvas = element('editorCanvas'), dialog = element('routeEditor'), asked = []
+  global.Option = class { constructor(text, value) { Object.assign(this, { text, value }) } }
+  global.window ??= global
+  global.ResizeObserver = class { constructor(run) { this.run = run } observe() { this.run() } disconnect() {} }
+  const g = new Context()
+  Object.assign(g, { setTransform() {}, setLineDash() {}, closePath() {} })
+  Object.assign(canvas, {
+    getContext: () => g, setPointerCapture() {}, focus() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    parentElement: { getBoundingClientRect: () => ({ width: 900, height: 600 }) }
+  })
+  element('editorImage').removeAttribute = () => {}
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false; dialog.onclose() }
+  global.fetch = async (path, { body }) => {
+    const request = JSON.parse(body)
+    asked.push(request)
+    const rows = [photo(50, 1), photo(55, 1.5), photo(56, 1.6, { gps: undefined })]
+    return { ok: true, json: async () => request.action === 'page' ? { status: 'ok', rows, total: 3, next: 3 } : { status: 'ok', action: 'review', rows } }
+  }
+  const editor = require('../build/editor')
+  let refreshed = 0
+  t.mock.method(editor, 'refresh', () => { refreshed++ })
+  t.mock.method(editor, 'revealSelection', () => {})
+  t.after(() => { global.fetch = plain; if (dialog.open) dialog.close(); delete global.Option })
+  editorState.ready = true
+  element('locationMode').selectedIndex = 1
+  openRouteEditor()
+  // Read where the selection ring was drawn last.
+  const ring = () => g.arcs.filter((arc) => arc.radius === 17).at(-1)
+  const press = (key, extra = {}) => dialog.onkeydown({ key, target: {}, preventDefault() {}, ...extra })
+  const drag = (x, y, dx, dy) => {
+    canvas.onpointerdown({ button: 0, isPrimary: true, clientX: x, clientY: y })
+    canvas.onpointermove({ clientX: x + dx, clientY: y + dy })
+    canvas.onpointerup({})
+    canvas.onlostpointercapture()
+  }
+  return { dialog, asked, ring, press, drag, refreshed: () => refreshed }
+}
+
+test('points are selected, moved, ignored and applied as one edit', (t) => {
+  const { dialog, ring, press, drag, refreshed } = open(t)
+  assert.equal(element('editorTitle').textContent, 'Clip 1')
+  assert.equal(element('editorApply').disabled, true)
+  press('ArrowRight')
+  assert.equal(element('editorTitle').textContent, 'Clip 2')
+  // Panning next to the point moves nothing.
+  drag(20, 20, 30, 10)
+  assert.equal(element('editorApply').disabled, true)
+  const { x, y } = ring()
+  drag(x, y, 0, 40)
+  assert.equal(element('editorSummary').textContent, '1 clip changed')
+  assert.equal(clips[1].mapLocation, undefined)
+  press('z', { metaKey: true })
+  assert.equal(element('editorApply').disabled, true)
+  press('Delete')
+  assert.match(element('editorPosition').textContent, /^GPS ignored, estimated · 50\.0090°/)
+  assert.equal(element('editorRestore').hidden, false)
+  let prevented = false
+  dialog.oncancel({ preventDefault() { prevented = true } })
+  assert.equal(prevented, true)
+  element('editorApply').onclick()
+  assert.equal(clips[1].mapLocation, 'estimate')
+  assert.deepEqual([clips.length, refreshed(), editorState.current], [3, 1, 1])
+})
+
+test('nearby photos can be shown and added as GPS-only points', async (t) => {
+  const { dialog, asked, press } = open(t)
+  assert.equal(element('editorPhotos').textContent, 'Show photos from 03.08.2026')
+  await element('editorPhotos').onclick()
+  assert.deepEqual(asked.map((a) => a.action), ['page', 'review'])
+  assert.deepEqual([asked[0].from, asked[0].through], ['2026-08-03', '2026-08-03'])
+  assert.equal(element('editorPhotoStatus').textContent, '2 of 3 items on 03.08.2026 have GPS.')
+  assert.equal(element('editorAddAll').textContent, 'Add all 2 shown')
+  press('ArrowRight')
+  assert.equal(element('editorTitle').textContent, 'Photo not in the movie')
+  element('editorAdd').onclick()
+  assert.equal(element('editorTitle').textContent, 'GPS-only point')
+  assert.equal(element('editorAddAll').textContent, 'Add all 1 shown')
+  element('editorAddAll').onclick()
+  assert.equal(element('editorAddAll').hidden, true)
+  press('Delete')
+  assert.equal(element('editorSummary').textContent, '1 GPS added')
+  assert.equal(routeFixes.length, 0)
+  element('editorCancel').onclick()
+  assert.equal(dialog.open, false)
+  assert.equal(routeFixes.length, 0)
+})
+
+test('the next GPS check frames the doubtful point and its neighbours', (t) => {
+  clips.push(...[shot(180, 3), shot(240, 4), shot(300, 5), shot(301, 9), shot(400, 5.5)])
+  const { ring } = open(t)
+  assert.equal(element('editorNextDoubt').hidden, false)
+  element('editorNextDoubt').onclick()
+  assert.equal(element('editorTitle').textContent, 'Clip 7')
+  const { x, y } = ring()
+  near(x, 450, 1)
+  // The outlier is the northernmost point of its surroundings.
+  near(y, 55, 1)
+})
