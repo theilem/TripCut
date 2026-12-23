@@ -158,6 +158,8 @@ export interface Report {
   // Some terrain heights could not be loaded.
   altitude?: boolean
 }
+// When a place on the route was reached, as distance along its line.
+export interface Mark { time: number; s: number }
 export interface Atlas {
   stops: Clip[]
   box: { x: number; y: number; w: number; h: number }
@@ -170,6 +172,8 @@ export interface Atlas {
   wide: CameraPosition
   lines: Route[]
   links: { km: number; visible: boolean }[]
+  // Known times along each line, from one stop to the next.
+  clocks: Mark[][]
   extras: { fix: RouteFix; p: Point }[]
   tails: Point[][]
   ambiguous: number

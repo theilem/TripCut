@@ -1,7 +1,7 @@
 import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFor } from './dates'
 import type { Clip, RouteFix, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
-import { atlas } from './map'
+import { atlas, clockAt } from './map'
 import { drawBar } from './capture-bar'
 import { chapterPlan, playedLengths, type Chapter } from './chapters'
 import { showPane } from './clips'
@@ -29,6 +29,8 @@ function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
     axis = $('progress').checked
   if (!axis && !dates) return
   if (!clips.some((c) => Number.isFinite(ms(c)))) return
+  // Show the moment at which the route reached the pin on the map.
+  t = clockAt(a, b, t)
   const va = ms(a.c),
     vb = ms(b.c),
     now = Number.isFinite(va + vb) ? mix(va, vb, t) : t < 0.5 ? va : vb

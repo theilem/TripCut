@@ -2,7 +2,7 @@ import { captureMs } from './dates'
 import { $, clips, mix, post, routeFixes, routeGapKm } from './core'
 import { unprojectLocation } from './location'
 import { atDistance, routeModel } from './map'
-import type { Clip, Point, Route } from './types'
+import type { Clip, Mark, Point } from './types'
 
 // Ground heights along the same route as the map, from each shot to the next.
 // Capture times place them on the timeline. Photos need no altitude of their own.
@@ -43,7 +43,7 @@ export function legs(): Leg[] {
 function build(): Leg[] {
   const model = routeModel(clips, routeFixes, false, false)
   if (!model) return []
-  const { box, unit, stops, lines, links, extras } = model
+  const { box, unit, stops, lines, links, clocks } = model
   return links.map((link, i) => {
     const from = stops[i], to = stops[i + 1], line = lines[i]
     const start = captureMs(from), end = captureMs(to), length = line.at(-1)!.s
@@ -51,7 +51,7 @@ function build(): Leg[] {
     const latitude = unprojectLocation([box.x + line[0].p[0] * unit, box.y + line[0].p[1] * unit])[0]
     const km = Math.max(link.km, length * unit * 40075 * Math.cos((latitude * Math.PI) / 180))
     const count = Math.min(400, Math.max(8, Math.round(km * 20)))
-    const clock = timeAlong(line, start, end, extras)
+    const clock = timeAlong(clocks[i])
     const shares = Array.from({ length: count + 1 }, (_, k) => k / count)
     const points = shares.map((t) => atDistance(line, t)).map<Point>(([x, y]) => [
       round((((box.x + x * unit) % 1) + 1) % 1), round(box.y + y * unit)
@@ -67,24 +67,13 @@ function build(): Leg[] {
   })
 }
 
-// GPS-only points between two shots say when the route reached them.
-function timeAlong(line: Route, start: number, end: number, extras: { fix: Clip | object; p: Point }[]) {
-  const marks = [[0, start]]
-  for (const sample of line) {
-    const extra = extras.find(({ p }) => p[0] === sample.p[0] && p[1] === sample.p[1])
-    const time = extra ? captureMs(extra.fix as Clip) : NaN
-    const last = marks.at(-1)!
-    if (time > last[1] && time < end && sample.s > last[0]) marks.push([sample.s, time])
-  }
-  const length = line.at(-1)!.s
-  if (length > marks.at(-1)![0]) marks.push([length, end])
-  else marks.at(-1)![1] = end
+// The time at a distance along the line.
+function timeAlong(marks: Mark[]) {
   return (s: number) => {
-    if (!length) return start
     let k = 1
-    while (k < marks.length - 1 && marks[k][0] < s) k++
-    const [a, from] = marks[k - 1], [b, to] = marks[k]
-    return mix(from, to, Math.min(1, (s - a) / (b - a)))
+    while (k < marks.length - 1 && marks[k].s < s) k++
+    const a = marks[k - 1], b = marks[k]
+    return b.s > a.s ? mix(a.time, b.time, Math.min(1, (s - a.s) / (b.s - a.s))) : a.time
   }
 }
 

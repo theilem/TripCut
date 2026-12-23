@@ -1,7 +1,7 @@
 import { captureKey, captureMs } from './dates'
 import { anchors, projectLocation, unprojectLocation } from './location'
 import { routeSpans } from './route-plan'
-import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player } from './types'
+import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player, Mark } from './types'
 import { routeFixes, routeGapKm, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
 import { sheet } from './snapshots'
 import { opacityOf } from './clip-settings'
@@ -105,6 +105,7 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
     wide: { x: 0, y: 0, z: min / 2.75 },
     lines,
     links,
+    clocks: lines.map((line, i) => marksAlong(line, captureMs(stops[i]), captureMs(stops[i + 1]), extras)),
     extras, tails, ambiguous, trimmed, online
   }
 }
@@ -161,8 +162,47 @@ function routePaths(fixes: Clip[], points: Point[], samples: RouteFix[], project
   return { paths, marks, extras, tails, ambiguous, trimmed }
 }
 
-// When a GPS-only point was reached, as distance along its line.
-interface Mark { time: number; s: number }
+// GPS-only points between two stops say when the route reached them.
+function marksAlong(line: Route, start: number, end: number, extras: Atlas['extras']) {
+  const marks: Mark[] = [{ time: start, s: 0 }], length = line.at(-1)!.s
+  let from = 0
+  for (const { fix, p } of extras) {
+    const time = captureMs(fix), last = marks.at(-1)!
+    if (!(time > last.time && time < end)) continue
+    // Continue from the last point, because a route can pass one place twice.
+    const at = line.findIndex((sample, k) => k >= from && sample.p[0] === p[0] && sample.p[1] === p[1])
+    if (at < 0) continue
+    from = at
+    if (line[at].s > last.s && line[at].s < length) marks.push({ time, s: line[at].s })
+  }
+  marks.push({ time: end, s: length })
+  return marks
+}
+
+// The map moves by distance and the timeline by time. Between two stops those
+// can differ a lot, such as a walk followed by a long rest. Advance on the mean
+// of both, so that they show the same moment and neither rushes.
+export function advance(marks: Mark[], t: number) {
+  const first = marks[0], last = marks.at(-1)!
+  const length = last.s - first.s, time = last.time - first.time
+  if (marks.length < 3 || !(length > 0) || !(time > 0)) return { travel: t, clock: t }
+  let a = { travel: 0, clock: 0 }
+  for (const mark of marks.slice(1)) {
+    const b = { travel: (mark.s - first.s) / length, clock: (mark.time - first.time) / time }
+    const from = (a.travel + a.clock) / 2, to = (b.travel + b.clock) / 2
+    if (t <= to) {
+      const u = clamp((t - from) / (to - from), 0, 1)
+      return { travel: mix(a.travel, b.travel, u), clock: mix(a.clock, b.clock, u) }
+    }
+    a = b
+  }
+  return { travel: 1, clock: 1 }
+}
+
+// The share of the time between two clips that has passed at a point of their cut.
+export function clockAt(a: Scene, b: Scene, t: number) {
+  return a.m && a.cam && b.cam && a.stop !== b.stop ? cameraAt(a, b, t).clock : t
+}
 
 // Move at a steady speed between two points with a known time.
 function distanceAt(time: number, marks: Mark[]) {
@@ -335,7 +375,8 @@ function cameraAt(a: Scene, b: Scene, t: number) {
   const u = Math.abs(two.z - one.z) < 1e-9 ? t : (z - one.z) / (two.z - one.z)
   // Pan in proportion to the visible map width. At high magnification
   // a much shorter geographic distance covers the same screen distance.
-  const travel = clamp((u * two.z) / z, 0, 1)
+  const progress = clamp((u * two.z) / z, 0, 1)
+  const { travel, clock } = i === j ? { travel: progress, clock: progress } : advance(m.clocks[i], progress)
   const pin = i === j ? m.points[i] : atDistance(m.lines[i], travel)
   const anchor: Point = [240 + mix(one.dx, two.dx, u), 170 + mix(one.dy, two.dy, u)]
   return {
@@ -343,6 +384,7 @@ function cameraAt(a: Scene, b: Scene, t: number) {
     j,
     z,
     travel,
+    clock,
     pin,
     anchor,
     x: pin[0] - (anchor[0] - 240) / z,
@@ -582,4 +624,4 @@ async function mapMove(a: Scene, endModel: Atlas | null, progress?: Sheet[]) {
   return b
 }
 
-export { paintMap, prepareCut, scene, atlas, mapMove, progressiveScene, sceneLayout }
+export { cameraAt, paintMap, prepareCut, scene, atlas, mapMove, progressiveScene, sceneLayout }

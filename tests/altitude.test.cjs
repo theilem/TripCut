@@ -206,3 +206,46 @@ test('a loop is sampled along its whole route', async () => {
   near(parseInt(draw(0, 1, 0.5).metres), 400, 5)
   near(parseInt(draw(0, 1, 0.75).metres), 200, 5)
 })
+
+test('the map pin and the timeline show the same moment', async () => {
+  const { routeModel, cameraAt, sceneLayout } = require('../build/map')
+  const lon = clips[0].gps[1]
+  // Most of the way takes one hour. The last part and a rest take seven.
+  clips.splice(0, clips.length, shot(0, '2026-08-02T10:00:00', [60, lon]), shot(1, '2026-08-02T18:00:00', [60.04, lon]))
+  clips[1].zoom = 4
+  routeFixes.push({ date: '2026-08-02T11:00:00', gps: [60.036, lon] })
+  await loadAltitude()
+  const model = routeModel(clips, routeFixes), [a, b] = [0, 1].map((i) => sceneLayout(i, model))
+  const [mark] = model.clocks[0].slice(1, -1), length = model.lines[0].at(-1).s
+  near(mark.s / length, 0.9, 0.01)
+  let last = { travel: 0, clock: 0 }, passed = false
+  for (let n = 0; n <= 200; n++) {
+    const { travel, clock } = cameraAt(a, b, n / 200)
+    // Both match the known point: 90% of the way after 1/8 of the time.
+    near(clock, travel <= 0.9 ? travel / 0.9 / 8 : 1 / 8 + ((travel - 0.9) / 0.1) * 7 / 8, 0.02)
+    assert.ok(travel >= last.travel && clock >= last.clock)
+    const g = new Context(), texts = []
+    g.fillText = (text) => texts.push(text)
+    drawTime(g, a, b, n / 200)
+    // The marker stands at that time on the axis, at the height below the pin.
+    near(g.arcs.find(({ radius }) => radius === 14).x, 480 + clock * 1340, 0.5)
+    near(parseInt(texts.find((text) => / m$/.test(text))), travel * 400, 6)
+    if (Math.abs(travel - 0.9) < 0.02) passed = true
+    last = { travel, clock }
+  }
+  assert.ok(passed)
+  near(last.travel, 1)
+  near(last.clock, 1)
+})
+
+test('neither the pin nor the marker moves faster than twice its even speed', () => {
+  const { advance } = require('../build/map')
+  const marks = [{ time: 0, s: 0 }, { time: 1, s: 9 }, { time: 8, s: 9.5 }, { time: 10, s: 10 }]
+  let last = advance(marks, 0)
+  for (let n = 1; n <= 100; n++) {
+    const next = advance(marks, n / 100)
+    for (const key of ['travel', 'clock']) assert.ok(next[key] >= last[key] && next[key] - last[key] <= 0.0201)
+    last = next
+  }
+  assert.deepEqual(advance([marks[0], marks[3]], 0.3), { travel: 0.3, clock: 0.3 })
+})
