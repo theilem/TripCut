@@ -9,7 +9,7 @@ import { sheet } from './snapshots'
 import type { Candidate } from './triage'
 import type { Atlas, Point, Sheet } from './types'
 
-const COLORS = { land: '#153e40', edge: '#103738', route: '#51ebcd', clip: '#ffffff', estimate: '#b9d3cd', fix: '#7fd0ff', bad: '#f0483b', pick: '#ffb44c' }
+const COLORS = { land: '#153e40', edge: '#103738', route: '#51ebcd', clip: '#ffffff', estimate: '#8fb5ac', fix: '#7fd0ff', bad: '#f0483b', pick: '#ffb44c' }
 const PHOTO_LIMIT = 480
 
 // Every located clip, GPS-only point and nearby photo on one map.
@@ -127,7 +127,14 @@ export function openRouteEditor() {
       } else {
         // Number a clip only where there is room to read it.
         const roomy = active || !labels.some(([a, b]) => Math.hypot(a - x, b - y) < 24)
-        circle(x, y, roomy ? 11 : 6, fill, COLORS.edge, 2)
+        // A dashed white edge marks an estimate, as in the legend.
+        const estimated = !point.gps
+        circle(x, y, roomy ? 11 : 6, fill, COLORS.edge, estimated ? 4 : 2)
+        if (estimated) {
+          ctx.setLineDash([3, 3])
+          circle(x, y, roomy ? 11 : 6, undefined, '#ffffff', 2)
+          ctx.setLineDash([])
+        }
         if (roomy) {
           labels.push([x, y])
           ctx.fillStyle = doubtOf(point) ? 'white' : COLORS.edge

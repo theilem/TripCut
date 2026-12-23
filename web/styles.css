@@ -1416,8 +1416,15 @@ kbd {
   color: white; background: #102f34ee; border-radius: 7px; padding: 7px 10px; font-size: 12px;
 }
 #editorLegend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-left: 8px; }
-#editorLegend span:nth-child(2) { color: #7fd0ff; }
-#editorLegend span:nth-child(4) { color: #ff8a80; }
+#editorLegend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#editorLegend i { box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+#editorLegend .clip { background: white; }
+#editorLegend .estimate { background: #8fb5ac; border: 2px dashed white; }
+#editorLegend .fix { width: 10px; height: 10px; border-radius: 1px; background: #7fd0ff; transform: rotate(45deg); }
+#editorLegend .photo { border: 2.5px solid white; }
+#editorLegend .bad { background: #f0483b; }
+#editorLegend .selected { width: 15px; height: 15px; border: 3px solid #ffb44c; }
+#editorLegend .recorded { width: 9px; height: 9px; border: 2px solid #ffb44c; }
 #editorMapStatus { top: 12px; }
 #editorMapStatus:empty, #editorPhotoStatus:empty { display: none; }
 #routeEditor aside { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 14px; border: 0; border-radius: 0; overflow: auto; min-height: 0; max-height: none; }
