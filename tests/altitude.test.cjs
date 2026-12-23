@@ -295,7 +295,7 @@ test('hidden route lines get a gap of fixed width, and a trip without a route ke
   near(draw(2).x - draw(1).x, 150, 1e-6)
   near(draw(3).x, 1820)
   near(draw(1, 2, 0.5).x, draw(1).x + 75, 1e-6)
-  assert.ok(draw(0).texts.includes('→ 1.1 km'))
+  assert.ok(draw(0).texts.includes('1.1 km'))
   assert.ok(kms(draw(0)).includes('3 km'))
   element('timelineStyle').value = 'line'
   assert.ok(kms(draw(0)).includes('4.4 km'))
@@ -351,6 +351,6 @@ test('a jump within a day joins both heights with a dashed line', async () => {
     near(half.x, (one.x + two.x) / 2, 1e-6)
     near(half.y, (one.y + two.y) / 2, 1e-6)
     assert.equal(half.metres, undefined)
-    assert.equal(texts.includes('→ 226 km'), axis === 'distance')
+    assert.equal(texts.includes('226 km'), axis === 'distance')
   }
 })

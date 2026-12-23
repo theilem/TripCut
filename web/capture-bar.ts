@@ -234,7 +234,7 @@ function jumpLabels(g: CanvasRenderingContext2D, axis: Axis, x: (v: number) => n
   g.font = '500 23px -apple-system,sans-serif'
   g.fillStyle = PALE
   for (const { from, to, km } of axis.jumps)
-    if (x(to) - x(from) > 115) g.fillText('→ ' + kmText(km), (x(from) + x(to)) / 2, y(from))
+    if (x(to) - x(from) > 115) g.fillText(kmText(km), (x(from) + x(to)) / 2, y(from))
 }
 
 // The base line, dashed where the trip jumps to another place.
