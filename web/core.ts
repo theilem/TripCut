@@ -92,6 +92,9 @@ interface Controls {
   editorImage: HTMLImageElement
   editorLarge: HTMLImageElement
   editorLook: HTMLButtonElement
+  editorTimeForm: HTMLFormElement
+  editorTimeDay: HTMLInputElement
+  editorTimeClock: HTMLInputElement
   editorUse: HTMLButtonElement
   editorUndo: HTMLButtonElement
   editorRedo: HTMLButtonElement

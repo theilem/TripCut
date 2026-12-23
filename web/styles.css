@@ -1431,6 +1431,9 @@ kbd {
 #editorMapStatus:empty, #editorPhotoStatus:empty, #editorLookStatus:empty { display: none; }
 #routeEditor aside { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 14px; border: 0; border-radius: 0; overflow: auto; min-height: 0; max-height: none; }
 #editorPoint:not([hidden]), #editorNearby { display: flex; flex-direction: column; gap: 7px; }
+#editorTimeForm:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 0; }
+#editorTimeForm input { width: 100%; margin: 3px 0 0; }
+#editorTimeForm small, #editorTimeForm button { grid-column: 1 / -1; }
 #editorNearby { border-top: 1px solid #e0e9e4; padding-top: 12px; }
 #editorImage { width: 100%; height: 170px; object-fit: contain; border-radius: 9px; background: #eef4f1; cursor: zoom-in; }
 #editorView:not([hidden]) { position: absolute; inset: 0; background: #0c2426; cursor: zoom-out; }

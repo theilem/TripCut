@@ -83,8 +83,18 @@ export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (
         : { key: one.key, fix: { ...one.fix, date: wallTime(time, sourceZone), capturedAt: new Date(time).toISOString() } }
     })
   }
+  // Update the floating points around one that changed. A point with a fixed
+  // time separates the stretches before and after it.
+  function settled(order: Parameters<typeof retimed>[0], key: string, list: DraftFix[]) {
+    const at = order.findIndex((one) => one.key === key)
+    const floating = order[at].manual ? [order[at]] : [order[at - 1], order[at + 1]].filter((one) => one?.manual)
+    let result: DraftFix[] | null = list
+    for (const one of floating) result = result && retimed(order, one.key, result)
+    return result
+  }
+  // Only points without a fixed time count as manual here.
   const ordered = (points: RoutePoint[]) => points.filter((point) => Number.isFinite(point.time)).map((point) => ({
-    key: point.key, time: point.time, manual: point.kind === 'fix' && !!point.fix.manual,
+    key: point.key, time: point.time, manual: point.kind === 'fix' && !!point.fix.manual && !point.fix.timed,
     gps: point.kind === 'fix' ? point.gps : locate(point)
   }))
   function changeFix(key: string, mapLocation: GPS | undefined) {
@@ -122,7 +132,7 @@ export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (
       else if (point.kind === 'fix' && point.fix.manual) {
         const order = ordered(this.points()).map((one) => (one.key === point.key ? { ...one, gps } : one))
         const list = now().fixes.map((one) => (one.key === point.key ? { key: one.key, fix: { ...one.fix, gps } } : one))
-        push({ fixes: retimed(order, point.key, list) ?? list })
+        push({ fixes: settled(order, point.key, list) ?? list })
       } else if (point.kind === 'fix') changeFix(point.key, gps)
     },
     // Place a point by hand after another one in time. Returns its key.
@@ -135,6 +145,31 @@ export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (
       if (!list) return null
       push({ fixes: list })
       return added.key
+    },
+    // The times between which a point placed by hand can be, so that it keeps
+    // its place in the route.
+    limits(point: RoutePoint): [number, number] | null {
+      const order = ordered(this.points()), at = order.findIndex(({ key }) => key === point.key)
+      const before = order.slice(0, Math.max(0, at)).filter((one) => !one.manual).at(-1)
+      const after = order.slice(at + 1).find((one) => !one.manual)
+      return at >= 0 && before && after ? [before.time, after.time] : null
+    },
+    // Fix the time of a point placed by hand, or estimate it again without one.
+    // Returns false when the time does not fit between its neighbours.
+    setTime(point: RoutePoint, time?: number) {
+      const limits = this.limits(point)
+      if (point.kind !== 'fix' || !point.fix.manual || !limits) return false
+      if (time != null && !(time > limits[0] && time < limits[1])) return false
+      const order = ordered(this.points()).map((one) =>
+        one.key !== point.key ? one : { ...one, manual: time == null, time: time ?? one.time })
+      const { timed: _, ...fix } = point.fix
+      const list = settled(order, point.key, now().fixes.map((one) => one.key !== point.key ? one : {
+        key: one.key,
+        fix: time == null ? fix : { ...fix, timed: true, date: wallTime(time, sourceZone), capturedAt: new Date(time).toISOString() }
+      }))
+      if (!list) return false
+      push({ fixes: list })
+      return true
     },
     // Return to the recorded position.
     restore(point: RoutePoint) {

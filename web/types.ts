@@ -71,6 +71,8 @@ export interface RouteFix {
   tail?: boolean
   // Placed by hand. Its time is worked out from the points around it.
   manual?: boolean
+  // The user set the time of a point placed by hand, so it stays fixed.
+  timed?: boolean
   date: string
   gps: GPS
 }

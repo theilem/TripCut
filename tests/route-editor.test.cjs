@@ -341,3 +341,60 @@ test('a missing photo or refused access changes nothing', async (t) => {
   assert.match(element('editorLookStatus').textContent, /^Allow TripCut Photos/)
   assert.deepEqual([element('editorUse').hidden, element('editorView').hidden, element('editorApply').disabled], [true, true, true])
 })
+
+test('a fixed time holds while the points beside it adapt', () => {
+  clips.splice(1, 1)
+  const draft = routeDraft(clips.slice(), [])
+  // Clips are 2 km and 120 minutes apart.
+  let after = 'c0'
+  for (const km of [0.5, 1, 1.5]) after = draft.insert(at(km), after)
+  const times = () => manual(draft).map((p) => Math.round(minutes(p)))
+  assert.deepEqual(times(), [30, 60, 90])
+  const ms = (minute) => Date.UTC(2026, 7, 3, 9) + minute * 60000
+  assert.equal(draft.setTime(manual(draft)[1], ms(20)), true)
+  assert.deepEqual(times(), [10, 20, 70])
+  assert.deepEqual(draft.limits(manual(draft)[0]), [ms(0), ms(20)])
+  // Past a neighbour the route would change its order.
+  for (const bad of [20, 25, 0, -5, NaN]) assert.equal(draft.setTime(manual(draft)[0], ms(bad)), false)
+  assert.equal(draft.setTime(draft.points()[0], ms(5)), false)
+  draft.move(manual(draft)[1], at(1.25))
+  assert.deepEqual(times(), [8, 20, 53])
+  draft.move(manual(draft)[1], at(1))
+  // Removing a neighbour leaves the fixed time alone.
+  draft.drop(manual(draft)[2])
+  assert.deepEqual(times(), [10, 20])
+  draft.undo()
+  assert.equal(draft.setTime(manual(draft)[1]), true)
+  assert.deepEqual(times(), [30, 60, 90])
+  draft.undo()
+  draft.drop(manual(draft)[1])
+  assert.deepEqual(times(), [30, 90])
+  draft.undo()
+  draft.apply(routeFixes)
+  assert.deepEqual(routeFixes.map((fix) => fix.timed), [undefined, true, undefined])
+  assert.deepEqual(routeDraft(clips, routeFixes).limits(draft.points()[0]), null)
+})
+
+test('the time of a point placed by hand is entered in the panel', (t) => {
+  const { press } = open(t)
+  element('editorCanvas').ondblclick({ clientX: 300, clientY: 300 })
+  assert.equal(element('editorTimeForm').hidden, false)
+  const submit = (clock) => {
+    element('editorTimeClock').value = clock
+    element('editorTimeForm').onsubmit({ preventDefault() {} })
+    return element('editorTimeHint').textContent
+  }
+  assert.equal(element('editorTimeDay').value, '03.08.2026')
+  assert.match(submit('9.15'), /^Use DD/)
+  assert.match(submit('23:00'), /^Choose a time between 03\.08\.2026 \d\d:00:00 and/)
+  const hour = element('editorTimeHint').textContent.match(/ (\d\d):00:00 and/)[1]
+  assert.match(submit(hour + ':07'), /^Fixed time/)
+  assert.equal(element('editorTime').textContent, '03.08.2026 ' + hour + ':07:00')
+  // Keys typed into a field do not reach the map.
+  press('Delete', { target: { closest: (query) => query.includes('input') } })
+  assert.equal(element('editorTitle').textContent, 'Point added by hand')
+  element('editorTimeClear').onclick()
+  assert.match(element('editorTime').textContent, /^About /)
+  press('ArrowLeft')
+  assert.equal(element('editorTimeForm').hidden, true)
+})

@@ -1,7 +1,7 @@
 import { assignImportMotion } from './clip-settings'
 import { playRecording } from './compare-view'
 import { $, clamp, clips, editorState, mode, picture, post, routeFixes } from './core'
-import { captureMs, displayDate, tripZone, wallTime } from './dates'
+import { captureMs, displayDate, parseCapture, possibleTimes, tripZone, wallTime } from './dates'
 import { refresh, revealSelection } from './editor'
 import { describeDoubt, gpsDoubts } from './gps-check'
 import { rememberMedia } from './history'
@@ -43,6 +43,7 @@ export function openRouteEditor(shown?: RouteFix) {
   let viewing = false, closed = false
   let looking = '', linking = ''
   let note = { key: '', text: '' }
+  let timeShown = ''
 
   // Derived from the draft after every change.
   let model: Atlas | null = null
@@ -340,7 +341,7 @@ export function openRouteEditor(shown?: RouteFix) {
     const parts = [
       photosAdded && photosAdded + (photosAdded === 1 ? ' clip added' : ' clips added'),
       moved && moved + (moved === 1 ? ' clip changed' : ' clips changed'), added && added + (added === 1 ? ' point added' : ' points added'),
-      removed && removed + (removed === 1 ? ' point removed' : ' points removed'), adjusted && adjusted + (adjusted === 1 ? ' point moved' : ' points moved')
+      removed && removed + (removed === 1 ? ' point removed' : ' points removed'), adjusted && adjusted + (adjusted === 1 ? ' point changed' : ' points changed')
     ].filter(Boolean)
     $('editorApply').disabled = !parts.length || !!linking
     $('editorCancel').textContent = parts.length ? 'Discard' : 'Close'
@@ -460,6 +461,40 @@ export function openRouteEditor(shown?: RouteFix) {
     canvas.focus({ preventScroll: true })
   }
 
+  const readable = (time: number) => {
+    const local = wallTime(time, tripZone)
+    return displayDate(local) + ' ' + local.slice(11, 19)
+  }
+
+  // Points placed by hand can have a fixed time instead of an estimated one.
+  function timePanel(point: RoutePoint) {
+    const manual = point.kind === 'fix' && point.fix.manual
+    $('editorTimeForm').hidden = !manual
+    if (!manual) return
+    $('editorTimeClear').hidden = !point.fix.timed
+    // Keep what the user is typing while other parts of the panel update.
+    const shown = JSON.stringify([point.key, point.time, point.fix.timed])
+    if (shown === timeShown) return
+    timeShown = shown
+    const local = wallTime(point.time, tripZone)
+    $('editorTimeDay').value = displayDate(local)
+    $('editorTimeClock').value = local.slice(11, 19)
+    $('editorTimeHint').textContent = point.fix.timed ? 'Fixed time. Points beside it adapt.' : 'Estimated from steady movement.'
+  }
+
+  function setTime() {
+    const point = current(), limits = point && draft.limits(point)
+    if (!point || !limits) return
+    const local = parseCapture($('editorTimeDay').value, $('editorTimeClock').value)
+    const options = local ? possibleTimes(local, tripZone) : []
+    const time = options.find((ms) => ms > limits[0] && ms < limits[1])
+    if (time != null && draft.setTime(point, time)) return act(() => {})
+    $('editorTimeHint').textContent = !local ? 'Use DD.MM.YYYY and HH:MM or HH:MM:SS.'
+      : !options.length ? 'This time does not exist in this time zone.'
+      : time != null ? 'Too close to the points beside it.'
+      : 'Choose a time between ' + readable(limits[0]) + ' and ' + readable(limits[1]) + '.'
+  }
+
   function panel(point?: RoutePoint) {
     const order = points.indexOf(point!)
     $('editorPrevious').disabled = points.length < 2 || order === 0
@@ -478,7 +513,8 @@ export function openRouteEditor(shown?: RouteFix) {
     $('editorTitle').textContent = point.kind === 'clip' ? 'Clip ' + (point.index + 1) : point.kind === 'photo' ? 'Photo not in the movie' : point.fix.manual ? 'Point added by hand' : 'GPS-only point'
     const local = Number.isFinite(point.time) ? wallTime(point.time, tripZone) : ''
     const manual = point.kind === 'fix' && point.fix.manual
-    $('editorTime').textContent = local ? (manual ? 'About ' : '') + displayDate(local) + ' ' + local.slice(11, 19) : 'Undated'
+    $('editorTime').textContent = local ? (manual && !point.fix.timed ? 'About ' : '') + displayDate(local) + ' ' + local.slice(11, 19) : 'Undated'
+    timePanel(point)
     const adjusted = point.kind === 'clip' ? point.clip.mapLocation : point.kind === 'fix' ? point.fix.mapLocation : undefined
     const at = places.get(point.key)
     $('editorPosition').textContent = (manual ? 'Placed by hand' : adjusted === 'estimate' ? 'GPS ignored, estimated' : adjusted ? 'Adjusted'
@@ -640,7 +676,7 @@ export function openRouteEditor(shown?: RouteFix) {
     updateView()
   }
   dialog.onkeydown = (e) => {
-    if ((e.target as HTMLElement).closest?.('select')) return
+    if ((e.target as HTMLElement).closest?.('select, input')) return
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
     // The browser may close a dialog without asking first.
     if (e.key === 'Escape' && viewing) view(false)
@@ -697,6 +733,11 @@ export function openRouteEditor(shown?: RouteFix) {
     })
   }
   $('editorPhotos').onclick = loadPhotos
+  $('editorTimeForm').onsubmit = (e) => {
+    e.preventDefault()
+    setTime()
+  }
+  $('editorTimeClear').onclick = () => act(() => draft.setTime(current()!))
   $('editorLook').onclick = look
   $('editorImage').onclick = look
   $('editorView').onclick = () => view(false)

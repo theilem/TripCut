@@ -671,6 +671,13 @@
         <small id="editorTime"></small>
         <small id="editorPosition"></small>
         <small id="editorDoubt" hidden></small>
+        <form id="editorTimeForm" hidden>
+          <label>Date<input id="editorTimeDay" placeholder="DD.MM.YYYY" maxlength="10" autocomplete="off" /></label>
+          <label>Time (24 h)<input id="editorTimeClock" placeholder="HH:MM:SS" maxlength="8" autocomplete="off" /></label>
+          <small id="editorTimeHint" role="status"></small>
+          <button class="light">Set time</button>
+          <button type="button" id="editorTimeClear" class="light">Estimate time again</button>
+        </form>
         <small id="editorLookStatus" role="status"></small>
         <button id="editorLook" class="light" title="Show or hide the photo (Space)"></button>
         <button id="editorOther" class="light" hidden></button>
