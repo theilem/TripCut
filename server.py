@@ -399,7 +399,7 @@ def encode(order,preview,job,prefix,output,music=None):
   # uncompressed until the whole movie is joined.
   name=prefix+'-'+str(k)+'.mov'
   samples=f'apad,atrim=end_sample={frames*1600}'
-  cmd=['ffmpeg','-loglevel','error','-nostats','-progress','pipe:1']+(['-ss',str(start)] if v else ['-loop','1','-framerate','30'])+['-i',source,'-i',job.layers+i+'.png']
+  cmd=['ffmpeg','-loglevel','error','-nostats','-progress','pipe:1']+(['-ss',str(start)] if v else ['-framerate','30'])+['-i',source,'-i',job.layers+i+'.png']
   audio='asetpts=PTS-STARTPTS,'
   if speed!=1 and item.get('audio'):audio+=f'atempo={speed**.5},atempo={speed**.5},'
   own=frames-lead-trail
@@ -423,12 +423,15 @@ def encode(order,preview,job,prefix,output,music=None):
    cmd+=['-i',name+'.wav']
    audio=samples
   else: cmd+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
+  scale=f'scale={size}:force_original_aspect_ratio={fit}:force_divisible_by=2{color},format=yuv420p'
   hold='tpad=stop_mode=clone:stop_duration=1'
   if v and (lead or trail):hold=f'trim=end_frame={own},tpad=start={lead}:start_mode=clone:stop_mode=clone:stop_duration={trail/30+1}'
   first_static=int(row.get('incoming',0))
   last_static=round(float(duration)*30)-int(row.get('outgoing',0))-1 if row.get('outgoing') else 99999999
-  filters=(f'[0:v:0]{crop}settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps=30,{hold},scale={size}:force_original_aspect_ratio={fit}:force_divisible_by=2{color},'
-           f'format=yuv420p,{drift}{framing},setsar=1[bg];[1:v]scale={size},format=yuva420p[layer];[bg][layer]overlay=0:0:enable=between(n\\,{first_static}\\,{last_static})[base]')
+  if v:picture=f'{crop}settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps=30,{hold},{scale},'
+  # Decode and scale a photo once, then repeat the result for every frame.
+  else:picture=f'{scale},settb=AVTB,setpts=PTS-STARTPTS,fps=30,tpad=stop=-1:stop_mode=clone,'
+  filters=(f'[0:v:0]{picture}{drift}{framing},setsar=1[bg];[1:v]scale={size},format=yuva420p[layer];[bg][layer]overlay=0:0:enable=between(n\\,{first_static}\\,{last_static})[base]')
   idx=3
   layer='base'
   for part in ('incoming','outgoing'):
