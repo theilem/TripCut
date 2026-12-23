@@ -351,3 +351,24 @@ test('map opacity follows the picture shape until the clip is adjusted', () => {
   landscape.opacity = undefined
   assert.equal(shown()[0], 0.7)
 })
+
+test('automatic zoom fits estimated neighbours unless a zoom beside them was set by hand', () => {
+  const photo = { ...clips[0], zoom: undefined }
+  const time = (hour) => `2026-01-01T${String(hour).padStart(2, '0')}:00:00`
+  // Two clips far apart, with three estimated ones shortly before the second.
+  clips.splice(0, clips.length, { ...photo, id: 'a', date: time(0), gps: [60, 8] },
+    ...[17, 18, 19].map((hour) => ({ ...photo, id: 'e' + hour, date: time(hour), gps: null })),
+    { ...photo, id: 'b', date: time(20), gps: [60, 8.1] }, { ...photo, id: 'c', date: time(23), gps: [60, 9] })
+  const { cameras, points } = atlas()
+  const span = (i) => points[i + 1][0] - points[i][0]
+  near(span(1), span(0) / 17)
+  near(cameras[0].z * span(0), 190)
+  // The first of them is still far from the clip before it.
+  near(cameras[1].z * span(0), 190)
+  for (const i of [2, 3, 4]) near(cameras[i].z * span(i - 1), 190)
+  clips[0].zoom = 2
+  clips[4].zoom = 8
+  const set = atlas().cameras.map(({ z }) => z)
+  assert.ok(set.every((z, i) => !i || i > 4 || z > set[i - 1]))
+  near(set[2], 2 * 4 ** (18 / 20))
+})

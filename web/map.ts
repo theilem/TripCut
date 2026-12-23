@@ -50,7 +50,8 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
   const max = Math.min(2048, (unit / floor) * 2),
     full = { x: 0, y: 0, z: 1 }
   const factor = autoZoomFactor()
-  const defaults = points.map((p, i) => {
+  const local = (points: Point[], i: number) => {
+    const p = points[i]
     // Frame only the adjacent nearby stops. A chain of short hops can
     // otherwise pull the camera back far enough to show the entire trip.
     let localZoom = Infinity
@@ -62,22 +63,25 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
       const dy = Math.abs(neighbor[1] - p[1])
       localZoom = Math.min(localZoom, 190 / dx, 125 / dy)
     }
-    const fallback = points.length > 1 ? 1.5 : 1
-    const base = Math.min(max, Number.isFinite(localZoom) ? localZoom : fallback)
-    return clamp(base * factor, min, max)
-  })
+    return Number.isFinite(localZoom) ? clamp(Math.min(max, localZoom) * factor, min, max) : undefined
+  }
+  const fallback = clamp(Math.min(max, points.length > 1 ? 1.5 : 1) * factor, min, max)
+  const defaults = points.map((_, i) => local(points, i) ?? fallback)
   const { paths, marks, extras, tails, ambiguous, trimmed } = routePaths(fixes, points, samples, ([lat, lon], anchor) => {
     const [x, y] = projectGPS([lat, lon])
     const dx = x - box.x
     return [(dx - Math.round(dx - anchor[0] * unit)) / unit, (y - box.y) / unit]
   })
-  const { stops, positions, lines, zooms } = interpolateStops(clips, fixes, points, defaults, min, max, paths, marks)
+  const { stops, positions, lines, zooms, chosen } = interpolateStops(clips, fixes, points, defaults, min, max, paths, marks)
+  // Estimated stops are neighbours too. Between zooms set by hand they keep
+  // leading from one to the other.
+  const automatic = zooms.map((zoom, i) => (chosen.has(i) ? zoom : local(positions, i) ?? zoom))
   const stopGPS = positions.map(([x, y], i) =>
     locations.get(stops[i]) ?? unprojectLocation([box.x + x * unit, box.y + y * unit])
   )
   const links = routeLinks(stops, stopGPS, $('hideLongLinks').checked ? routeGapKm() : Infinity)
   const cameras = positions.map((p, i) => {
-    const auto = zooms[i]
+    const auto = automatic[i]
     const c = stops[i],
       view = (end && c.mapEnd) || c,
       z = clamp(view.zoom ?? auto, min, max)
@@ -226,12 +230,14 @@ function interpolateStops(
   marks: Mark[][]
 ) {
   if (fixes.length === clips.length)
-    return { stops: fixes, positions: points, lines: paths, zooms: defaults }
+    return { stops: fixes, positions: points, lines: paths, zooms: defaults, chosen: new Set<number>() }
 
   const stops = clips.slice(clips.indexOf(fixes[0]), clips.lastIndexOf(fixes.at(-1)!) + 1)
   const positions = [points[0]],
     zooms = [defaults[0]],
-    lines: Route[] = []
+    lines: Route[] = [],
+    // Estimated stops beside a zoom set by hand.
+    chosen = new Set<number>()
   let left = 0
   paths.forEach((path, i) => {
     const right = stops.indexOf(fixes[i + 1], left + 1)
@@ -260,6 +266,7 @@ function interpolateStops(
         lines.push(part)
         start = end
         if (k < right) {
+          if (from.zoom != null || fixes[i + 1].zoom != null) chosen.add(positions.length)
           positions.push(point)
           zooms.push(z0 * (z1 / z0) ** t)
         }
@@ -269,7 +276,7 @@ function interpolateStops(
     zooms.push(defaults[i + 1])
     left = right
   })
-  return { stops, positions, lines, zooms }
+  return { stops, positions, lines, zooms, chosen }
 }
 
 function geometry(points: Point[], smooth: boolean, steps = 128) {
