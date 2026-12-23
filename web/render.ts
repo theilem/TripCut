@@ -26,6 +26,7 @@ import { settings, sideFrames } from './clip-settings'
 import { lock, edit } from './editor'
 import { pauseLive } from './live-preview'
 import { previewTime } from './preview'
+import { pngEncoder } from './png-encoder'
 
 function drawFrame(el: HTMLCanvasElement, a: Scene, b = a, t = 0, veil?: Veil) {
   const g = el.getContext('2d')!
@@ -42,11 +43,6 @@ function canvasFrame() {
   el.height = 1080
   return el
 }
-
-const png = (el: HTMLCanvasElement) =>
-  new Promise<Blob>((resolve, reject) =>
-    el.toBlob((blob) => (blob ? resolve(blob) : reject(Error('PNG encoding failed'))))
-  )
 
 class RenderCancelled extends Error {}
 class SongMissing extends Error {}
@@ -156,7 +152,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
   const linked = clips.slice(start).some((c) =>
     c.photosId && (!preview || c.video || (c.motion === 'live' && c.linkedLive)))
   lock(true)
-  const task = renderTask(preview, linked)
+  const task = renderTask(preview, linked), encoder = pngEncoder()
   try {
     await task.wait(editorState.videoWork)
     if (linked) {
@@ -190,7 +186,8 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
       task.check()
       drawing(i)
       drawFrame(layer, a)
-      await task.wait(post(`overlay/${clips[i].id}`, await png(layer), task.id))
+      const still = await task.wait(encoder.take(layer))
+      await task.wait(post(`overlay/${clips[i].id}`, await task.wait(still.picture), task.id))
       const end = await task.wait(mapMove(a, endModel))
       const next = i + 1 < clips.length ? await task.wait(scene(i + 1, m)) : null
       const { total, opening, tail } = chapterFrames(plan, i)
@@ -199,16 +196,16 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
         limit = total - out
       if (next && out) await task.wait(prepareCut(end, next, out))
       // Nothing moves while a title is held, so its picture can be reused.
-      let held = '', picture: Blob | undefined
-      const frame = async (n: number) => {
+      let held = '', latest: Promise<Blob> | undefined
+      const draw = async (n: number) => {
         const veil = chapterVeil(plan, i, n)
         const state = end === a && n >= first && n < limit ? JSON.stringify(veil ?? null) : ''
-        if (state && state === held) return picture!
+        if (state && state === held) return
         if (before && n < first) drawFrame(layer, before, a, ease((first + n + 0.5) / (2 * first)), veil)
         else if (next && n >= limit) drawFrame(layer, end, next, ease((n - limit + 0.5) / (2 * out)), veil)
         else drawFrame(layer, a, end, end === a ? 0 : ease((n - first) / Math.max(1, limit - first - 1)), veil)
         held = state
-        return (picture = await png(layer))
+        latest = (await encoder.take(layer)).picture
       }
       // The still overlay covers every frame between these two streams. A
       // moving map needs its own frames up to the outgoing cut.
@@ -216,14 +213,15 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
       const outgoing = Math.min(total - incoming, Math.max(out, tail))
       for (const [op, from, count] of [['incoming', 0, incoming], ['outgoing', total - outgoing, outgoing]] as const) {
         if (!count) continue
-        const frames = []
+        const frames: Promise<Blob>[] = []
         for (let n = from; n < from + count; n++) {
           task.check()
           drawing(i, n / total)
-          frames.push(await frame(n))
+          await draw(n)
+          frames.push(latest!)
         }
         order[i][op] = count
-        await task.wait(post(`${op}/${clips[i].id}`, new Blob(frames), task.id))
+        await task.wait(post(`${op}/${clips[i].id}`, new Blob(await task.wait(Promise.all(frames))), task.id))
       }
       if (!next) break
       before = out ? end : null
@@ -241,6 +239,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     }
     return file
   } finally {
+    encoder.close()
     task.finish()
     lock(false)
   }
@@ -281,4 +280,4 @@ function initRender() {
   }
 }
 
-export { RenderCancelled, SongMissing, canvasFrame, drawFrame, png, renderMovie, previewFiles, initRender }
+export { RenderCancelled, SongMissing, canvasFrame, drawFrame, renderMovie, previewFiles, initRender }

@@ -1,7 +1,7 @@
 import type { Clip, Player, Pair } from './types'
 import { playsVideo, settings, sideFrames } from './clip-settings'
 import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, transport, msg } from './core'
-import { png } from './render'
+import { png } from './png-encoder'
 import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
 import { follow, drawTime } from './timeline'
 import { chapterFrames, endSoundFade, chapterPlan, chapterVeil, clipLengths, drawShade, drawTitle } from './chapters'
