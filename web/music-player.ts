@@ -106,7 +106,7 @@ export const songPosition = () =>
   run ? run.position + (context!.currentTime - run.since) * run.rate : null
 
 // The song may continue shortly, so the sound output stays open.
-export function holdSong() {
+function holdSong() {
   clearTimeout(watchdog)
   if (!run) return
   for (const { source, gain } of run.voices) release(source, gain)

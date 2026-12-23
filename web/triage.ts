@@ -1,4 +1,5 @@
 import { captureMs, displayDate, localDate } from './dates'
+import { distanceKm } from './location'
 import { captureOrder } from './route-plan'
 import type { GPS, RouteFix, Source } from './types'
 
@@ -60,14 +61,6 @@ export function newDraft(ids: string[], rows: Candidate[], copy: boolean): Draft
   return { groupingVersion: grouping, shots, current: shots[0]?.id ?? '', filter: 'all', copy }
 }
 
-function nearby(a: GPS, b: GPS, metres: number) {
-  const rad = Math.PI / 180
-  const h =
-    Math.sin(((b[0] - a[0]) * rad) / 2) ** 2 +
-    Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(((b[1] - a[1]) * rad) / 2) ** 2
-  return h <= Math.sin(metres / (2 * 6371000)) ** 2
-}
-
 // Version 1 split bursts on GPS jumps. Version 2 kept every video apart.
 const grouping = 3
 
@@ -81,10 +74,10 @@ function sameMoment(first: Shot, next: Shot, version: number) {
     return false
   const elapsed = captureMs(next) - captureMs(first)
   if (version === 1)
-    return first.gps && next.gps ? elapsed <= 120000 && nearby(first.gps, next.gps, 100) : elapsed <= 30000
+    return first.gps && next.gps ? elapsed <= 120000 && distanceKm(first.gps, next.gps) <= 0.1 : elapsed <= 30000
   // A single inaccurate GPS reading should not split a burst.
   if (elapsed <= 30000) return true
-  return first.gps && next.gps ? elapsed <= 300000 && nearby(first.gps, next.gps, 300) : elapsed <= 120000
+  return first.gps && next.gps ? elapsed <= 300000 && distanceKm(first.gps, next.gps) <= 0.3 : elapsed <= 120000
 }
 
 // Old drafts stored every boundary without distinguishing manual edits.

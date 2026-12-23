@@ -40,6 +40,8 @@ function positionAt(time: number, timed: { time: number; gps: GPS }[]): GPS | un
   return [a.gps[0] + (b.gps[0] - a.gps[0]) * t, a.gps[1] + (b.gps[1] - a.gps[1]) * t]
 }
 
+export const describeKm = (km: number) => km < 0.9995 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km'
+
 export function projectLocation([lat, lon]: GPS): Point {
   const radians = Math.max(-85, Math.min(85, lat)) * Math.PI / 180
   return [(lon + 180) / 360, (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2]

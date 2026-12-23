@@ -1,6 +1,6 @@
 import type { Clip, Player, Pair } from './types'
 import { playsVideo, settings, sideFrames } from './clip-settings'
-import { editorState, post, clips, movie, $, clamp, seek, ctx, ease, apiRoot, transport, msg } from './core'
+import { editorState, post, clips, movie, $, clamp, clock, seek, ctx, ease, apiRoot, transport, msg } from './core'
 import { png } from './png-encoder'
 import { progressiveScene, mapMove, paintMap, sceneLayout, atlas } from './map'
 import { follow, drawTime } from './timeline'
@@ -93,7 +93,6 @@ function displayLive(p: Player, time: number) {
   movie.volume = fade ? clamp((footage(p, i).stop - p.pos) / fade, 0, 1) : 1
   const elapsed = offsets[i] + p.pos
   seek.value = String(elapsed)
-  const clock = (x: number) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0')
   $('timer').textContent = clock(elapsed) + ' / ' + clock(p.total)
   follow(elapsed)
   const n = Math.min(Math.round(total * 30) - 1, Math.floor(p.pos * 30))

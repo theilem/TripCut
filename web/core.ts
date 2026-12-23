@@ -264,6 +264,7 @@ function coords(c: Clip) {
 }
 
 const clamp = (v: number, l: number, h: number) => Math.max(l, Math.min(h, v))
+const clock = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const ease = (t: number) => t * t * (3 - 2 * t)
 
@@ -302,6 +303,7 @@ export {
   clips,
   mode,
   clamp,
+  clock,
   $,
   apiRoot,
   picture,

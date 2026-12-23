@@ -1,5 +1,5 @@
 import type { Clip, Music } from './types'
-import { $, clips, clamp, editorState, msg, post } from './core'
+import { $, clips, clamp, clock, editorState, msg, post } from './core'
 import { durationOf, playsLive, playsVideo } from './clip-settings'
 import { endFade, chapterCuts, chapterFrames, chapterPlan, clipLengths } from './chapters'
 import { lock, refresh } from './editor'
@@ -7,7 +7,7 @@ import { gainAt, listen, stopListening } from './music-player'
 
 export const DUCKED = 0.2
 // Lowest volume at a chapter. Silence would sound like the song had stopped.
-export const DIPPED = 0.3
+const DIPPED = 0.3
 const RAMP = 0.5
 const FADE_STEP = 0.1
 
@@ -34,7 +34,7 @@ export function noteSound(c: Clip, audio: boolean) {
 }
 export const soundKnown = (c: Clip) => !c.video || !c.photosId || linkedSound.has(c.id)
 
-export const hasSound = (c: Clip) =>
+const hasSound = (c: Clip) =>
   c.video ? (linkedSound.get(c.id) ?? c.audio) !== false : playsLive(c) && c.live!.audio !== false
 
 // Volume of the song at each point in the movie, as straight lines between
@@ -131,7 +131,6 @@ export function liveMusic(start: number) {
   }
 }
 
-const clock = (n: number) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
 
 export function configureMusic(c?: Clip) {
   if (heard === $('listenSong') && (!song || songMissing())) stopListening()

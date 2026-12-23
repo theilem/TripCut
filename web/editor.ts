@@ -296,7 +296,7 @@ function removeClip() {
 
 function initEditor() {
   $('add').onclick = () => $('files').click()
-  $('files').onchange = (e) => {
+  $('files').onchange = () => {
     add(Array.from($('files').files ?? []))
     $('files').value = String('')
   }

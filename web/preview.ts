@@ -9,7 +9,8 @@ import {
   stamp,
   coords,
   apiRoot,
-  transport
+  transport,
+  clock
 } from './core'
 import { follow } from './timeline'
 import { seekLive, toggleLive, pauseLive } from './live-preview'
@@ -30,7 +31,6 @@ function paint() {
   }
   seek.max = String(movie.duration || 1)
   seek.value = String(movie.currentTime)
-  const clock = (x: number) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0')
   $('timer').textContent = clock(movie.currentTime) + ' / ' + clock(movie.duration || 0)
 }
 

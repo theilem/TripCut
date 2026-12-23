@@ -1,6 +1,6 @@
 import { $, clips, editorState, routeFixes } from './core'
 import { captureMs, displayDate, localDate, macZone, parseCapture, possibleTimes, setZones,
-  sourceZone, tripZone, wallTime, detectedZone, differingZone, gpsZones, zoneFor, updateTripZone } from './dates'
+  tripZone, wallTime, detectedZone, differingZone, gpsZones, zoneFor, updateTripZone } from './dates'
 import { captureOrder } from './route-plan'
 import { refresh, revealSelection } from './editor'
 import type { Clip } from './types'

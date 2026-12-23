@@ -28,7 +28,7 @@ export function dayOf(time: number) {
 
 // Spread points placed by hand between their two timed neighbours, as if moving
 // at a steady speed. Returns null when there is no time between them.
-export function spreadTimes(path: (GPS | null)[], from: number, to: number) {
+function spreadTimes(path: (GPS | null)[], from: number, to: number) {
   const steps = path.slice(1).map((gps, i) => 0.001 + (gps && path[i] ? distanceKm(path[i]!, gps) : 0))
   const total = steps.reduce((sum, step) => sum + step, 0)
   if (!(to - from >= 100 * steps.length)) return null

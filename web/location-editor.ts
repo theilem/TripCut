@@ -110,7 +110,7 @@ export function adjustLocation(clip: Clip, apply: (value: Location) => void, fix
     const active = () => dialog.open && request === token
     timer = window.setTimeout(async () => {
       const layer = await sheet({
-        online, active, stops: [clip], unit: 1, box: { x: 0, y: 0, w: 1, h: 1 }
+        online, active, unit: 1, box: { x: 0, y: 0, w: 1, h: 1 }
       }, { x: center[0], y: center[1], z: scale * 1.35 / 2 })
       if (!active()) return
       background = layer

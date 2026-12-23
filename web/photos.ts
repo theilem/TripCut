@@ -1,12 +1,11 @@
 import { captureMs, displayDate, parseDate, tripZone, wallTime } from './dates'
 import { mergeFixes } from './route-plan'
-export { mergeFixes } from './route-plan'
 import { openTimelineAlbum } from './review-album'
 import { initReview } from './review'
 import { importReview } from './review-import'
 import { showPane } from './clips'
 import { importPlan, type Candidate, type Draft } from './triage'
-import { $, clips, editorState, picture, post, routeFixes, msg } from './core'
+import { $, clips, clock, editorState, picture, post, routeFixes, msg } from './core'
 import { edit, finishImport, lock, refresh, revealSelection } from './editor'
 import type { Clip, Source, RouteFix } from './types'
 
@@ -164,7 +163,7 @@ export function initPhotos() {
     const kind = item.live
       ? 'LIVE'
       : item.duration
-        ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+        ? clock(seconds)
         : ''
     const label = displayDate(item.date) || 'Undated'
     const tag = document.createElement('span')

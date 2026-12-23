@@ -25,7 +25,7 @@ test('selection survives changing albums and supports backwards ranges and toggl
 })
 
 test('GPS-only points are deduplicated and sorted before saving', () => {
-  const { mergeFixes } = require('../build/photos')
+  const { mergeFixes } = require('../build/route-plan')
   const a = { date: '2026-01-02T00:00:00', gps: [60, 9] }
   const b = { date: '2026-01-03T00:00:00', gps: [61, 8] }
   assert.deepEqual(mergeFixes([b], [a, b]), [a, b])

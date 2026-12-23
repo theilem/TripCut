@@ -501,8 +501,7 @@ class Handler(BaseHTTPRequestHandler):
   if not self.path.startswith(token): return self.send_error(404)
   name=self.path[len(token):]
   if re.fullmatch(r'[a-f0-9]{16}\.jpg\?v=\d+',name):name=name.split('?')[0]
-  if not name: p=frontend/'index.html'
-  elif re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|music|map[.](png|jpg)|preview[.]mp4)',name): p=root/name
+  if re.fullmatch('[a-f0-9]{16}\\.(jpg|mp4|music|map[.](png|jpg)|preview[.]mp4)',name): p=root/name
   else: return self.send_error(404)
   if not p.is_file():return self.send_error(404)
   if name.endswith('.preview.mp4'):

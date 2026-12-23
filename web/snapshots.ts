@@ -58,13 +58,13 @@ async function pumpMaps() {
   fetchingMap = false
 }
 
-type SnapshotMap = Pick<Atlas, 'unit' | 'box' | 'stops' | 'online' | 'active' | 'report'> &
+type SnapshotMap = Pick<Atlas, 'unit' | 'box' | 'online' | 'active' | 'report'> &
   Partial<Pick<Atlas, 'wide' | 'full'>>
 
 // Pass a size to get an image with that many points, for views larger than the movie map.
 async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0, size?: [number, number]) {
   if (!model.online) return null
-  const { unit, box, stops } = model
+  const { unit, box } = model
   const scale = Math.max(
     unit * 480,
     cam === model.wide ? cam.z : cam === model.full ? 1 / 2.75 : cam.z / 1.35
@@ -99,7 +99,7 @@ async function sheet(model: SnapshotMap, cam: CameraPosition, priority = 0, size
             },
             wanted: () => pending.users!.some((f) => f()),
             load: async () => {
-              const data = await post('route', JSON.stringify({ ids: [stops[0].id], view, size }))
+              const data = await post('route', JSON.stringify({ view, size }))
               const image = await picture(data.file)
               mapFiles.set(key, data.file)
               if (mapFiles.size > 256) mapFiles.delete(mapFiles.keys().next().value!)

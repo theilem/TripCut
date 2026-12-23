@@ -1,5 +1,5 @@
 import { captureKey, captureMs } from './dates'
-import { anchors, projectLocation, unprojectLocation } from './location'
+import { anchors, distanceKm, projectLocation, unprojectLocation } from './location'
 import { routeSpans } from './route-plan'
 import type { RouteFix, Point, Atlas, Clip, GPS, Route, CameraPosition, Scene, Sheet, Player, Mark } from './types'
 import { routeFixes, routeGapKm, autoZoomFactor, clips, mode, clamp, $, mix, editorState, ease } from './core'
@@ -117,12 +117,8 @@ export function routeModel(clips: Clip[], samples: RouteFix[], end = false, onli
 // Each outgoing cut can override the trip setting without changing camera paths.
 function routeLinks(stops: Clip[], locations: GPS[], thresholdKm: number): Atlas['links'] {
   const links: Atlas['links'] = []
-  const rad = Math.PI / 180
   for (let i = 0; i < stops.length - 1; i++) {
-    const a = locations[i], b = locations[i + 1]
-    const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2 +
-      Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2
-    const km = 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
+    const km = distanceKm(locations[i], locations[i + 1])
     links.push({ km, visible: stops[i].routeLine ?? (km < thresholdKm) })
   }
   return links

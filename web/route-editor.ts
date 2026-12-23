@@ -3,15 +3,15 @@ import { playRecording } from './compare-view'
 import { $, clamp, clips, editorState, mode, picture, post, routeFixes } from './core'
 import { captureMs, displayDate, parseCapture, possibleTimes, tripZone, wallTime } from './dates'
 import { refresh, revealSelection } from './editor'
-import { describeDoubt, describeKm, gpsDoubts } from './gps-check'
+import { describeDoubt, gpsDoubts } from './gps-check'
 import { rememberMedia } from './history'
-import { distanceKm, projectLocation, unprojectLocation } from './location'
+import { describeKm, distanceKm, projectLocation, unprojectLocation } from './location'
 import { routeModel } from './map'
 import { dayOf, routeDraft, type Photo, type RoutePoint } from './route-draft'
 import { insertDated } from './route-plan'
 import { sheet } from './snapshots'
 import type { Candidate } from './triage'
-import type { Atlas, Clip, Point, RouteFix, Sheet } from './types'
+import type { Atlas, Clip, Point, Sheet } from './types'
 
 const COLORS = { land: '#153e40', edge: '#103738', route: '#51ebcd', clip: '#ffffff', estimate: '#8fb5ac', fix: '#7fd0ff', manual: '#d9a7ff', bad: '#f0483b', pick: '#ffb44c' }
 const PHOTO_LIMIT = 480
@@ -326,7 +326,7 @@ export function openRouteEditor() {
       // Match the canvas, with some room for panning. The world is `scale` units wide.
       const room = (length: number) => Math.round(clamp(length * 1.2, 100, Math.min(4000, Math.max(100, scale))))
       const layer = await sheet({
-        online, active, stops: [clips[0]], unit: 1, box: { x: 0, y: 0, w: 1, h: 1 }
+        online, active, unit: 1, box: { x: 0, y: 0, w: 1, h: 1 }
       }, { x: center[0], y: center[1], z: scale * 1.35 }, 0, [room(width), room(height)])
       if (!active()) return
       if (layer) background = layer

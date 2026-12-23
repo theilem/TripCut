@@ -1,4 +1,5 @@
 import { displayDate, localDate, tripZone, sourceZone, gpsZones } from './dates'
+import { describeKm } from './location'
 import { adjustLocation } from './location-editor'
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
 import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp } from './core'
@@ -66,8 +67,7 @@ function configure(c: Clip) {
   $('routeLineRow').hidden = !link
   if (link) {
     $('routeLine').value = c.routeLine == null ? 'auto' : c.routeLine ? 'show' : 'hide'
-    const gap = link.km < 1 ? Math.round(link.km * 1000) + ' m' : link.km.toFixed(1) + ' km'
-    $('routeLineHint').textContent = gap + ' to next clip · Line ' +
+    $('routeLineHint').textContent = describeKm(link.km) + ' to next clip · Line ' +
       (link.visible ? 'shown' : 'hidden') + '. The map still moves between clips.'
   }
   if (!cam || !m) return

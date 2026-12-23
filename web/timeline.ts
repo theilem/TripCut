@@ -1,6 +1,7 @@
 import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFor } from './dates'
 import type { Clip, RouteFix, Scene } from './types'
 import { clips, routeFixes, $, mix, clamp, stamp, editorState, ease, movie } from './core'
+import { describeKm } from './location'
 import { atlas, progressAt } from './map'
 import { drawBar } from './capture-bar'
 import { chapterPlan, playedLengths, type Chapter } from './chapters'
@@ -211,8 +212,7 @@ function tileFor({ c, i, v }: { c: Clip; i: number; v: number }, gap?: number, z
   }
   if (doubt) marker('GPS', 'Check the GPS of clip ' + (i + 1) + ' · ' + describeDoubt(doubt), reviewGPS)
   if (gap != null) {
-    const distance = gap < 1 ? Math.round(gap * 1000) + ' m' : gap.toFixed(1) + ' km'
-    marker('Gap', 'Review hidden route line from clip ' + (i + 1) + ' to ' + (i + 2) + ' (' + distance + ')', reviewGap)
+    marker('Gap', 'Review hidden route line from clip ' + (i + 1) + ' to ' + (i + 2) + ' (' + describeKm(gap) + ')', reviewGap)
   }
   if (zone) {
     marker('Zone', 'Edit time zone for clip ' + (i + 1) + ' · GPS ' + zone + ' · Trip ' + tripZone, reviewZone)

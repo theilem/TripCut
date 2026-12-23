@@ -1,6 +1,6 @@
 import { captureMs } from './dates'
 import { $, clips, mode, routeFixes } from './core'
-import { clipGPS, distanceKm } from './location'
+import { clipGPS, describeKm, distanceKm } from './location'
 import { showsAltitude } from './altitude'
 import type { Clip, GPS, RouteFix } from './types'
 
@@ -79,8 +79,6 @@ export function gpsDoubts(timeline: Clip[] = clips, fixes: RouteFix[] = routeFix
 }
 
 export const checksGPS = () => !!mode() || showsAltitude()
-
-export const describeKm = (km: number) => km < 0.9995 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km'
 
 export function describeDoubt({ km, minutes, other, unsure }: Doubt, timeline = clips) {
   const time = minutes < 1 ? 'less than a minute' : Math.round(minutes) + ' min'
