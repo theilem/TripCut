@@ -116,7 +116,6 @@ async function refresh(previousMap: Scene | null = null) {
     (clips.length === 1 ? ' clip  ·  ' : ' clips  ·  ') +
     Math.round(clipLengths().reduce((a, x) => a + x, 0)) +
     ' s'
-  configure(c)
   configureChapter(editorState.current)
   const m = atlas(editingEnd(c))
   rail(m)

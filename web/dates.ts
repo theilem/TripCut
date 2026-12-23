@@ -108,19 +108,28 @@ export function zoneFor(c: Capture, choice = c.captureZone) {
   return !choice || choice === 'trip' ? tripZone : choice
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>()
+// Formatting is slow, and drawing asks for the same few times again and again.
+const remembered = 20000
+interface Clock { formatter: Intl.DateTimeFormat; known: Map<number, string> }
+const clocks = new Map<string, Clock>()
 export function wallTime(ms: number, zone = tripZone) {
   if (!Number.isFinite(ms)) return ''
-  let formatter = formatters.get(zone)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('sv-SE', {
+  let clock = clocks.get(zone)
+  if (!clock) {
+    const formatter = new Intl.DateTimeFormat('sv-SE', {
       timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
       hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
     })
-    formatters.set(zone, formatter)
+    clock = { formatter, known: new Map() }
+    clocks.set(zone, clock)
   }
+  const { formatter, known } = clock, before = known.get(ms)
+  if (before) return before
   const p = Object.fromEntries(formatter.formatToParts(ms).map(part => [part.type, part.value]))
-  return [p.year.padStart(4, '0'), p.month, p.day].join('-') + 'T' + [p.hour, p.minute, p.second].join(':')
+  const local = [p.year.padStart(4, '0'), p.month, p.day].join('-') + 'T' + [p.hour, p.minute, p.second].join(':')
+  if (known.size >= remembered) known.clear()
+  known.set(ms, local)
+  return local
 }
 
 // Try the offsets on both sides of a clock change. A skipped wall time has
@@ -138,10 +147,18 @@ export function possibleTimes(local: string, zone: string) {
 }
 
 const legacyTimes = new Map<string, number>()
+const instants = new Map<string, number>()
 export function captureMs(c?: Capture): number {
   if (!c) return NaN
   const utc = c.captureOverride ?? c.capturedAt
-  if (utc) return Date.parse(utc)
+  if (utc) {
+    let ms = instants.get(utc)
+    if (ms == null) {
+      if (instants.size >= 50000) instants.clear()
+      instants.set(utc, (ms = Date.parse(utc)))
+    }
+    return ms
+  }
   if (!c.date) return NaN
   const key = sourceZone + '/' + c.date
   if (!legacyTimes.has(key)) {
