@@ -1,4 +1,5 @@
-import { captureKey, captureMs, tripZone, wallTime } from './dates'
+import { captureKey, captureMs, sourceZone, tripZone, wallTime } from './dates'
+import { distanceKm } from './gps-check'
 import { captureOrder } from './route-plan'
 import { clipGPS } from './location'
 import type { Candidate } from './triage'
@@ -24,7 +25,21 @@ export function dayOf(time: number) {
   return Number.isFinite(time) ? wallTime(time, tripZone).slice(0, 10) : ''
 }
 
-export function routeDraft(source: Clip[], fixes: RouteFix[]) {
+// Spread points placed by hand between their two timed neighbours, as if moving
+// at a steady speed. Returns null when there is no time between them.
+export function spreadTimes(path: (GPS | null)[], from: number, to: number) {
+  const steps = path.slice(1).map((gps, i) => 0.001 + (gps && path[i] ? distanceKm(path[i]!, gps) : 0))
+  const total = steps.reduce((sum, step) => sum + step, 0)
+  if (!(to - from >= 100 * steps.length)) return null
+  // Keep every point apart, even when one lies next to a neighbour.
+  let done = 0
+  const spare = to - from - 20 * steps.length
+  return steps.slice(0, -1).map((step, i) => Math.round(from + 20 * (i + 1) + spare * ((done += step) / total)))
+}
+
+type Locate = (point: RoutePoint) => GPS | null
+
+export function routeDraft(source: Clip[], fixes: RouteFix[], locate: Locate = (point) => point.gps) {
   let count = 0
   const wrap = (fix: RouteFix): DraftFix => ({ key: 'fix' + count++, fix })
   const start: Step = { changes: new Map(), fixes: fixes.map(wrap) }
@@ -47,6 +62,27 @@ export function routeDraft(source: Clip[], fixes: RouteFix[]) {
     const clip = timeline.find((c) => c.id === id)!
     push({ changes: new Map(now().changes).set(id, { mapLocation: clip.mapLocation, gpsKept: clip.gpsKept, ...change }) })
   }
+  // Work out the times of all neighbouring hand-placed points around one of them.
+  function retimed(order: { key: string; time: number; gps: GPS | null; manual: boolean }[], key: string, list: DraftFix[]) {
+    const at = order.findIndex((one) => one.key === key)
+    let first = at, last = at
+    while (order[first]?.manual) first--
+    while (order[last]?.manual) last++
+    if (!order[first] || !order[last]) return null
+    const run = order.slice(first, last + 1)
+    const times = spreadTimes(run.map(({ gps }) => gps), run[0].time, run.at(-1)!.time)
+    if (!times) return null
+    const found = new Map(times.map((time, i) => [run[i + 1].key, time]))
+    return list.map((one) => {
+      const time = found.get(one.key)
+      return time == null ? one
+        : { key: one.key, fix: { ...one.fix, date: wallTime(time, sourceZone), capturedAt: new Date(time).toISOString() } }
+    })
+  }
+  const ordered = (points: RoutePoint[]) => points.filter((point) => Number.isFinite(point.time)).map((point) => ({
+    key: point.key, time: point.time, manual: point.kind === 'fix' && !!point.fix.manual,
+    gps: point.kind === 'fix' ? point.gps : locate(point)
+  }))
   function changeFix(key: string, mapLocation: GPS | undefined) {
     push({ fixes: now().fixes.map((one) => {
       if (one.key !== key) return one
@@ -78,7 +114,22 @@ export function routeDraft(source: Clip[], fixes: RouteFix[]) {
     },
     move(point: RoutePoint, gps: GPS) {
       if (point.kind === 'clip') changeClip(point.key, { mapLocation: gps })
-      else if (point.kind === 'fix') changeFix(point.key, gps)
+      else if (point.kind === 'fix' && point.fix.manual) {
+        const order = ordered(this.points()).map((one) => (one.key === point.key ? { ...one, gps } : one))
+        const list = now().fixes.map((one) => (one.key === point.key ? { key: one.key, fix: { ...one.fix, gps } } : one))
+        push({ fixes: retimed(order, point.key, list) ?? list })
+      } else if (point.kind === 'fix') changeFix(point.key, gps)
+    },
+    // Place a point by hand after another one in time. Returns its key.
+    insert(gps: GPS, after: string): string | null {
+      const order = ordered(this.points()), at = order.findIndex(({ key }) => key === after)
+      if (at < 0) return null
+      const added = wrap({ manual: true, date: '', gps })
+      order.splice(at + 1, 0, { key: added.key, time: NaN, gps, manual: true })
+      const list = retimed(order, added.key, [...now().fixes, added])
+      if (!list) return null
+      push({ fixes: list })
+      return added.key
     },
     // Return to the recorded position.
     restore(point: RoutePoint) {
@@ -88,7 +139,13 @@ export function routeDraft(source: Clip[], fixes: RouteFix[]) {
     // Clips stay in the movie at an estimated position. GPS-only points go.
     drop(point: RoutePoint) {
       if (point.kind === 'clip') changeClip(point.key, { mapLocation: 'estimate' })
-      else if (point.kind === 'fix') push({ fixes: now().fixes.filter(({ key }) => key !== point.key) })
+      else if (point.kind === 'fix') {
+        const list = now().fixes.filter(({ key }) => key !== point.key)
+        const order = ordered(this.points()), at = order.findIndex(({ key }) => key === point.key)
+        const beside = [order[at - 1], order[at + 1]].find((one) => one?.manual)
+        order.splice(at, 1)
+        push({ fixes: (point.fix.manual && beside && retimed(order, beside.key, list)) || list })
+      }
     },
     keep(point: RoutePoint) {
       if (point.kind === 'clip') changeClip(point.key, { gpsKept: true })

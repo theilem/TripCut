@@ -37,6 +37,8 @@ export function gpsDoubts(timeline: Clip[] = clips, fixes: RouteFix[] = routeFix
   }
   if (stops.length < 2) return found
   for (const fix of fixes) {
+    // The time of a point placed by hand is no evidence.
+    if (fix.manual) continue
     const time = captureMs(fix)
     if (Number.isFinite(time)) stops.push({ fix, at: fix.mapLocation ?? fix.gps, time })
   }

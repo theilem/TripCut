@@ -69,6 +69,8 @@ export interface RouteFix {
   capturedAt?: string
   mapLocation?: GPS
   tail?: boolean
+  // Placed by hand. Its time is worked out from the points around it.
+  manual?: boolean
   date: string
   gps: GPS
 }

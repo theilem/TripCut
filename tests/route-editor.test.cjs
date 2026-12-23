@@ -81,6 +81,8 @@ function open(t) {
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
     parentElement: { getBoundingClientRect: () => ({ width: 900, height: 600 }) }
   })
+  element('editorInsert').setAttribute = () => {}
+  canvas.style = {}
   element('editorImage').removeAttribute = () => {}
   dialog.showModal = () => { dialog.open = true }
   dialog.close = () => { dialog.open = false; dialog.onclose() }
@@ -152,7 +154,7 @@ test('nearby photos can be shown and added as GPS-only points', async (t) => {
   element('editorAddAll').onclick()
   assert.equal(element('editorAddAll').hidden, true)
   press('Delete')
-  assert.equal(element('editorSummary').textContent, '1 GPS added')
+  assert.equal(element('editorSummary').textContent, '1 point added')
   assert.equal(routeFixes.length, 0)
   element('editorCancel').onclick()
   assert.equal(dialog.open, false)
@@ -169,4 +171,81 @@ test('the next GPS check frames the doubtful point and its neighbours', (t) => {
   near(x, 450, 1)
   // The outlier is the northernmost point of its surroundings.
   near(y, 55, 1)
+})
+
+const minutes = (point) => (point.time - Date.UTC(2026, 7, 3, 9)) / 60000
+const manual = (draft) => draft.points().filter((p) => p.kind === 'fix' && p.fix.manual)
+
+test('points placed by hand get times from steady movement and keep their order', () => {
+  clips.splice(1, 1)
+  const draft = routeDraft(clips.slice(), [])
+  // Clips are 2 km and 120 minutes apart.
+  const first = draft.insert(at(1), 'c0')
+  near(minutes(manual(draft)[0]), 60, 0.2)
+  const second = draft.insert(at(1.5), first)
+  assert.deepEqual(manual(draft).map((p) => p.key), [first, second])
+  near(minutes(manual(draft)[0]), 60, 0.2)
+  near(minutes(manual(draft)[1]), 90, 0.2)
+  // A detour takes its share of the time, and both points move along.
+  draft.move(manual(draft)[1], at(4))
+  assert.deepEqual(manual(draft).map((p) => p.key), [first, second])
+  near(minutes(manual(draft)[0]), 20, 0.2)
+  near(minutes(manual(draft)[1]), 80, 0.2)
+  draft.drop(manual(draft)[1])
+  near(minutes(manual(draft)[0]), 60, 0.2)
+  draft.undo()
+  assert.equal(manual(draft).length, 2)
+  assert.deepEqual(draft.summary(), { clips: 0, added: 2, removed: 0, adjusted: 0 })
+  draft.apply(routeFixes)
+  assert.ok(routeFixes.every((fix) => fix.manual && fix.capturedAt && !fix.mapLocation))
+})
+
+test('points in one place stay apart and need time between their neighbours', () => {
+  clips.splice(0, 3, shot(0, 0), shot(0.05, 1), shot(0.05, 2, { id: 'same' }))
+  const draft = routeDraft(clips.slice(), [])
+  let after = 'c0'
+  for (let i = 0; i < 5; i++) after = draft.insert(at(0), after)
+  const times = manual(draft).map((p) => p.time)
+  assert.equal(new Set(times).size, 5)
+  assert.ok(times.every((t, i) => t > (times[i - 1] ?? draft.points()[0].time) && t < draft.points().at(-1).time))
+  assert.equal(draft.insert(at(1), 'c0.05'), null)
+  assert.equal(draft.insert(at(1), 'same'), null)
+})
+
+test('points placed by hand never count as GPS evidence', () => {
+  const { gpsDoubts } = require('../build/gps-check')
+  const list = [shot(0, 0), shot(60, 1)]
+  assert.equal(gpsDoubts(list, [{ manual: true, date: time(30), gps: at(60) }]).size, 0)
+})
+
+test('the route is bent by clicking in add mode or double-clicking', (t) => {
+  const { dialog, ring, press, refreshed } = open(t)
+  const canvas = element('editorCanvas'), mouse = (x, y) => ({ clientX: x, clientY: y })
+  const click = (x, y) => {
+    canvas.onpointerdown({ button: 0, isPrimary: true, ...mouse(x, y) })
+    canvas.onpointerup({})
+    canvas.onlostpointercapture()
+  }
+  // Without add mode a click on the map does nothing.
+  click(300, 300)
+  assert.equal(element('editorApply').disabled, true)
+  press('a')
+  canvas.onmousemove(mouse(300, 300))
+  let kept = false
+  dialog.oncancel({ preventDefault() { kept = true } })
+  assert.equal(kept, true)
+  click(300, 300)
+  assert.equal(element('editorApply').disabled, true)
+  element('editorInsert').onclick()
+  click(300, 300)
+  assert.equal(element('editorTitle').textContent, 'Point added by hand')
+  assert.match(element('editorTime').textContent, /^About 03\.08\.2026/)
+  near(ring().x, 300, 0.5)
+  near(ring().y, 300, 0.5)
+  // The selected stretch is preferred, so points continue in order.
+  canvas.ondblclick(mouse(320, 200))
+  assert.equal(element('editorSummary').textContent, '2 points added')
+  element('editorApply').onclick()
+  assert.equal(routeFixes.length, 2)
+  assert.equal(refreshed(), 1)
 })

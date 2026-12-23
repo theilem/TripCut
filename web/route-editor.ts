@@ -9,14 +9,17 @@ import { sheet } from './snapshots'
 import type { Candidate } from './triage'
 import type { Atlas, Point, Sheet } from './types'
 
-const COLORS = { land: '#153e40', edge: '#103738', route: '#51ebcd', clip: '#ffffff', estimate: '#8fb5ac', fix: '#7fd0ff', bad: '#f0483b', pick: '#ffb44c' }
+const COLORS = { land: '#153e40', edge: '#103738', route: '#51ebcd', clip: '#ffffff', estimate: '#8fb5ac', fix: '#7fd0ff', manual: '#d9a7ff', bad: '#f0483b', pick: '#ffb44c' }
 const PHOTO_LIMIT = 480
 
 // Every located clip, GPS-only point and nearby photo on one map.
 export function openRouteEditor() {
   if (!clips.length || editorState.busy || !editorState.ready) return
   const dialog = $('routeEditor'), canvas = $('editorCanvas'), ctx = canvas.getContext('2d')!
-  const draft = routeDraft(clips.slice(), routeFixes.slice())
+  const draft = routeDraft(clips.slice(), routeFixes.slice(), (point) => {
+    const at = places.get(point.key)
+    return at ? unprojectLocation(at) : point.gps
+  })
   const online = mode() !== 1
   const photos = new Map<string, Photo>()
   const loadedDays = new Set<string>()
@@ -27,12 +30,16 @@ export function openRouteEditor() {
   let request = 0, timer = 0
   let selected = clips[editorState.current]?.id ?? ''
   let day = ''
+  let adding = false
+  let hover: Point | null = null
 
   // Derived from the draft after every change.
   let model: Atlas | null = null
   let points: RoutePoint[] = []
   let doubts: ReturnType<typeof gpsDoubts> = new Map()
   const places = new Map<string, Point>()
+  // The route between each two points that follow each other in time.
+  let sections: { after: string; before: string; path: Point[] }[] = []
 
   const world = (m: Atlas, [x, y]: Point): Point => [m.box.x + x * m.unit, m.box.y + y * m.unit]
   const current = () => points.find((point) => point.key === selected)
@@ -54,6 +61,65 @@ export function openRouteEditor() {
         places.set(point.key, [x - Math.round(x - near), y])
       }
     }
+    sections = []
+    const m = model
+    if (!m) return
+    const keys = new Map(points.flatMap((point) => (point.kind === 'fix' ? [[point.fix, point.key] as const] : [])))
+    const marks = new Map(m.extras.map(({ fix, p }) => [p.join(), keys.get(fix)!]))
+    m.lines.forEach((line, i) => {
+      let after = m.stops[i].id, path: Point[] = []
+      line.forEach(({ p }, k) => {
+        path.push(world(m, p))
+        const key = k && k < line.length - 1 ? marks.get(p.join()) : undefined
+        if (!key) return
+        sections.push({ after, before: key, path })
+        after = key
+        path = [world(m, p)]
+      })
+      sections.push({ after, before: m.stops[i + 1].id, path })
+    })
+  }
+
+  // Which part of the route a new point would bend. Prefer the parts next to
+  // the selected point, because a route often comes back the same way.
+  function sectionAt([x, y]: Point) {
+    const byKey = new Map(points.map((point) => [point.key, point]))
+    let best: (typeof sections)[number] | undefined, least = Infinity
+    for (const section of sections) {
+      const a = byKey.get(section.after), b = byKey.get(section.before)
+      if (!a || !b || !(b.time - a.time >= 1000)) continue
+      if (day && dayOf(a.time) !== day && dayOf(b.time) !== day) continue
+      let d = Infinity, from = screen(section.path[0])
+      for (const p of section.path.slice(1)) {
+        const to = screen(p), dx = to[0] - from[0], dy = to[1] - from[1]
+        const t = clamp(((x - from[0]) * dx + (y - from[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+        d = Math.min(d, Math.hypot(from[0] + dx * t - x, from[1] + dy * t - y))
+        from = to
+      }
+      if (section.after === selected || section.before === selected) d -= 30
+      if (d < least) {
+        least = d
+        best = section
+      }
+    }
+    return best
+  }
+
+  function setAdding(on: boolean) {
+    adding = on
+    hover = null
+    $('editorInsert').setAttribute('aria-pressed', String(on))
+    canvas.style.cursor = on ? 'crosshair' : ''
+    $('editorMapStatus').textContent = on ? 'Click where the route should pass. Escape cancels.' : ''
+    draw()
+  }
+
+  function insert(at: Point) {
+    const section = sectionAt(at)
+    const key = section && draft.insert(unprojectLocation(worldAt(at)), section.after)
+    setAdding(false)
+    if (key) act(() => { selected = key })
+    else $('editorMapStatus').textContent = 'A route point needs two clips with a time and a position around it.'
   }
 
   function screen([x, y]: Point): Point {
@@ -106,7 +172,7 @@ export function openRouteEditor() {
         ghost(point, [x, y])
         circle(x, y, 17, undefined, COLORS.pick, 4)
       }
-      const fill = doubtOf(point) ? COLORS.bad : point.kind === 'fix' ? COLORS.fix
+      const fill = doubtOf(point) ? COLORS.bad : point.kind === 'fix' ? (point.fix.manual ? COLORS.manual : COLORS.fix)
         : point.kind === 'clip' ? (point.gps ? COLORS.clip : COLORS.estimate) : undefined
       if (point.kind === 'photo') {
         circle(x, y, 7, '#10373866', COLORS.edge, 5)
@@ -145,6 +211,23 @@ export function openRouteEditor() {
         }
       }
     }
+    // Show which two points the new one would go between.
+    const target = adding && hover ? sectionAt(hover) : undefined
+    if (target && hover) {
+      ctx.beginPath()
+      ctx.moveTo(...screen(places.get(target.after)!))
+      ctx.lineTo(...hover)
+      ctx.lineTo(...screen(places.get(target.before)!))
+      ctx.setLineDash([6, 5])
+      ctx.strokeStyle = COLORS.edge
+      ctx.lineWidth = 5
+      ctx.stroke()
+      ctx.strokeStyle = COLORS.manual
+      ctx.lineWidth = 3
+      ctx.stroke()
+      ctx.setLineDash([])
+      circle(...hover, 5, COLORS.manual, COLORS.edge, 2)
+    }
   }
 
   function circle(x: number, y: number, radius: number, fill: string | undefined, edge: string, size: number) {
@@ -182,14 +265,14 @@ export function openRouteEditor() {
     center[1] = clamp(center[1], height / 2 / scale, 1 - height / 2 / scale)
     draw()
     if (!online) {
-      $('editorMapStatus').textContent = 'Offline route'
+      if (!adding) $('editorMapStatus').textContent = 'Offline route'
       return
     }
     const token = ++request
     clearTimeout(timer)
     const active = () => dialog.open && request === token
     timer = window.setTimeout(async () => {
-      $('editorMapStatus').textContent = 'Loading map…'
+      if (!adding) $('editorMapStatus').textContent = 'Loading map…'
       // One image spans 480 by 340 units. Ask for one that covers the canvas.
       const cover = Math.max(width / 960, height / 680)
       const layer = await sheet({
@@ -197,7 +280,7 @@ export function openRouteEditor() {
       }, { x: center[0], y: center[1], z: (scale * 1.35) / 2 / cover })
       if (!active()) return
       if (layer) background = layer
-      $('editorMapStatus').textContent = layer ? '' : 'Map unavailable · Route only'
+      if (!adding) $('editorMapStatus').textContent = layer ? '' : 'Map unavailable · Route only'
       draw()
     }, 140)
   }
@@ -238,15 +321,15 @@ export function openRouteEditor() {
     $('editorRedo').disabled = !draft.canRedo
     const { clips: moved, added, removed, adjusted } = draft.summary()
     const parts = [
-      moved && moved + (moved === 1 ? ' clip changed' : ' clips changed'), added && added + ' GPS added',
-      removed && removed + ' GPS removed', adjusted && adjusted + ' GPS moved'
+      moved && moved + (moved === 1 ? ' clip changed' : ' clips changed'), added && added + (added === 1 ? ' point added' : ' points added'),
+      removed && removed + (removed === 1 ? ' point removed' : ' points removed'), adjusted && adjusted + (adjusted === 1 ? ' point moved' : ' points moved')
     ].filter(Boolean)
     $('editorApply').disabled = !parts.length
     $('editorCancel').textContent = parts.length ? 'Discard' : 'Close'
     const clipCount = points.filter((one) => one.kind === 'clip').length, fixCount = points.filter((one) => one.kind === 'fix').length
     const lost = points.filter((one) => one.kind === 'clip' && !places.has(one.key)).length
     $('editorSummary').textContent = parts.join(' · ') ||
-      clipCount + (clipCount === 1 ? ' clip · ' : ' clips · ') + fixCount + ' GPS-only' + (lost ? ' · ' + lost + ' without a position' : '')
+      clipCount + (clipCount === 1 ? ' clip · ' : ' clips · ') + fixCount + (fixCount === 1 ? ' other point' : ' other points') + (lost ? ' · ' + lost + ' without a position' : '')
     const days = [...new Set(points.map((one) => dayOf(one.time)).filter(Boolean))]
     const options = [new Option('All days', ''), ...days.map((one) => new Option(displayDate(one), one))]
     $('editorDay').replaceChildren(...options)
@@ -271,12 +354,13 @@ export function openRouteEditor() {
       : point.kind === 'photo' && point.photo.thumbnail ? 'data:image/jpeg;base64,' + point.photo.thumbnail : ''
     $('editorImage').hidden = !image
     if (image) $('editorImage').src = image
-    $('editorTitle').textContent = point.kind === 'clip' ? 'Clip ' + (point.index + 1) : point.kind === 'fix' ? 'GPS-only point' : 'Photo not in the movie'
+    $('editorTitle').textContent = point.kind === 'clip' ? 'Clip ' + (point.index + 1) : point.kind === 'photo' ? 'Photo not in the movie' : point.fix.manual ? 'Point added by hand' : 'GPS-only point'
     const local = Number.isFinite(point.time) ? wallTime(point.time, tripZone) : ''
-    $('editorTime').textContent = local ? displayDate(local) + ' ' + local.slice(11, 19) : 'Undated'
+    const manual = point.kind === 'fix' && point.fix.manual
+    $('editorTime').textContent = local ? (manual ? 'About ' : '') + displayDate(local) + ' ' + local.slice(11, 19) : 'Undated'
     const adjusted = point.kind === 'clip' ? point.clip.mapLocation : point.kind === 'fix' ? point.fix.mapLocation : undefined
     const at = places.get(point.key)
-    $('editorPosition').textContent = (adjusted === 'estimate' ? 'GPS ignored, estimated' : adjusted ? 'Adjusted'
+    $('editorPosition').textContent = (manual ? 'Placed by hand' : adjusted === 'estimate' ? 'GPS ignored, estimated' : adjusted ? 'Adjusted'
       : point.gps ? 'Recorded GPS' : at ? 'No GPS, estimated' : 'No position') +
       (at ? ' · ' + unprojectLocation(at).map((n) => n.toFixed(4) + '°').join('  ') : '')
     const doubt = doubtOf(point)
@@ -384,7 +468,7 @@ export function openRouteEditor() {
     canvas.setPointerCapture(e.pointerId)
     const down = mouse(e), from = center, under = hits(down), point = current()
     // Only the selected point can be dragged, so panning never moves one.
-    const holding = !!point && point.kind !== 'photo' && under.includes(point)
+    const holding = !adding && !!point && point.kind !== 'photo' && under.includes(point)
     const start = holding ? screen(places.get(point!.key)!) : down
     let dragged = false, held: Point = start
     canvas.onpointermove = (move) => {
@@ -400,6 +484,7 @@ export function openRouteEditor() {
     canvas.onpointerup = () => {
       if (dragged && holding) act(() => draft.move(point!, unprojectLocation(worldAt(held))))
       else if (dragged) updateView()
+      else if (adding) insert(down)
       else if (under.length) {
         // Click again to reach points below the first one.
         select(under[(under.indexOf(point!) + 1) % under.length].key)
@@ -410,6 +495,20 @@ export function openRouteEditor() {
       canvas.onpointermove = canvas.onpointerup = null
       draw()
     }
+  }
+  canvas.onmousemove = (e) => {
+    if (!adding) return
+    hover = mouse(e)
+    draw()
+  }
+  canvas.onmouseleave = () => {
+    if (!hover) return
+    hover = null
+    draw()
+  }
+  canvas.ondblclick = (e) => {
+    const at = mouse(e)
+    if (!hits(at).length) insert(at)
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
@@ -425,12 +524,17 @@ export function openRouteEditor() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') act(e.shiftKey ? draft.redo : draft.undo)
     else if (plain && e.key === 'ArrowLeft') step(-1)
     else if (plain && e.key === 'ArrowRight') step(1)
+    else if (plain && e.key.toLowerCase() === 'a') setAdding(!adding)
     else if (plain && (e.key === 'Delete' || e.key === 'Backspace')) {
       if (!e.repeat) drop()
     } else return
     e.preventDefault()
   }
   $('editorUndo').onclick = () => act(draft.undo)
+  $('editorInsert').onclick = () => {
+    setAdding(!adding)
+    canvas.focus({ preventScroll: true })
+  }
   $('editorRedo').onclick = () => act(draft.redo)
   $('editorPrevious').onclick = () => step(-1)
   $('editorNext').onclick = () => step(1)
@@ -478,6 +582,11 @@ export function openRouteEditor() {
     revealSelection()
   }
   dialog.oncancel = (e) => {
+    if (adding) {
+      e.preventDefault()
+      setAdding(false)
+      return
+    }
     if ($('editorApply').disabled) return
     // Escape must not throw away work.
     e.preventDefault()
@@ -505,6 +614,7 @@ export function openRouteEditor() {
     photos.clear()
     $('editorImage').removeAttribute('src')
   }
+  setAdding(false)
   dialog.showModal()
   update()
   watcher.observe(canvas.parentElement!)

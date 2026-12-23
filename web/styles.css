@@ -1421,6 +1421,8 @@ kbd {
 #editorLegend .clip { background: white; }
 #editorLegend .estimate { background: #8fb5ac; border: 2px dashed white; }
 #editorLegend .fix { width: 10px; height: 10px; border-radius: 1px; background: #7fd0ff; transform: rotate(45deg); }
+#editorLegend .manual { background: #d9a7ff; }
+#routeEditor #editorInsert[aria-pressed=true] { background: #d9a7ff; color: #35144f; }
 #editorLegend .photo { border: 2.5px solid white; }
 #editorLegend .bad { background: #f0483b; }
 #editorLegend .selected { width: 15px; height: 15px; border: 3px solid #ffb44c; }

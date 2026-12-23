@@ -644,6 +644,7 @@
     <h2 id="editorHeading">Map editor</h2>
     <select id="editorDay" aria-label="Day"></select>
     <button id="editorFit" class="light">Show all</button>
+    <button id="editorInsert" class="light" aria-pressed="false" title="Add a point the route should pass through (A, or double-click the map)">＋ Route point</button>
     <button id="editorNextDoubt" hidden></button>
     <button id="editorUndo" class="light push" title="Undo (⌘Z)">↶ Undo</button>
     <button id="editorRedo" class="light" title="Redo (⌘⇧Z)">↷ Redo</button>
@@ -677,12 +678,12 @@
         <button id="editorAddAll" class="light" hidden></button>
         <small id="editorPhotoStatus" role="status"></small>
       </div>
-      <small id="editorHelp">Drag the selected point to move it. Drag the map to pan, scroll to zoom. ← and → step through time. Delete ignores or removes the selected point.</small>
+      <small id="editorHelp">Drag the selected point to move it. Drag the map to pan, scroll to zoom. ← and → step through time. Delete ignores or removes the selected point. Double-click the map to bend the route through that place.</small>
     </aside>
   </div>
   <footer>
     <strong id="editorSummary" role="status"></strong>
-    <div id="editorLegend"><span><i class="clip"></i>Clip</span><span><i class="estimate"></i>Clip, estimated position</span><span><i class="fix"></i>GPS only</span><span><i class="photo"></i>Photo not used</span><span><i class="bad"></i>May be wrong</span><span><i class="selected"></i>Selected</span><span><i class="recorded"></i>Its recorded GPS</span></div>
+    <div id="editorLegend"><span><i class="clip"></i>Clip</span><span><i class="estimate"></i>Clip, estimated position</span><span><i class="fix"></i>GPS only</span><span><i class="fix manual"></i>Added by hand</span><span><i class="photo"></i>Photo not used</span><span><i class="bad"></i>May be wrong</span><span><i class="selected"></i>Selected</span><span><i class="recorded"></i>Its recorded GPS</span></div>
     <button id="editorCancel" class="light push">Discard</button>
     <button id="editorApply">Apply changes</button>
   </footer>

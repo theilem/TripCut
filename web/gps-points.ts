@@ -40,8 +40,8 @@ export function markFixes(strip: HTMLElement | null, place: (time: number) => nu
     dot.className = 'fix' + (fixes.some((fix) => doubts.has(fix)) ? ' doubtful' : '') +
       (fixes.includes(selected!) ? ' selected' : '')
     dot.style.left = x + 'px'
-    dot.title = many ? fixes.length + ' GPS-only points · ' + when(fixes[0]) + ' – ' + when(fixes.at(-1)!)
-      : 'GPS-only point · ' + when(fixes[0])
+    dot.title = many ? fixes.length + ' route points · ' + when(fixes[0]) + ' – ' + when(fixes.at(-1)!)
+      : (fixes[0].manual ? 'Point added by hand · ' : 'GPS-only point · ') + when(fixes[0])
     dot.setAttribute('aria-label', dot.title)
     dot.onclick = () => select(fixes.find((fix) => doubts.has(fix)) ?? fixes[0])
     strip!.append(dot)
@@ -66,7 +66,7 @@ function showBar() {
   $('span').hidden = !!group
   if (!group) return
   const at = group.indexOf(selected!), doubt = doubted.get(selected!)
-  $('fixLabel').textContent = '◆ GPS only · ' + when(selected!) + (selected!.mapLocation ? ' · Adjusted' : '') +
+  $('fixLabel').textContent = '◆ ' + (selected!.manual ? 'Added by hand' : 'GPS only') + ' · ' + when(selected!) + (selected!.mapLocation ? ' · Adjusted' : '') +
     (doubt ? ' · May be wrong: ' + describeDoubt(doubt) : '')
   $('fixPrevious').hidden = $('fixNext').hidden = $('fixRemoveAll').hidden = group.length < 2
   $('fixPrevious').disabled = !at

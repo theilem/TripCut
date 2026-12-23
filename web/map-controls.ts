@@ -39,7 +39,7 @@ function configure(c: Clip) {
       $('adjustFix').add(new Option(label, String(i)))
     })
   }
-  $('routeCount').textContent = routeFixes.length + ' GPS-only points'
+  $('routeCount').textContent = routeFixes.length + ' extra route points'
   $('autoZoomRow').hidden = !mode()
   const factor = autoZoomFactor()
   const label = Number(factor.toFixed(2)) + '×'
