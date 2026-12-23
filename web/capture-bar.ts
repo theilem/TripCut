@@ -6,10 +6,12 @@ import type { Clip, TimelineStyle } from './types'
 
 // The capture timeline inside the movie. Every style reads the same trip and
 // draws on the same panel, so live playback, previews and exports agree.
-const LEFT = 100, RIGHT = 1820, LINE = 959, LABELS = 1002
+const LEFT = 100, RIGHT = 1820, DAY = 480, LINE = 959, LABELS = 1002
 const GOLD = '#ffc16d', AHEAD = '#a9bfbc', TRACK = '#5f7c79', PALE = '#d5e5e2', INK = '#0b2627'
 const MERGE = 24 // Shots closer together than this share one mark.
 const HOUR = 3600000
+const GAP = 150 // Room for a jump between two places on the distance axis.
+const DASH = [2, 12]
 
 interface Day { day: string; shots: number[]; clips: Clip[] }
 interface Trip {
@@ -142,7 +144,8 @@ function hours(min: number, max: number, x: (v: number) => number, width = RIGHT
 const along = (a: number, b: number, t: number) =>
   Number.isFinite(a + b) ? mix(a, b, t) : t < 0.5 ? a : b
 
-// Positions on the horizontal axis, as capture times or as kilometres travelled.
+// Positions on the horizontal axis, as capture times or along the route. A jump
+// between two places has no distance of its own and gets a gap of fixed width.
 interface Axis {
   distance: boolean
   at(c: Clip): number
@@ -151,19 +154,30 @@ interface Axis {
   of(time: number): number
   // Positions of the heights along a leg.
   along(leg: Leg): number[]
+  jumps: { from: number; to: number; km: number }[]
+  // The distance in view, and the position after a part of it.
+  km: number
+  after(km: number): number
 }
 
-let route: { legs: Leg[]; trip: Trip; km: Map<Clip, number>; total: number } | undefined
-function travelled(all: Trip) {
+interface Way { legs: Leg[]; trip: Trip; shown: Clip[]; at: Map<Clip, number>; inside: Leg[]; gap: number; km: number }
+let route: Way | undefined
+function travelled(all: Trip, shown: Clip[], width: number): Way {
   const now = legs()
-  if (route?.legs === now && route.trip === all) return route
-  const km = new Map<Clip, number>(), byStart = new Map(now.map((leg) => [leg.from, leg]))
+  if (route?.legs === now && route.trip === all && route.shown === shown) return route
+  const byStart = new Map(now.map((leg) => [leg.from, leg]))
+  const inside = clips.slice(clips.indexOf(shown[0]), clips.indexOf(shown.at(-1)!)).flatMap((c) => byStart.get(c) ?? [])
+  const km = inside.reduce((sum, leg) => sum + leg.km, 0), count = inside.filter((leg) => leg.jump).length
+  const share = count ? Math.min(GAP, (0.4 * width) / count) / width : 0
+  const gap = (Math.max(km, 0.5) * share) / (1 - count * share)
+  const at = new Map<Clip, number>()
   let total = 0
   for (const c of clips) {
-    km.set(c, total)
-    total += byStart.get(c)?.km ?? 0
+    at.set(c, total)
+    const leg = byStart.get(c)
+    if (leg) total += leg.jump ? gap : leg.km
   }
-  return (route = { legs: now, trip: all, km, total })
+  return (route = { legs: now, trip: all, shown, at, inside, gap, km })
 }
 
 // The share of a leg that was covered at a time.
@@ -174,42 +188,87 @@ function covered({ times }: Leg, time: number) {
   return (k - 1 + (width > 0 ? clamp((time - times[k - 1]) / width, 0, 1) : 1)) / (times.length - 1)
 }
 
-function axisOf(all: Trip, a: Clip, b: Clip, t: number, travel?: number): Axis {
+function axisOf(all: Trip, shown: Clip[], width: number, a: Clip, b: Clip, t: number, travel?: number): Axis {
   const va = captureMs(a), vb = captureMs(b), now = along(va, vb, t)
-  const way = byDistance() && timelineStyle() !== 'days' ? travelled(all) : undefined
   // Without a route there is no distance to show.
-  if (!way?.total) return { distance: false, at: captureMs, now, of: (v) => v, along: (leg) => leg.times }
-  const at = (c: Clip) => (Number.isFinite(captureMs(c)) ? way.km.get(c) ?? NaN : NaN)
+  if (!byDistance() || timelineStyle() === 'days' || !shown.length || !legs().some((leg) => leg.km))
+    return { distance: false, at: captureMs, now, of: (v) => v, along: (leg) => leg.times, jumps: [], km: 0, after: (v) => v }
+  const way = travelled(all, shown, width), start = (leg: Leg) => way.at.get(leg.from)!
+  const at = (c: Clip) => (Number.isFinite(captureMs(c)) ? way.at.get(c) ?? NaN : NaN)
   const leg = way.legs.find(({ from, to }) => from === a && to === b)
   return {
     distance: true, at,
     now: along(at(a), at(b), travel ?? (leg && leg.end > leg.start ? covered(leg, now) : t)),
     of(time) {
       const during = way.legs.find(({ start, end }) => start <= time && time < end)
-      if (during) return way.km.get(during.from)! + during.km * covered(during, time)
+      if (during) return start(during) + (during.jump ? way.gap : during.km) * covered(during, time)
       return at(all.clips.filter((c) => captureMs(c) <= time).at(-1) ?? all.clips[0])
     },
-    along: ({ from, km, times }) => times.map((_, k) => way.km.get(from)! + (km * k) / (times.length - 1))
+    along: (leg) => leg.times.map((_, k) => start(leg) + (leg.km * k) / (leg.times.length - 1)),
+    jumps: way.inside.filter((leg) => leg.jump).map((leg) => ({ from: start(leg), to: start(leg) + way.gap, km: leg.jump })),
+    km: way.km,
+    after(km) {
+      for (const leg of way.inside) {
+        if (leg.km && km <= leg.km + 1e-9) return start(leg) + km
+        km -= leg.km
+      }
+      return at(shown.at(-1)!)
+    }
   }
 }
 
 // Round distances from the first shot of the trip or day.
-function kilometres(start: number, min: number, max: number, x: (v: number) => number, width = RIGHT - LEFT): Label[] {
+function kilometres(axis: Axis, min: number, max: number, x: (v: number) => number, width = RIGHT - LEFT): Label[] {
   const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
     .find((s) => (s / (max - min)) * width >= 170)
   const items: Label[] = []
   if (!step) return items
-  for (let n = 0; start + n * step <= max + 1e-9; n++)
-    items.push({ x: x(start + n * step), text: +(n * step).toFixed(1) + ' km' })
+  for (let n = 0; n * step <= axis.km + 1e-9; n++)
+    items.push({ x: x(axis.after(n * step)), text: +(n * step).toFixed(1) + ' km' })
   return items
 }
 
+// How far the jumps lead, above the dashed line and clear of the clock below.
+function jumpLabels(g: CanvasRenderingContext2D, axis: Axis, x: (v: number) => number, y: (at: number) => number = () => LINE - 23) {
+  g.textAlign = 'center'
+  g.font = '500 23px -apple-system,sans-serif'
+  g.fillStyle = PALE
+  for (const { from, to, km } of axis.jumps)
+    if (x(to) - x(from) > 115) g.fillText('→ ' + kmText(km), (x(from) + x(to)) / 2, y(from))
+}
+
+// The base line, dashed where the trip jumps to another place.
+function railLine(g: CanvasRenderingContext2D, axis: Axis, x: (v: number) => number, from: number, to: number, color: string, width: number, y = LINE) {
+  const piece = (a: number, b: number, dashed: boolean) => {
+    b = Math.min(b, to)
+    if (!(b > a)) return
+    g.lineCap = 'round'
+    g.lineWidth = width
+    g.strokeStyle = color
+    if (dashed) g.setLineDash(DASH)
+    g.beginPath()
+    g.moveTo(a, y)
+    g.lineTo(b, y)
+    g.stroke()
+    if (dashed) g.setLineDash([])
+  }
+  let done = from
+  for (const jump of axis.jumps) {
+    piece(done, x(jump.from), false)
+    piece(x(jump.from), x(jump.to), true)
+    done = x(jump.to)
+  }
+  piece(done, to, false)
+}
+
 export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number, text: string, travel?: number) {
-  const all = trip(), { days, dates } = all, axis = axisOf(all, a, b, t, travel)
+  const all = trip(), { days, dates } = all
   let style = timelineStyle()
-  if (style === 'altitude') return drawAltitude(g, all, axis, a, b, t, text)
+  const today = shotDay(t < 0.5 ? a : b), own = days.find(({ day }) => day === today)?.clips ?? []
+  if (style === 'altitude') return drawAltitude(g, all, axisOf(all, own, RIGHT - DAY, a, b, t, travel), a, b, t, text)
   // One day has nothing to compare, and very many days leave no room.
   if (days.length < 2 || (style === 'days' && days.length > 60)) if (style !== 'line') style = 'time'
+  const axis = style === 'day' ? axisOf(all, own, RIGHT - DAY, a, b, t, travel) : axisOf(all, all.clips, RIGHT - LEFT, a, b, t, travel)
   const places = all.clips.map(axis.at), min = places[0] ?? NaN, max = places.at(-1) ?? NaN, now = axis.now
   const x = (v: number) => (max === min ? (LEFT + RIGHT) / 2 : mix(LEFT, RIGHT, (v - min) / (max - min)))
 
@@ -222,12 +281,13 @@ export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number
 
   const head = x(now), valid = Number.isFinite(now)
   const lines = dates.slice(1).map(({ from }) => x(axis.of(from))).filter((at, i, xs) => !i || at - xs[i - 1] >= 14)
-  stroke(g, LEFT, RIGHT, TRACK, 4)
-  if (valid) stroke(g, LEFT, head, GOLD, 4)
+  railLine(g, axis, x, LEFT, RIGHT, TRACK, 4)
+  if (valid) railLine(g, axis, x, LEFT, head, GOLD, 4)
+  jumpLabels(g, axis, x)
   if (style === 'line') {
     for (const at of lines) stroke(g, at, at + 0.1, at <= head ? GOLD : AHEAD, 14)
     if (valid) marker(g, head)
-    labels(g, !(max > min) ? [] : axis.distance ? [{ x: LEFT, text: '0 km' }, { x: RIGHT, text: kmText(max - min) }]
+    labels(g, !(max > min) ? [] : axis.distance ? [{ x: LEFT, text: '0 km' }, { x: RIGHT, text: kmText(axis.km) }]
       : [{ x: LEFT, text: stampFull(min) }, { x: RIGHT, text: stampFull(max) }],
       { x: (LEFT + RIGHT) / 2, text })
     return
@@ -242,9 +302,9 @@ export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number
   }
   shotMarks(g, places.map(x), valid ? head : -Infinity)
   if (valid) marker(g, head)
-  const today = valid && !axis.distance ? wallTime(now).slice(0, 10) : ''
-  labels(g, axis.distance ? kilometres(min, min, max, x) : dates.length < 2 ? hours(min, max, x) : dates.map(({ from, day }, i) => ({
-    x: (x(from) + x(dates[i + 1]?.from ?? max)) / 2, text: short(day), now: day === today
+  const date = valid && !axis.distance ? wallTime(now).slice(0, 10) : ''
+  labels(g, axis.distance ? kilometres(axis, min, max, x) : dates.length < 2 ? hours(min, max, x) : dates.map(({ from, day }, i) => ({
+    x: (x(from) + x(dates[i + 1]?.from ?? max)) / 2, text: short(day), now: day === date
   })), { x: head, text: valid ? text : '' })
 }
 
@@ -278,7 +338,7 @@ function drawDays(g: CanvasRenderingContext2D, { days }: Trip, a: Clip, b: Clip,
 
 // The current day on its own, from morning to midnight.
 function drawDay(g: CanvasRenderingContext2D, { days }: Trip, axis: Axis, a: Clip, b: Clip, t: number, text: string) {
-  const c = t < 0.5 ? a : b, day = shotDay(c), from = 480
+  const c = t < 0.5 ? a : b, day = shotDay(c), from = DAY
   g.textAlign = 'left'
   if (!day) return labels(g, [], undefined)
   const zone = zoneFor(c), midnight = possibleTimes(day + 'T00:00:00', zone)[0] ?? captureMs(c)
@@ -294,11 +354,12 @@ function drawDay(g: CanvasRenderingContext2D, { days }: Trip, axis: Axis, a: Cli
     t < 0.5 ? mix(x(axis.at(a)), RIGHT, 2 * t) : mix(from, x(axis.at(b)), 2 * t - 1)
 
   dayTitle(g, days, day, LINE, LABELS)
-  stroke(g, from, RIGHT, TRACK, 4)
-  stroke(g, from, head, GOLD, 4)
+  railLine(g, axis, x, from, RIGHT, TRACK, 4)
+  railLine(g, axis, x, from, head, GOLD, 4)
+  jumpLabels(g, axis, x)
   shotMarks(g, places.map(x), head)
   marker(g, head)
-  const items = axis.distance ? kilometres(first, first, last, x, RIGHT - from) : []
+  const items = axis.distance ? kilometres(axis, first, last, x, RIGHT - from) : []
   if (!axis.distance) for (let hour = Math.ceil(open / 6) * 6; hour <= close; hour += 6)
     items.push({ x: mix(from, RIGHT, (hour - open) / (close - open)), text: String(hour % 24).padStart(2, '0') + ':00' })
   // The date already stands on the left, so the marker needs only the time.
@@ -329,7 +390,7 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, axis: Axis, a: Cli
   g.beginPath()
   g.roundRect(60, 856, 1800, 180, 22)
   g.fill()
-  const c = t < 0.5 ? a : b, day = shotDay(c), from = 480
+  const c = t < 0.5 ? a : b, day = shotDay(c), from = DAY
   if (!day) return
   const shots = all.days.find((one) => one.day === day)!.clips.map(axis.at)
   // A day with one shot still needs some room around it.
@@ -360,20 +421,39 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, axis: Axis, a: Cli
   const head = !other || same ? x(now) : t < 0.5 ? mix(x(axis.at(a)), RIGHT, 2 * t) : mix(from, x(axis.at(b)), 2 * t - 1)
   const track = same && a !== b ? tracks.find(({ leg }) => leg.from === a && leg.to === b) : undefined
   const height = !same || a === b ? ends.get(c) : track ? valueAt(track.times, track.heights, now) : undefined
-  const rise = height != null || !same ? y(height) : mix(y(ends.get(a)), y(ends.get(b)), t)
+  // Cross an untracked stretch in a straight line from one height to the other.
+  const start = axis.at(a), share = axis.at(b) > start ? (now - start) / (axis.at(b) - start) : t
+  const rise = height != null || !same ? y(height) : mix(y(ends.get(a)), y(ends.get(b)), share)
 
   g.lineCap = 'round'
   g.lineJoin = 'round'
-  const line = (to: number, color: string) => {
-    g.lineWidth = 3
-    g.strokeStyle = color
-    g.beginPath()
-    g.moveTo(from, BASE)
-    g.lineTo(to, BASE)
-    g.stroke()
+  railLine(g, axis, x, from, RIGHT, TRACK, 3, BASE)
+  railLine(g, axis, x, from, Math.min(head, RIGHT), GOLD, 3, BASE)
+  // The ground is unknown there, so only hint at the way across.
+  const across = (until: number, color: string) => {
+    for (const leg of legs()) {
+      if (heightsOf(leg) || shotDay(leg.from) !== day || shotDay(leg.to) !== day) continue
+      const one = ends.get(leg.from), two = ends.get(leg.to), left = x(axis.at(leg.from)), right = x(axis.at(leg.to))
+      const to = Math.min(until, right)
+      if (one == null || two == null || !(to > left)) continue
+      g.lineWidth = 4
+      g.strokeStyle = color
+      g.setLineDash(DASH)
+      g.beginPath()
+      g.moveTo(left, y(one))
+      g.lineTo(to, mix(y(one), y(two), (to - left) / (right - left)))
+      g.stroke()
+      g.setLineDash([])
+    }
   }
-  line(RIGHT, TRACK)
-  if (head > from) line(Math.min(head, RIGHT), GOLD)
+  across(RIGHT, AHEAD)
+  across(head, GOLD)
+  jumpLabels(g, axis, x, (at) => {
+    const leg = legs().find(({ jump, from }) => jump && axis.at(from) === at)
+    const middle = (y(ends.get(leg?.from!)) + y(ends.get(leg?.to!))) / 2
+    // Above the line, unless it runs close to the top of the panel.
+    return middle > 905 ? middle - 26 : middle + 30
+  })
   const ground = (until: number, fill: string, edge: string) => {
     for (const { times, heights } of inside) {
       const part = crop(times, heights, -Infinity, until)
@@ -403,7 +483,7 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, axis: Axis, a: Cli
     g.font = '600 34px -apple-system,sans-serif'
     g.fillText(Math.round(height) + ' m', LEFT, LABELS - 14)
   }
-  labels(g, axis.distance ? kilometres(shots[0], open, close, x, RIGHT - from) : hours(open, close, x, RIGHT - from), { x: head, text: text.slice(-5) }, 1011)
+  labels(g, axis.distance ? kilometres(axis, open, close, x, RIGHT - from) : hours(open, close, x, RIGHT - from), { x: head, text: text.slice(-5) }, 1011)
 }
 
 // The part of a height line between two times, cut exactly at both.

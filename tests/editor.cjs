@@ -20,6 +20,7 @@ class Context {
   }
   moveTo() {}
   lineTo() {}
+  setLineDash() {}
   clearRect() {
     this.veil = this.text = undefined
     this.arcs = []

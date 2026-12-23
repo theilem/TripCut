@@ -286,12 +286,20 @@ test('the distance axis spaces shots by the way between them', async () => {
   }
 })
 
-test('hidden route lines add no distance, and a trip without a route keeps the time', async () => {
+test('hidden route lines get a gap of fixed width, and a trip without a route keeps the time', async () => {
   distance()
   element('timelineStyle').value = 'time'
   clips[1].routeLine = false
-  near(draw(1).x, 960, 1)
-  near(draw(2).x, draw(1).x)
+  // The jump takes 150 points. Both stretches of 2.2 km share the rest.
+  near(draw(1).x, 100 + 785, 1)
+  near(draw(2).x - draw(1).x, 150, 1e-6)
+  near(draw(3).x, 1820)
+  near(draw(1, 2, 0.5).x, draw(1).x + 75, 1e-6)
+  assert.ok(draw(0).texts.includes('→ 1.1 km'))
+  assert.ok(kms(draw(0)).includes('3 km'))
+  element('timelineStyle').value = 'line'
+  assert.ok(kms(draw(0)).includes('4.4 km'))
+  element('timelineStyle').value = 'time'
   for (const clip of clips) clip.routeLine = false
   const hidden = draw(1)
   near(hidden.x, 100 + 1720 / 12, 1)
@@ -318,4 +326,31 @@ test('on the distance axis the marker follows the pin', async () => {
   }
   // Without a map the marker stands where the route was at that time.
   near(draw(0, 1, 1 / 8).x, 480 + 0.9 * 1340, 12)
+})
+
+test('a jump within a day joins both heights with a dashed line', async () => {
+  const lon = clips[0].gps[1]
+  clips.splice(0, clips.length, shot(0, '2026-08-02T10:00:00', [60, lon]), shot(1, '2026-08-02T11:00:00', [60.01, lon]),
+    shot(2, '2026-08-02T18:00:00', [62.04, lon]), shot(3, '2026-08-02T19:00:00', [62.02, lon]))
+  clips[1].routeLine = false
+  for (const axis of ['distance', 'time']) {
+    distance()
+    element('timelineAxis').value = axis
+    await loadAltitude()
+    const g = new Context(), dashed = [], texts = []
+    let dash = false, from
+    g.setLineDash = (pattern) => { dash = pattern.length > 0 }
+    g.moveTo = (x, y) => { from = [x, y] }
+    g.lineTo = (x, y) => { if (dash) dashed.push([from, [x, y]]) }
+    g.fillText = (text) => texts.push(text)
+    drawTime(g, { c: clips[0] }, { c: clips[0] }, 0)
+    const [one, two] = [draw(1), draw(2)]
+    assert.ok(dashed.some(([a, b]) => Math.hypot(a[0] - one.x, a[1] - one.y, b[0] - two.x, b[1] - two.y) < 1e-6), axis)
+    // The marker crosses on that line, and no height is claimed on the way.
+    const half = draw(1, 2, 0.5)
+    near(half.x, (one.x + two.x) / 2, 1e-6)
+    near(half.y, (one.y + two.y) / 2, 1e-6)
+    assert.equal(half.metres, undefined)
+    assert.equal(texts.includes('→ 226 km'), axis === 'distance')
+  }
 })

@@ -12,6 +12,8 @@ export interface Leg {
   tracked: boolean
   // Length of the route. Zero where neither the map nor the altitude follows it.
   km: number
+  // The straight distance of a stretch that nothing follows, such as a hidden drive.
+  jump: number
   start: number
   end: number
   // Times and positions of the heights, evenly spaced along the route.
@@ -68,6 +70,7 @@ function build(): Leg[] {
     }
     return {
       from, to, start, end, points, zoom, tracked, km: travelled,
+      jump: tracked || link.visible || link.km < 0.1 ? 0 : link.km,
       times: shares.map((t) => clock(t * length)),
       key: zoom + JSON.stringify(points)
     }
