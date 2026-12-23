@@ -191,3 +191,18 @@ test('height lines are cut exactly at both times', () => {
   assert.deepEqual(crop([0, 10, 20], [0, 100, 0], 5, 15), { times: [5, 10, 15], heights: [50, 100, 50] })
   assert.deepEqual(crop([0, 10], [0, 100], 20, 30).times, [])
 })
+
+test('a loop is sampled along its whole route', async () => {
+  const lon = clips[0].gps[1]
+  clips.splice(1, clips.length, shot(1, '2026-08-02T14:00:00', [60.001, lon]))
+  // Points placed by hand lead 5 km north and back. A point per hour keeps its time.
+  for (const [hour, lat] of [[11, 60.02], [12, 60.04], [13, 60.02]])
+    routeFixes.push({ manual: true, date: `2026-08-02T${hour}:00:00`, gps: [lat, lon + (hour - 12) * 0.002] })
+  const [leg] = legs()
+  assert.ok(leg.points.length > 150, String(leg.points.length))
+  await loadAltitude()
+  near(Math.max(...heightsOf(leg)), 400, 5)
+  near(parseInt(draw(0, 1, 0.25).metres), 200, 5)
+  near(parseInt(draw(0, 1, 0.5).metres), 400, 5)
+  near(parseInt(draw(0, 1, 0.75).metres), 200, 5)
+})

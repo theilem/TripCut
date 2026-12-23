@@ -1,5 +1,6 @@
 import { captureMs } from './dates'
 import { $, clips, mix, post, routeFixes, routeGapKm } from './core'
+import { unprojectLocation } from './location'
 import { atDistance, routeModel } from './map'
 import type { Clip, Point, Route } from './types'
 
@@ -46,14 +47,17 @@ function build(): Leg[] {
   return links.map((link, i) => {
     const from = stops[i], to = stops[i + 1], line = lines[i]
     const start = captureMs(from), end = captureMs(to), length = line.at(-1)!.s
-    const count = Math.min(160, Math.max(8, Math.round(link.km * 20)))
+    // A route can be far longer than the straight line, or end where it started.
+    const latitude = unprojectLocation([box.x + line[0].p[0] * unit, box.y + line[0].p[1] * unit])[0]
+    const km = Math.max(link.km, length * unit * 40075 * Math.cos((latitude * Math.PI) / 180))
+    const count = Math.min(400, Math.max(8, Math.round(km * 20)))
     const clock = timeAlong(line, start, end, extras)
     const shares = Array.from({ length: count + 1 }, (_, k) => k / count)
     const points = shares.map((t) => atDistance(line, t)).map<Point>(([x, y]) => [
       round((((box.x + x * unit) % 1) + 1) % 1), round(box.y + y * unit)
     ])
     // Long journeys need fewer, wider tiles between their two exact ends.
-    const zoom = link.km > 800 ? 6 : link.km > 100 ? 9 : DETAIL
+    const zoom = km > 800 ? 6 : km > 100 ? 9 : DETAIL
     return {
       from, to, start, end, points, zoom,
       tracked: end > start && (from.altitudeLine ?? link.visible),
