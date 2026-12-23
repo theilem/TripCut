@@ -95,6 +95,8 @@ async function refresh(previousMap: Scene | null = null) {
   edit()
   $('curveRow').hidden = !mode()
   $('timelineStyleRow').hidden = !$('progress').checked
+  // Equal segments per day have no axis.
+  $('timelineAxisRow').hidden = !$('progress').checked || $('timelineStyle').value === 'days'
   configureAltitude(clips[editorState.current])
   configureGPSCheck(clips[editorState.current])
 
@@ -305,7 +307,7 @@ function initEditor() {
     if (e.dataTransfer?.files.length) add([...e.dataTransfer.files], true)
     else msg('No photo received. Drag the picture from the Photos library grid.')
   }
-  for (let id of ['dates', 'progress', 'timelineStyle', 'chapters', 'chapterTitles', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
+  for (let id of ['dates', 'progress', 'timelineStyle', 'timelineAxis', 'chapters', 'chapterTitles', 'seconds', 'locationMode', 'curve', 'hideLongLinks'])
     $(id).onchange = () => refresh()
   $('remove').onclick = removeClip
   initChapters(refresh)

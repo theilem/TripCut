@@ -156,7 +156,7 @@ beforeEach(() => {
   element('progress').checked = true
   element('chapters').checked = false
   element('chapterTitles').checked = true
-  element('timelineStyle').value = 'time'
+  element('timelineStyle').value = element('timelineAxis').value = 'time'
   element('endFade').value = '0'
   element('rendered').checked = false
   element('curve').checked = true

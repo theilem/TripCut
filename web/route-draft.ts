@@ -1,7 +1,6 @@
 import { captureKey, captureMs, sourceZone, tripZone, wallTime } from './dates'
-import { distanceKm } from './gps-check'
 import { captureOrder, insertDated } from './route-plan'
-import { clipGPS } from './location'
+import { clipGPS, distanceKm } from './location'
 import type { Candidate } from './triage'
 import type { Clip, GPS, RouteFix } from './types'
 

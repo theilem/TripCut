@@ -249,3 +249,73 @@ test('neither the pin nor the marker moves faster than twice its even speed', ()
   }
   assert.deepEqual(advance([marks[0], marks[3]], 0.3), { travel: 0.3, clock: 0.3 })
 })
+
+const distance = () => { element('timelineAxis').value = 'distance'; element('curve').checked = false }
+const kms = ({ texts }) => texts.filter((text) => text.endsWith(' km'))
+
+test('the distance axis spaces shots by the way between them', async () => {
+  distance()
+  // North 2.2 km, back 1.1 km and on 2.2 km on the next day.
+  await loadAltitude()
+  assert.deepEqual(legs().map((leg) => +leg.km.toFixed(1)), [2.2, 1.1, 2.2])
+  element('timelineStyle').value = 'time'
+  for (const [i, share] of [0, 0.4, 0.6, 1].entries()) near(draw(i).x, 100 + 1720 * share, 1)
+  // The date at the marker takes the place of 2 km.
+  assert.deepEqual(kms(draw(1)), ['0 km', '1 km', '3 km', '4 km', '5 km'])
+  element('timelineStyle').value = 'line'
+  assert.deepEqual(kms(draw(1)), ['0 km', '5.6 km'])
+  // Views of one day start at its first shot.
+  for (const style of ['day', 'altitude']) {
+    element('timelineStyle').value = style
+    for (const [i, share] of [0, 2 / 3, 1].entries()) near(draw(i).x, 480 + 1340 * share, 1)
+    near(draw(3).x, 1150, 1)
+  }
+  near(parseInt(draw(0, 1, 0.5).metres), 100, 6)
+  for (const style of ['time', 'line', 'day', 'altitude']) {
+    element('timelineStyle').value = style
+    for (const i of [0, 1, 2]) {
+      let last = draw(i)
+      for (let n = 0; n <= 60; n++) {
+        const next = draw(i, i + 1, n / 60)
+        if (!(i === 2 && n === 30 && ['day', 'altitude'].includes(style)))
+          assert.ok(Math.abs(next.x - last.x) < 60, `${style} cut ${i} step ${n}`)
+        last = next
+      }
+      near(last.x, draw(i + 1).x)
+    }
+  }
+})
+
+test('hidden route lines add no distance, and a trip without a route keeps the time', async () => {
+  distance()
+  element('timelineStyle').value = 'time'
+  clips[1].routeLine = false
+  near(draw(1).x, 960, 1)
+  near(draw(2).x, draw(1).x)
+  for (const clip of clips) clip.routeLine = false
+  const hidden = draw(1)
+  near(hidden.x, 100 + 1720 / 12, 1)
+  assert.deepEqual(kms(hidden), [])
+  for (const clip of clips) clip.gps = null
+  near(draw(1).x, hidden.x)
+})
+
+test('on the distance axis the marker follows the pin', async () => {
+  const { routeModel, cameraAt, sceneLayout } = require('../build/map')
+  const lon = clips[0].gps[1]
+  clips.splice(0, clips.length, shot(0, '2026-08-02T10:00:00', [60, lon]), shot(1, '2026-08-02T18:00:00', [60.04, lon]))
+  routeFixes.push({ date: '2026-08-02T11:00:00', gps: [60.036, lon] })
+  distance()
+  await loadAltitude()
+  const model = routeModel(clips, routeFixes), [a, b] = [0, 1].map((i) => sceneLayout(i, model))
+  for (let n = 0; n <= 20; n++) {
+    const g = new Context(), texts = []
+    g.fillText = (text) => texts.push(text)
+    drawTime(g, a, b, n / 20)
+    const { travel } = cameraAt(a, b, n / 20)
+    near(g.arcs.find(({ radius }) => radius === 14).x, 480 + travel * 1340, 1)
+    near(parseInt(texts.find((text) => / m$/.test(text))), travel * 400, 6)
+  }
+  // Without a map the marker stands where the route was at that time.
+  near(draw(0, 1, 1 / 8).x, 480 + 0.9 * 1340, 12)
+})

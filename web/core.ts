@@ -114,6 +114,7 @@ interface Controls {
   dates: HTMLInputElement
   chapters: HTMLInputElement
   timelineStyle: HTMLSelectElement
+  timelineAxis: HTMLSelectElement
   chapterStyle: HTMLSelectElement
   chapterTitle: HTMLInputElement
   chapterFade: HTMLInputElement

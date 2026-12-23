@@ -2,7 +2,7 @@ import { tripZone, sourceZone, zoneFor } from './dates'
 import type { Scene, Report } from './types'
 import { paintMap, prepareCut, atlas, scene, mapMove } from './map'
 import { drawTime } from './timeline'
-import { timelineStyle } from './capture-bar'
+import { byDistance, timelineStyle } from './capture-bar'
 import { loadAltitude, showsAltitude } from './altitude'
 import { chapterFrames, endSoundFade, chapterPlan, chapterVeil, drawShade, drawTitle, type Veil } from './chapters'
 import {
@@ -149,6 +149,7 @@ async function renderMovie(preview: boolean, start = 0, report: Report | null = 
     $('dates').checked,
     $('progress').checked,
     timelineStyle(),
+    byDistance(),
     currentSong()
   ])
   if (preview && previewFiles.has(key)) return previewFiles.get(key)!

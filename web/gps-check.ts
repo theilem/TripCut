@@ -1,6 +1,6 @@
 import { captureMs } from './dates'
 import { $, clips, mode, routeFixes } from './core'
-import { clipGPS } from './location'
+import { clipGPS, distanceKm } from './location'
 import { showsAltitude } from './altitude'
 import type { Clip, GPS, RouteFix } from './types'
 
@@ -12,13 +12,6 @@ export interface Doubt { km: number; minutes: number; other?: Clip; unsure: bool
 
 const NOISE = 0.3 // Kilometres two readings of the same place may differ.
 const SLOW = 15 // Average speed on foot or while staying around, in km/h.
-
-export function distanceKm([a, b]: GPS, [c, d]: GPS) {
-  const rad = Math.PI / 180
-  const h = Math.sin(((c - a) * rad) / 2) ** 2 +
-    Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(((d - b) * rad) / 2) ** 2
-  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
-}
 
 function leg(a: Stop, b: Stop): Leg {
   const km = distanceKm(a.at, b.at), hours = (b.time - a.time) / 3600000

@@ -111,4 +111,14 @@ test('the style is saved, restored and part of the preview cache', async () => {
   assert.equal(element('timelineStyle').value, 'time')
   setMovie(movie)
   assert.equal(element('timelineStyle').value, 'days')
+  // Equal days have no axis, but the choice stays for other styles.
+  element('timelineAxis').value = 'distance'
+  assert.equal(saved().timelineAxis, 'distance')
+  setMovie(movie)
+  assert.equal(element('timelineAxis').value, 'time')
+  setMovie({ ...movie, timelineStyle: undefined, timelineAxis: 'distance' })
+  assert.equal(saved().timelineAxis, 'distance')
+  posts.clear()
+  await renderMovie(true)
+  assert.ok(posts.size > 0)
 })

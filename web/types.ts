@@ -93,6 +93,8 @@ export type TimelineStyle = 'time' | 'days' | 'day' | 'line' | 'altitude'
 export interface Movie {
   // Missing means 'time'.
   timelineStyle?: TimelineStyle
+  // Missing means time.
+  timelineAxis?: 'distance'
   // Missing in projects made before chapters, which stay unchanged.
   chapters?: boolean
   chapterFade?: number

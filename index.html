@@ -252,6 +252,13 @@
             <option value="line">Simple line</option>
             <option value="altitude">Altitude</option>
           </select></label>
+        <div id="timelineAxisRow">
+          <label>Horizontal axis<select id="timelineAxis" aria-describedby="timelineAxisHint">
+            <option value="time">Time</option>
+            <option value="distance">Distance</option>
+          </select></label>
+          <small id="timelineAxisHint">Distance follows the route. Stretches without a route line do not count.</small>
+        </div>
         <small id="altitudeHint" hidden>Ground height along your route, from Mapzen Terrain Tiles. TripCut requests the map areas you crossed and keeps them on this Mac. Turn it off for single stretches under Map.</small>
         <label><input type="checkbox" id="chapters" /> Chapters for new days</label>
         <small>Fades to black between days. Edit a chapter under Clip on the first clip of the day.</small>

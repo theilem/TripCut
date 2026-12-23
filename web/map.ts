@@ -199,9 +199,10 @@ export function advance(marks: Mark[], t: number) {
   return { travel: 1, clock: 1 }
 }
 
-// The share of the time between two clips that has passed at a point of their cut.
-export function clockAt(a: Scene, b: Scene, t: number) {
-  return a.m && a.cam && b.cam && a.stop !== b.stop ? cameraAt(a, b, t).clock : t
+// The shares of the time and of the way between two clips that have passed at a
+// point of their cut. Without a map only the time is known.
+export function progressAt(a: Scene, b: Scene, t: number): { clock: number; travel?: number } {
+  return a.m && a.cam && b.cam && a.stop !== b.stop ? cameraAt(a, b, t) : { clock: t }
 }
 
 // Move at a steady speed between two points with a known time.

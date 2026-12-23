@@ -1,7 +1,7 @@
 import { captureMs, displayDate, possibleTimes, tripZone, wallTime, zoneFor } from './dates'
 import { $, clamp, clips, mix } from './core'
 import { shotDay } from './chapters'
-import { heightsOf, legs } from './altitude'
+import { heightsOf, legs, type Leg } from './altitude'
 import type { Clip, TimelineStyle } from './types'
 
 // The capture timeline inside the movie. Every style reads the same trip and
@@ -11,16 +11,19 @@ const GOLD = '#ffc16d', AHEAD = '#a9bfbc', TRACK = '#5f7c79', PALE = '#d5e5e2', 
 const MERGE = 24 // Shots closer together than this share one mark.
 const HOUR = 3600000
 
-interface Day { day: string; shots: number[] }
+interface Day { day: string; shots: number[]; clips: Clip[] }
 interface Trip {
   min: number
   max: number
-  times: number[]
+  // Dated clips in capture order.
+  clips: Clip[]
   days: Day[]
   dates: { from: number; day: string }[]
 }
 
 export const timelineStyle = (): TimelineStyle => ($('timelineStyle').value || 'time') as TimelineStyle
+
+export const byDistance = () => $('timelineAxis').value === 'distance'
 
 const nextDay = (day: string) => new Date(Date.parse(day) + 24 * HOUR).toISOString().slice(0, 10)
 const between = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / (24 * HOUR))
@@ -31,24 +34,26 @@ let known: { key: string; trip: Trip } | undefined
 export function trip(): Trip {
   const dated = clips.map((c) => ({ v: captureMs(c), zone: zoneFor(c), c })).filter(({ v }) => Number.isFinite(v))
   const key = tripZone + '|' + dated.map(({ v, zone }) => v + zone).join()
-  if (known?.key === key) return known.trip
   dated.sort((a, b) => a.v - b.v)
-  const times = dated.map(({ v }) => v)
-  const min = times[0] ?? NaN, max = times.at(-1) ?? NaN
-  const shots = new Map<string, number[]>()
-  for (const { v, c } of dated) {
+  if (known?.key === key && known.trip.clips.every((c, i) => c === dated[i].c)) return known.trip
+  const min = dated[0]?.v ?? NaN, max = dated.at(-1)?.v ?? NaN
+  const shots = new Map<string, Clip[]>()
+  for (const { c } of dated) {
     const day = shotDay(c)
-    shots.set(day, [...(shots.get(day) ?? []), v])
+    shots.set(day, [...(shots.get(day) ?? []), c])
   }
   const found = [...shots.keys()].sort()
   // Keep days without shots, unless the trip is spread over months.
   const all: string[] = []
   if (found.length && between(found[0], found.at(-1)!) < 31)
     for (let day = found[0]; day <= found.at(-1)!; day = nextDay(day)) all.push(day)
-  const days = (all.length ? all : found).map((day) => ({ day, shots: shots.get(day) ?? [] }))
+  const days = (all.length ? all : found).map((day) => {
+    const own = shots.get(day) ?? []
+    return { day, clips: own, shots: own.map(captureMs) }
+  })
 
   const dates: Trip['dates'] = []
-  if (times.length) {
+  if (dated.length) {
     const last = wallTime(max).slice(0, 10)
     let day = wallTime(min).slice(0, 10)
     dates.push({ from: min, day })
@@ -58,7 +63,7 @@ export function trip(): Trip {
       if (from != null && from <= max) dates.push({ from, day })
     }
   }
-  known = { key, trip: { min, max, times, days, dates } }
+  known = { key, trip: { min, max, clips: dated.map(({ c }) => c), days, dates } }
   return known.trip
 }
 
@@ -122,7 +127,7 @@ function labels(g: CanvasRenderingContext2D, items: Label[], stamp?: { x: number
 }
 
 // Round clock times for a trip within one day.
-function hours({ min, max }: Trip, x: (v: number) => number, width = RIGHT - LEFT): Label[] {
+function hours(min: number, max: number, x: (v: number) => number, width = RIGHT - LEFT): Label[] {
   const step = [5, 10, 15, 30, 60, 120, 180, 360, 720].map((m) => m * 60000)
     .find((s) => (s / (max - min)) * width >= 170)
   const items: Label[] = []
@@ -137,13 +142,75 @@ function hours({ min, max }: Trip, x: (v: number) => number, width = RIGHT - LEF
 const along = (a: number, b: number, t: number) =>
   Number.isFinite(a + b) ? mix(a, b, t) : t < 0.5 ? a : b
 
-export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number, text: string) {
-  const all = trip(), { min, max, times, days, dates } = all
+// Positions on the horizontal axis, as capture times or as kilometres travelled.
+interface Axis {
+  distance: boolean
+  at(c: Clip): number
+  now: number
+  // The position at a time between clips.
+  of(time: number): number
+  // Positions of the heights along a leg.
+  along(leg: Leg): number[]
+}
+
+let route: { legs: Leg[]; trip: Trip; km: Map<Clip, number>; total: number } | undefined
+function travelled(all: Trip) {
+  const now = legs()
+  if (route?.legs === now && route.trip === all) return route
+  const km = new Map<Clip, number>(), byStart = new Map(now.map((leg) => [leg.from, leg]))
+  let total = 0
+  for (const c of clips) {
+    km.set(c, total)
+    total += byStart.get(c)?.km ?? 0
+  }
+  return (route = { legs: now, trip: all, km, total })
+}
+
+// The share of a leg that was covered at a time.
+function covered({ times }: Leg, time: number) {
+  let k = 1
+  while (k < times.length - 1 && times[k] < time) k++
+  const width = times[k] - times[k - 1]
+  return (k - 1 + (width > 0 ? clamp((time - times[k - 1]) / width, 0, 1) : 1)) / (times.length - 1)
+}
+
+function axisOf(all: Trip, a: Clip, b: Clip, t: number, travel?: number): Axis {
+  const va = captureMs(a), vb = captureMs(b), now = along(va, vb, t)
+  const way = byDistance() && timelineStyle() !== 'days' ? travelled(all) : undefined
+  // Without a route there is no distance to show.
+  if (!way?.total) return { distance: false, at: captureMs, now, of: (v) => v, along: (leg) => leg.times }
+  const at = (c: Clip) => (Number.isFinite(captureMs(c)) ? way.km.get(c) ?? NaN : NaN)
+  const leg = way.legs.find(({ from, to }) => from === a && to === b)
+  return {
+    distance: true, at,
+    now: along(at(a), at(b), travel ?? (leg && leg.end > leg.start ? covered(leg, now) : t)),
+    of(time) {
+      const during = way.legs.find(({ start, end }) => start <= time && time < end)
+      if (during) return way.km.get(during.from)! + during.km * covered(during, time)
+      return at(all.clips.filter((c) => captureMs(c) <= time).at(-1) ?? all.clips[0])
+    },
+    along: ({ from, km, times }) => times.map((_, k) => way.km.get(from)! + (km * k) / (times.length - 1))
+  }
+}
+
+// Round distances from the first shot of the trip or day.
+function kilometres(start: number, min: number, max: number, x: (v: number) => number, width = RIGHT - LEFT): Label[] {
+  const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
+    .find((s) => (s / (max - min)) * width >= 170)
+  const items: Label[] = []
+  if (!step) return items
+  for (let n = 0; start + n * step <= max + 1e-9; n++)
+    items.push({ x: x(start + n * step), text: +(n * step).toFixed(1) + ' km' })
+  return items
+}
+
+export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number, text: string, travel?: number) {
+  const all = trip(), { days, dates } = all, axis = axisOf(all, a, b, t, travel)
   let style = timelineStyle()
-  if (style === 'altitude') return drawAltitude(g, all, a, b, t, text)
+  if (style === 'altitude') return drawAltitude(g, all, axis, a, b, t, text)
   // One day has nothing to compare, and very many days leave no room.
   if (days.length < 2 || (style === 'days' && days.length > 60)) if (style !== 'line') style = 'time'
-  const va = captureMs(a), vb = captureMs(b), now = along(va, vb, t)
+  const places = all.clips.map(axis.at), min = places[0] ?? NaN, max = places.at(-1) ?? NaN, now = axis.now
   const x = (v: number) => (max === min ? (LEFT + RIGHT) / 2 : mix(LEFT, RIGHT, (v - min) / (max - min)))
 
   g.fillStyle = 'rgba(7,28,30,.82)'
@@ -151,16 +218,17 @@ export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number
   g.roundRect(60, 924, 1800, 112, 22)
   g.fill()
   if (style === 'days') return drawDays(g, all, a, b, t, text)
-  if (style === 'day') return drawDay(g, all, a, b, t, text)
+  if (style === 'day') return drawDay(g, all, axis, a, b, t, text)
 
   const head = x(now), valid = Number.isFinite(now)
-  const lines = dates.slice(1).map(({ from }) => x(from)).filter((at, i, xs) => !i || at - xs[i - 1] >= 14)
+  const lines = dates.slice(1).map(({ from }) => x(axis.of(from))).filter((at, i, xs) => !i || at - xs[i - 1] >= 14)
   stroke(g, LEFT, RIGHT, TRACK, 4)
   if (valid) stroke(g, LEFT, head, GOLD, 4)
   if (style === 'line') {
     for (const at of lines) stroke(g, at, at + 0.1, at <= head ? GOLD : AHEAD, 14)
     if (valid) marker(g, head)
-    labels(g, max > min ? [{ x: LEFT, text: stampFull(min) }, { x: RIGHT, text: stampFull(max) }] : [],
+    labels(g, !(max > min) ? [] : axis.distance ? [{ x: LEFT, text: '0 km' }, { x: RIGHT, text: kmText(max - min) }]
+      : [{ x: LEFT, text: stampFull(min) }, { x: RIGHT, text: stampFull(max) }],
       { x: (LEFT + RIGHT) / 2, text })
     return
   }
@@ -172,14 +240,15 @@ export function drawBar(g: CanvasRenderingContext2D, a: Clip, b: Clip, t: number
     g.lineTo(at, LINE + 19)
     g.stroke()
   }
-  shotMarks(g, times.map(x), valid ? head : -Infinity)
+  shotMarks(g, places.map(x), valid ? head : -Infinity)
   if (valid) marker(g, head)
-  const today = valid ? wallTime(now).slice(0, 10) : ''
-  labels(g, dates.length < 2 ? hours(all, x) : dates.map(({ from, day }, i) => ({
+  const today = valid && !axis.distance ? wallTime(now).slice(0, 10) : ''
+  labels(g, axis.distance ? kilometres(min, min, max, x) : dates.length < 2 ? hours(min, max, x) : dates.map(({ from, day }, i) => ({
     x: (x(from) + x(dates[i + 1]?.from ?? max)) / 2, text: short(day), now: day === today
   })), { x: head, text: valid ? text : '' })
 }
 
+const kmText = (km: number) => (km < 10 ? km.toFixed(1) : String(Math.round(km))) + ' km'
 const stampFull = (v: number) => displayDate(wallTime(v)) + ' ' + wallTime(v).slice(11, 16)
 
 // One equal segment per day, filled as its shots are shown.
@@ -208,27 +277,29 @@ function drawDays(g: CanvasRenderingContext2D, { days }: Trip, a: Clip, b: Clip,
 }
 
 // The current day on its own, from morning to midnight.
-function drawDay(g: CanvasRenderingContext2D, { days }: Trip, a: Clip, b: Clip, t: number, text: string) {
+function drawDay(g: CanvasRenderingContext2D, { days }: Trip, axis: Axis, a: Clip, b: Clip, t: number, text: string) {
   const c = t < 0.5 ? a : b, day = shotDay(c), from = 480
   g.textAlign = 'left'
   if (!day) return labels(g, [], undefined)
   const zone = zoneFor(c), midnight = possibleTimes(day + 'T00:00:00', zone)[0] ?? captureMs(c)
   const clock = (v: number) => (v - midnight) / HOUR
-  const shots = days.find((one) => one.day === day)?.shots ?? []
+  const own = days.find((one) => one.day === day)!, shots = own.shots, places = own.clips.map(axis.at)
   const open = Math.min(6, Math.floor(clock(shots[0]))), close = Math.max(24, Math.ceil(clock(shots.at(-1)!)))
-  const x = (v: number) => mix(from, RIGHT, (clock(v) - open) / (close - open))
+  const first = places[0], last = places.at(-1)!
+  const x = (v: number) => !axis.distance ? mix(from, RIGHT, (clock(v) - open) / (close - open))
+    : last > first ? mix(from, RIGHT, (v - first) / (last - first)) : (from + RIGHT) / 2
   // Between two days the marker leaves on the right and returns on the left.
   const other = shotDay(t < 0.5 ? b : a)
-  const head = !other ? x(captureMs(c)) : other === day ? x(along(captureMs(a), captureMs(b), t)) :
-    t < 0.5 ? mix(x(captureMs(a)), RIGHT, 2 * t) : mix(from, x(captureMs(b)), 2 * t - 1)
+  const head = !other ? x(axis.at(c)) : other === day ? x(axis.now) :
+    t < 0.5 ? mix(x(axis.at(a)), RIGHT, 2 * t) : mix(from, x(axis.at(b)), 2 * t - 1)
 
   dayTitle(g, days, day, LINE, LABELS)
   stroke(g, from, RIGHT, TRACK, 4)
   stroke(g, from, head, GOLD, 4)
-  shotMarks(g, shots.map(x), head)
+  shotMarks(g, places.map(x), head)
   marker(g, head)
-  const items: Label[] = []
-  for (let hour = Math.ceil(open / 6) * 6; hour <= close; hour += 6)
+  const items = axis.distance ? kilometres(first, first, last, x, RIGHT - from) : []
+  if (!axis.distance) for (let hour = Math.ceil(open / 6) * 6; hour <= close; hour += 6)
     items.push({ x: mix(from, RIGHT, (hour - open) / (close - open)), text: String(hour % 24).padStart(2, '0') + ':00' })
   // The date already stands on the left, so the marker needs only the time.
   labels(g, items, { x: head, text: text.slice(-5) })
@@ -253,26 +324,27 @@ function dayTitle(g: CanvasRenderingContext2D, days: Day[], day: string, top: nu
 
 // The ground along the current day's route, from its first to its last shot.
 const BASE = 978, PEAK = 884
-function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, t: number, text: string) {
+function drawAltitude(g: CanvasRenderingContext2D, all: Trip, axis: Axis, a: Clip, b: Clip, t: number, text: string) {
   g.fillStyle = 'rgba(7,28,30,.82)'
   g.beginPath()
   g.roundRect(60, 856, 1800, 180, 22)
   g.fill()
   const c = t < 0.5 ? a : b, day = shotDay(c), from = 480
   if (!day) return
-  const shots = all.days.find((one) => one.day === day)?.shots ?? []
+  const shots = all.days.find((one) => one.day === day)!.clips.map(axis.at)
   // A day with one shot still needs some room around it.
-  const spare = Math.max(0, 30 * 60000 - (shots.at(-1)! - shots[0])) / 2
+  const spare = Math.max(0, (axis.distance ? 0.5 : 30 * 60000) - (shots.at(-1)! - shots[0])) / 2
   const open = shots[0] - spare, close = shots.at(-1)! + spare
   const x = (v: number) => mix(from, RIGHT, (v - open) / (close - open))
 
-  const tracks: { times: number[]; heights: number[] }[] = [], ends = new Map<Clip, number>()
+  const tracks: { leg: Leg; times: number[]; heights: number[] }[] = [], ends = new Map<Clip, number>()
   for (const leg of legs()) {
     const heights = heightsOf(leg)
     if (!heights) continue
     ends.set(leg.from, heights[0])
     ends.set(leg.to, heights.at(-1)!)
-    if (leg.end > open && leg.start < close) tracks.push({ times: leg.times, heights })
+    const times = axis.along(leg)
+    if (times.at(-1)! > open && times[0] < close) tracks.push({ leg, times, heights })
   }
   const inside = tracks.map(({ times, heights }) => crop(times, heights, open, close))
   const known = inside.flatMap(({ heights }) => heights)
@@ -283,10 +355,10 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, 
   const span = Math.max(150, high - low)
   const y = (h?: number) => (h == null || !known.length ? BASE : BASE - 8 - ((h - low) / span) * (BASE - 8 - PEAK))
 
-  const va = captureMs(a), vb = captureMs(b), other = shotDay(t < 0.5 ? b : a)
-  const same = !!other && other === day, now = same ? along(va, vb, t) : captureMs(c)
-  const head = !other || same ? x(now) : t < 0.5 ? mix(x(va), RIGHT, 2 * t) : mix(from, x(vb), 2 * t - 1)
-  const track = same && a !== b ? tracks.find(({ times }) => times[0] === va && times.at(-1) === vb) : undefined
+  const other = shotDay(t < 0.5 ? b : a)
+  const same = !!other && other === day, now = same ? axis.now : axis.at(c)
+  const head = !other || same ? x(now) : t < 0.5 ? mix(x(axis.at(a)), RIGHT, 2 * t) : mix(from, x(axis.at(b)), 2 * t - 1)
+  const track = same && a !== b ? tracks.find(({ leg }) => leg.from === a && leg.to === b) : undefined
   const height = !same || a === b ? ends.get(c) : track ? valueAt(track.times, track.heights, now) : undefined
   const rise = height != null || !same ? y(height) : mix(y(ends.get(a)), y(ends.get(b)), t)
 
@@ -331,7 +403,7 @@ function drawAltitude(g: CanvasRenderingContext2D, all: Trip, a: Clip, b: Clip, 
     g.font = '600 34px -apple-system,sans-serif'
     g.fillText(Math.round(height) + ' m', LEFT, LABELS - 14)
   }
-  labels(g, hours({ ...all, min: open, max: close }, x, RIGHT - from), { x: head, text: text.slice(-5) }, 1011)
+  labels(g, axis.distance ? kilometres(shots[0], open, close, x, RIGHT - from) : hours(open, close, x, RIGHT - from), { x: head, text: text.slice(-5) }, 1011)
 }
 
 // The part of a height line between two times, cut exactly at both.

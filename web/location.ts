@@ -49,3 +49,10 @@ export function unprojectLocation([x, y]: Point): GPS {
   const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI
   return [Math.max(-85, Math.min(85, lat)), (x - Math.floor(x)) * 360 - 180]
 }
+
+export function distanceKm([a, b]: GPS, [c, d]: GPS) {
+  const rad = Math.PI / 180
+  const h = Math.sin(((c - a) * rad) / 2) ** 2 +
+    Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(((d - b) * rad) / 2) ** 2
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
+}

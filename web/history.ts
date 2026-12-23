@@ -3,7 +3,7 @@ import { routeFixes, routeGapKm, autoZoomFactor, secs, $, mode, clips, editorSta
 import { gpsZones, sourceZone, fallbackZone, setZones, macZone, updateTripZone } from './dates'
 import { captureOrder } from './route-plan'
 import { currentSong, setSong } from './music'
-import { timelineStyle } from './capture-bar'
+import { byDistance, timelineStyle } from './capture-bar'
 import { dayChoices, defaultFade, endFade, setDayChoices } from './chapters'
 import { showPane, seekSource } from './clips'
 import { refresh, revealSelection } from './editor'
@@ -85,6 +85,7 @@ function editData(timeline = clips, fixes = routeFixes): Edit {
       curve: $('curve').checked,
       music: currentSong(),
       timelineStyle: timelineStyle() === 'time' ? undefined : timelineStyle(),
+      timelineAxis: byDistance() ? 'distance' : undefined,
       chapters: $('chapters').checked || undefined,
       chapterFade: $('chapters').checked ? +$('chapterFade').value || defaultFade : undefined,
       chapterTitles: $('chapterTitles').checked ? undefined : false,
@@ -227,6 +228,7 @@ function setMovie(opts: Movie, timeline = clips) {
   setDayChoices(opts.days)
   $('endFade').value = String(opts.endFade ?? 0)
   $('timelineStyle').value = opts.timelineStyle ?? 'time'
+  $('timelineAxis').value = opts.timelineAxis ?? 'time'
   $('chapterTitles').checked = opts.chapterTitles !== false
   $('chapterFade').value = String(opts.chapterFade ?? defaultFade)
   $('gpsZones').checked = gpsZones

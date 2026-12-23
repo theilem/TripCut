@@ -1,7 +1,7 @@
 import { captureMs as ms, displayDate, differingZone, tripZone, wallTime, zoneFor } from './dates'
 import type { Clip, RouteFix, Scene } from './types'
 import { clips, $, mix, clamp, stamp, editorState, ease, movie } from './core'
-import { atlas, clockAt } from './map'
+import { atlas, progressAt } from './map'
 import { drawBar } from './capture-bar'
 import { chapterPlan, playedLengths, type Chapter } from './chapters'
 import { showPane } from './clips'
@@ -30,14 +30,15 @@ function drawTime(g: CanvasRenderingContext2D, a: Scene, b: Scene, t: number) {
   if (!axis && !dates) return
   if (!clips.some((c) => Number.isFinite(ms(c)))) return
   // Show the moment at which the route reached the pin on the map.
-  t = clockAt(a, b, t)
+  const { clock, travel } = progressAt(a, b, t)
+  t = clock
   const va = ms(a.c),
     vb = ms(b.c),
     now = Number.isFinite(va + vb) ? mix(va, vb, t) : t < 0.5 ? va : vb
   const text = dates && Number.isFinite(now) ? stampAt(now, false, zoneFor(t < 0.5 ? a.c : b.c)) : ''
   g.save()
   g.textBaseline = 'middle'
-  if (axis) drawBar(g, a.c, b.c, t, text)
+  if (axis) drawBar(g, a.c, b.c, t, text, travel)
   else if (text) {
     g.font = '600 34px -apple-system,sans-serif'
     g.fillStyle = 'rgba(7,28,30,.82)'

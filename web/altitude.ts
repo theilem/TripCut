@@ -1,6 +1,6 @@
 import { captureMs } from './dates'
 import { $, clips, mix, post, routeFixes, routeGapKm } from './core'
-import { unprojectLocation } from './location'
+import { distanceKm, unprojectLocation } from './location'
 import { atDistance, routeModel } from './map'
 import type { Clip, Mark, Point } from './types'
 
@@ -10,6 +10,8 @@ export interface Leg {
   from: Clip
   to: Clip
   tracked: boolean
+  // Length of the route. Zero where neither the map nor the altitude follows it.
+  km: number
   start: number
   end: number
   // Times and positions of the heights, evenly spaced along the route.
@@ -58,9 +60,14 @@ function build(): Leg[] {
     ])
     // Long journeys need fewer, wider tiles between their two exact ends.
     const zoom = km > 800 ? 6 : km > 100 ? 9 : DETAIL
+    const tracked = end > start && (from.altitudeLine ?? link.visible)
+    let travelled = 0
+    if (tracked || link.visible) {
+      const path = line.map(({ p: [x, y] }) => unprojectLocation([box.x + x * unit, box.y + y * unit]))
+      for (let k = 1; k < path.length; k++) travelled += distanceKm(path[k - 1], path[k])
+    }
     return {
-      from, to, start, end, points, zoom,
-      tracked: end > start && (from.altitudeLine ?? link.visible),
+      from, to, start, end, points, zoom, tracked, km: travelled,
       times: shares.map((t) => clock(t * length)),
       key: zoom + JSON.stringify(points)
     }
