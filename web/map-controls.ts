@@ -1,13 +1,12 @@
 import { displayDate, localDate, tripZone, sourceZone, gpsZones } from './dates'
 import { adjustLocation } from './location-editor'
 import type { Clip, View, Point, Focus, ZoomEdit } from './types'
-import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp, ctx } from './core'
-import { configureClip, stopMotion, drawSource, showPane } from './clips'
-import { atlas, paintMap } from './map'
-import { refresh, changeClip } from './editor'
+import { routeFixes, routeGapKm, hasMapPosition, autoZoomFactor, editorState, $, mode, clips, movie, clamp } from './core'
+import { configureClip, stopMotion, showPane } from './clips'
+import { atlas } from './map'
+import { refresh, changeClip, paintStill } from './editor'
 import { opacityOf, sideFrames, transitionLimit } from './clip-settings'
 import { changed } from './projects'
-import { drawTime } from './timeline'
 
 const editingEnd = (c: Clip) => !!c?.mapEnd && editorState.endClip === c.id
 
@@ -189,9 +188,7 @@ function zoomPreview(z: number, edit: ZoomEdit, focus: Focus) {
   cam.x = x - cam.dx / z
   cam.y = y - cam.dy / z
   editorState.editScene = { ...a, cam }
-  drawSource(a.c)
-  paintMap(ctx, editorState.editScene, editorState.editScene, 0)
-  drawTime(ctx, editorState.editScene, editorState.editScene, 0)
+  paintStill(editorState.editScene)
   showPane('map')
   $('zoom').value = String(Math.log2(z))
   $('centerMode').textContent = mapOffset ? 'Custom center' : 'Following location'
@@ -217,9 +214,7 @@ function panMap(e: PointerEvent): Point | undefined {
   const dx = cam.dx + (e.clientX - d.x) / scale
   const dy = cam.dy + (e.clientY - d.y) / scale
   const live = { ...a, cam: { ...cam, dx, dy } }
-  drawSource(a.c)
-  paintMap(ctx, live, live, 0)
-  drawTime(ctx, live, live, 0)
+  paintStill(live)
   return [dx, dy]
 }
 
@@ -229,9 +224,7 @@ function cancelMapDrag() {
   editorState.mapDrag = null
   screenCanvas.style.cursor = ''
   if (screenCanvas.hasPointerCapture(id)) screenCanvas.releasePointerCapture(id)
-  drawSource(a.c)
-  paintMap(ctx, a, a, 0)
-  drawTime(ctx, a, a, 0)
+  paintStill(a)
 }
 
 function initMapControls() {

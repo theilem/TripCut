@@ -70,17 +70,22 @@ function edit() {
   for (const t of $('track').querySelectorAll<HTMLElement>('.tile')) t.classList.remove('playing')
 }
 
-// Background image updates must leave playback, controls and undo history alone.
-export function repaintPreview(img: HTMLImageElement) {
-  const a = editorState.editScene
-  if (!a || a.c.img !== img || editorState.live || editorState.photoRunning ||
-      editorState.mapDrag || !movie.hidden) return
+// Draw the selected clip with everything that covers it.
+export function paintStill(a: Scene) {
   drawSource(a.c)
   const veil = typedVeil()
   drawShade(ctx, veil)
   paintMap(ctx, a, a, 0)
   drawTime(ctx, a, a, 0)
   drawTitle(ctx, veil)
+}
+
+// Background image updates must leave playback, controls and undo history alone.
+export function repaintPreview(img: HTMLImageElement) {
+  const a = editorState.editScene
+  if (!a || a.c.img !== img || editorState.live || editorState.photoRunning ||
+      editorState.mapDrag || !movie.hidden) return
+  paintStill(a)
 }
 
 async function refresh(previousMap: Scene | null = null) {
@@ -136,12 +141,7 @@ async function refresh(previousMap: Scene | null = null) {
       return
     if (!a.sheets.length && previousMap?.c === c && previousMap.m?.online && m?.online)
       a.sheets = previousMap.sheets
-    drawSource(c)
-    const veil = typedVeil()
-    drawShade(ctx, veil)
-    paintMap(ctx, a, a, 0)
-    drawTime(ctx, a, a, 0)
-    drawTitle(ctx, veil)
+    paintStill(a)
     if (mode() === 2 && a.cam?.opacity) {
       $('detail').textContent =
         [stamp(c), coords(c)].join(' · ') +
